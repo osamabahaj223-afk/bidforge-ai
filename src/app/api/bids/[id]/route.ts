@@ -1,0 +1,326 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import type { TemplateConfig } from '@/lib/types';
+import { requireApiAuth } from '@/server/auth/session';
+import { ensureDbReady } from '@/server/db';
+import { recordAuditEvent } from '@/server/services/audit';
+import { evaluateExportGate } from '@/server/services/exporter';
+import {
+  applyTemplateToBidSections,
+  computeRequirementSectionMappings,
+} from '@/server/services/template-analyzer';
+import {
+  snapshotAllDocumentsOnSharedChange,
+  snapshotBidAndInvalidateApprovals,
+} from '@/server/services/versioning';
+
+export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth(request, 'bid:read');
+  if (!auth.ok) return auth.response;
+
+  const { id: bidId } = await context.params;
+  const db = await ensureDbReady();
+
+  const bid = await db.queryOne(`SELECT * FROM bids WHERE id = ? AND tenant_id = ?`, [
+    bidId,
+    auth.session.tenantId,
+  ]);
+  if (!bid) {
+    return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
+  }
+
+  // Evaluate both Technical and Commercial export gates so compliance findings are fresh
+  const [technicalExportGate, commercialExportGate] = await Promise.all([
+    evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: 'technical' }),
+    evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: 'commercial' }),
+  ]);
+
+  const [
+    versions,
+    sourceFiles,
+    requirements,
+    sections,
+    estimate,
+    approvals,
+    findings,
+    exportsList,
+    disabledAssets,
+    rateVersions,
+    ruleVersions,
+    approvalPolicy,
+    companyProfiles,
+    brandingSnapshot,
+    templates,
+  ] = await Promise.all([
+    db.query(
+      `SELECT * FROM bid_versions WHERE bid_id = ? AND tenant_id = ? ORDER BY version_number DESC`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, parse_status, parse_error, ocr_used, source_type, classification, allowed_reuse, version_number, superseded_by, created_at
+       FROM source_files WHERE bid_id = ? AND tenant_id = ? ORDER BY created_at DESC`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT * FROM extracted_requirements WHERE bid_id = ? AND tenant_id = ? ORDER BY stable_code ASC`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT ds.*, dv.version_number, dv.content, dv.citations_json, dv.needs_confirmation_count,
+              dv.is_demo_output, dv.model_provider, dv.model_name, dv.created_at AS version_created_at
+       FROM draft_sections ds
+       LEFT JOIN draft_versions dv ON dv.id = ds.current_version_id AND dv.tenant_id = ds.tenant_id
+       WHERE ds.bid_id = ? AND ds.tenant_id = ?
+       ORDER BY ds.sort_order ASC`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.queryOne(
+      `SELECT * FROM estimates WHERE bid_id = ? AND tenant_id = ? ORDER BY updated_at DESC LIMIT 1`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT a.*, u.name AS reviewer_name
+       FROM approvals a
+       LEFT JOIN users u ON u.id = a.reviewer_id
+       WHERE a.bid_id = ? AND a.tenant_id = ?
+       ORDER BY a.decided_at DESC`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT * FROM findings WHERE bid_id = ? AND tenant_id = ? ORDER BY created_at DESC`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT * FROM export_artifacts WHERE bid_id = ? AND tenant_id = ? ORDER BY created_at DESC`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query<{ asset_id: string }>(
+      `SELECT asset_id FROM bid_disabled_assets WHERE bid_id = ? AND tenant_id = ?`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT rv.*, rc.name AS rate_card_name, rc.currency
+       FROM rate_versions rv
+       JOIN rate_cards rc ON rc.id = rv.rate_card_id
+       WHERE rv.tenant_id = ? ORDER BY rv.version_number DESC`,
+      [auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT ruv.*, rs.name AS rule_set_name
+       FROM rule_versions ruv
+       JOIN rule_sets rs ON rs.id = ruv.rule_set_id
+       WHERE ruv.tenant_id = ? ORDER BY ruv.version_number DESC`,
+      [auth.session.tenantId]
+    ),
+    db.queryOne(
+      `SELECT * FROM approval_policies WHERE tenant_id = ? ORDER BY updated_at DESC LIMIT 1`,
+      [auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT id, profile_name, legal_name, display_name, status, is_default, brand_color
+       FROM company_profiles WHERE tenant_id = ? AND status = 'enabled' ORDER BY is_default DESC`,
+      [auth.session.tenantId]
+    ),
+    db.queryOne(
+      `SELECT * FROM bid_branding_snapshots WHERE bid_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 1`,
+      [bidId, auth.session.tenantId]
+    ),
+    db.query(
+      `SELECT dt.id, dt.name, dt.client_segment, dt.industry, dt.proposal_type, dt.document_scope, dt.language_mode, tv.layout_config_json
+       FROM document_templates dt
+       JOIN template_versions tv ON tv.id = dt.current_version_id AND tv.tenant_id = dt.tenant_id
+       WHERE dt.tenant_id = ? AND dt.status = 'approved' ORDER BY dt.is_default DESC`,
+      [auth.session.tenantId]
+    ),
+  ]);
+
+  return NextResponse.json({
+    bid,
+    versions,
+    sourceFiles,
+    requirements,
+    sections,
+    estimate,
+    approvals,
+    findings,
+    exports: exportsList,
+    disabledAssetIds: disabledAssets.map((d) => d.asset_id),
+    rateVersions,
+    ruleVersions,
+    approvalPolicy,
+    exportGate: technicalExportGate,
+    technicalExportGate,
+    commercialExportGate,
+    companyProfiles,
+    brandingSnapshot,
+    templates,
+  });
+}
+
+const PatchBidSchema = z.object({
+  companyProfileId: z.string().min(1).optional(),
+  templateId: z.string().min(1).optional(),
+  documentType: z.enum(['technical', 'commercial']).optional(),
+  technicalTemplateId: z.string().min(1).optional(),
+  commercialTemplateId: z.string().min(1).optional(),
+});
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth(request, 'bid:write');
+  if (!auth.ok) return auth.response;
+
+  const { id: bidId } = await context.params;
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const parsed = PatchBidSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const db = await ensureDbReady();
+  const bid = await db.queryOne<{ id: string }>(`SELECT id FROM bids WHERE id = ? AND tenant_id = ?`, [
+    bidId,
+    auth.session.tenantId,
+  ]);
+  if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
+
+  const now = new Date().toISOString();
+
+  if (parsed.data.companyProfileId) {
+    const prof = await db.queryOne<{ id: string; profile_name: string }>(
+      `SELECT id, profile_name FROM company_profiles WHERE id = ? AND tenant_id = ? AND status = 'enabled'`,
+      [parsed.data.companyProfileId, auth.session.tenantId]
+    );
+    if (!prof) {
+      return NextResponse.json({ error: 'Company profile not found or not enabled' }, { status: 400 });
+    }
+
+    const snapshot = await db.transaction(async (tx) => {
+      await tx.execute(
+        `UPDATE bids SET company_profile_id = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,
+        [prof.id, now, bidId, auth.session.tenantId]
+      );
+      await recordAuditEvent(tx, {
+        tenantId: auth.session.tenantId,
+        actorId: auth.session.userId,
+        eventType: 'bid.branding_profile_selected',
+        resourceType: 'bid',
+        resourceId: bidId,
+        metadata: { companyProfileId: prof.id, profileName: prof.profile_name },
+      });
+      return snapshotAllDocumentsOnSharedChange({
+        db: tx,
+        tenantId: auth.session.tenantId,
+        bidId,
+        actorId: auth.session.userId,
+        summaryNote: `Company profile changed to "${prof.profile_name}"`,
+      });
+    }, auth.session.tenantId);
+
+    return NextResponse.json({ ok: true, companyProfileId: prof.id, snapshot: snapshot.technical, snapshots: snapshot });
+  }
+
+  const targetDocType =
+    parsed.data.commercialTemplateId
+      ? 'commercial'
+      : parsed.data.documentType === 'commercial'
+        ? 'commercial'
+        : 'technical';
+  const requestedTplId =
+    parsed.data.commercialTemplateId ?? parsed.data.technicalTemplateId ?? parsed.data.templateId;
+
+  if (requestedTplId) {
+    const tpl = await db.queryOne<{ id: string; name: string; layout_config_json: string }>(
+      `SELECT dt.id, dt.name, tv.layout_config_json
+       FROM document_templates dt
+       JOIN template_versions tv ON tv.id = dt.current_version_id AND tv.tenant_id = dt.tenant_id
+       WHERE dt.id = ? AND dt.tenant_id = ? AND dt.status = 'approved'`,
+      [requestedTplId, auth.session.tenantId]
+    );
+    if (!tpl) {
+      return NextResponse.json({ error: 'Template not found or not approved' }, { status: 400 });
+    }
+
+    const layoutConfig = (
+      typeof tpl.layout_config_json === 'string'
+        ? JSON.parse(tpl.layout_config_json)
+        : tpl.layout_config_json
+    ) as TemplateConfig;
+
+    const snapshot = await db.transaction(async (tx) => {
+      const col = targetDocType === 'commercial' ? 'commercial_template_id' : 'technical_template_id';
+      await tx.execute(
+        `UPDATE bids SET ${col} = ?, template_id = COALESCE(?, template_id), updated_at = ? WHERE id = ? AND tenant_id = ?`,
+        [tpl.id, targetDocType === 'technical' ? tpl.id : null, now, bidId, auth.session.tenantId]
+      );
+      await applyTemplateToBidSections({
+        db: tx,
+        tenantId: auth.session.tenantId,
+        bidId,
+        documentType: targetDocType,
+        templateConfig: layoutConfig,
+      });
+
+      const [reqs, secs] = await Promise.all([
+        tx.query<{ id: string; text: string; category: string }>(
+          `SELECT id, text, category FROM extracted_requirements WHERE bid_id = ? AND tenant_id = ?`,
+          [bidId, auth.session.tenantId]
+        ),
+        tx.query<{ section_key: string; title: string; document_type: 'technical' | 'commercial' }>(
+          `SELECT section_key, title, document_type FROM draft_sections WHERE bid_id = ? AND tenant_id = ? ORDER BY sort_order ASC`,
+          [bidId, auth.session.tenantId]
+        ),
+      ]);
+      const mappings = computeRequirementSectionMappings(reqs, secs);
+      for (const m of mappings) {
+        await tx.execute(
+          `UPDATE extracted_requirements
+           SET mapped_section_key = ?, mapped_document_type = ?, suggested_section_title = ?, unmapped_review_required = ?, updated_at = ?
+           WHERE id = ? AND tenant_id = ?`,
+          [
+            m.mappedSectionKey,
+            m.mappedDocumentType,
+            m.suggestedSectionTitle,
+            m.unmappedReviewRequired ? 1 : 0,
+            now,
+            m.requirementId,
+            auth.session.tenantId,
+          ]
+        );
+      }
+
+      await recordAuditEvent(tx, {
+        tenantId: auth.session.tenantId,
+        actorId: auth.session.userId,
+        eventType: 'bid.template_selected',
+        resourceType: 'bid',
+        resourceId: bidId,
+        metadata: { documentType: targetDocType, templateId: tpl.id, templateName: tpl.name },
+      });
+
+      return snapshotBidAndInvalidateApprovals({
+        db: tx,
+        tenantId: auth.session.tenantId,
+        bidId,
+        documentType: targetDocType,
+        actorId: auth.session.userId,
+        summaryNote: `${targetDocType} proposal template switched to "${tpl.name}"`,
+      });
+    }, auth.session.tenantId);
+
+    return NextResponse.json({ ok: true, documentType: targetDocType, templateId: tpl.id, snapshot });
+  }
+
+  return NextResponse.json({ error: 'Specify companyProfileId or templateId' }, { status: 400 });
+}

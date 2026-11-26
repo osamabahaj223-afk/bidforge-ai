@@ -1,0 +1,32 @@
+# Reference Local Production-Like Stack (PostgreSQL + BidForge App)
+# Do NOT hard-code production secrets here; inject via Secrets Manager / runtime env.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bidforge
+      POSTGRES_USER: bidforge_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-replace-for-local-compose-only}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      - postgres
+    environment:
+      NODE_ENV: production
+      DB_DIALECT: postgres
+      DATABASE_URL: postgres://bidforge_app:${POSTGRES_PASSWORD:-replace-for-local-compose-only}@postgres:5432/bidforge
+      SESSION_SECRET: ${SESSION_SECRET:?Must inject 32+ byte secret}
+      FILE_TOKEN_SECRET: ${FILE_TOKEN_SECRET:?Must inject 32+ byte secret}
+      ENABLE_DEMO_MODE: "false"
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
