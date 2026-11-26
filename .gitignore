@@ -5,3 +5,4 @@ storage/
 .env
 .env.local
 sbom.cdx.json
+repo.zip

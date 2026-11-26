@@ -14,3 +14,4 @@ RUNBOOKS/
 *.sqlite-*
 sbom.cdx.json
 tsconfig.tsbuildinfo
+repo.zip
