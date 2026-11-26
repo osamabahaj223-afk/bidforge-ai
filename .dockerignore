@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.git/
+data/
+storage/
+tests/
+outputs/
+ADR/
+RUNBOOKS/
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+sbom.cdx.json
+tsconfig.tsbuildinfo

@@ -1,0 +1,11 @@
+# THREAT_MODEL.md — BidForge AI Threat Model
+
+| ID | Threat | Attack Vector | Implemented Control | Residual Risk / Next Step |
+|---|---|---|---|---|
+| TM-01 | Cross-Tenant Data Leak (IDOR) | Supplying Tenant B `bidId` or `assetId` | Session-resolved `tenantId`, explicit `WHERE tenant_id = ?`, `runWithTenantContext` + Postgres `FORCE ROW LEVEL SECURITY` (`0005`), private UUID storage & signed tokens | Run live PostgreSQL test suite as `bidforge_runtime` in staging CI |
+| TM-02 | Indirect Prompt Injection (EN/AR) | Malicious directives inside RFP or CRM notes | Bidi char strip, delimiter framing, English & Arabic neutralization (`injection.ts`), Zod schema check, zero AI write/export/rate tools | Semantic paraphrasing possible -> mitigated by citation verification + human approval gates |
+| TM-03 | Malicious Uploads & SVG XSS | PE/ELF binaries, EICAR, PDF JS, OOXML macros, ZIP bombs, active SVGs | `file-guard.ts` pre-decompression ZIP limits & streaming caps; `logo-guard.ts` rejects DTD/style/SMIL/data-URI/script SVGs + CSP sandbox headers | Wire ClamAV/ICAP daemon & network egress firewall before production |
+| TM-04 | Cost Spoofing & Export Gate Bypass | Client tampering `unitCostRate`, calling `/exports` unapproved, self-approving stages, post-edit approval reuse | Server overrides costs from approved `rate_versions`, Separation of Duties (`approvals/route.ts`), live `computeBidContentHash` verification in `evaluateExportGate`, `[NEEDS CONFIRMATION]` & missing-citation export blockers | Add OIDC SSO + step-up MFA prior to enterprise launch |
+| TM-05 | Credential Stuffing / Demo Exposure | Attacking login or relying on default demo admin password | Demo mode OFF by default & forbidden in `production`; per-IP & per-account login throttling + temporary lockout with audit logs | Enforce external IdP passwordless/MFA policy in production |
+| TM-06 | SSRF via Provider Config | Configuring private/link-local `endpointUrl` | HTTPS + explicit AI domain allowlist (`ssrf.ts`), blocking private/metadata IPs | Enforce VPC outbound firewall in cloud deployment |
+| TM-07 | Audit Tampering / JSONB Hash Drift | Mutating `audit_events` or Postgres JSONB reordering breaking verification | `canonicalJsonStringify` deterministic key ordering & UTC ISO timestamps across SQLite and Postgres JSONB | Ship audit stream to external WORM / SIEM storage |
