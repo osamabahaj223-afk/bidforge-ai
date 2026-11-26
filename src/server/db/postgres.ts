@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Pool, type PoolClient } from 'pg';
 import type { DatabaseAdapter } from './adapter';
+import { getDbTenantContext } from './tenant-context';
 
 function convertPlaceholders(sql: string): string {
   let idx = 0;
@@ -62,30 +63,25 @@ export class PostgresAdapter implements DatabaseAdapter {
     this.pool = new Pool({ connectionString });
   }
 
-  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
-    const res = await this.pool.query(convertPlaceholders(sql), params);
-    return res.rows as T[];
-  }
+  private async withScopedClient<T>(
+    fn: (client: PoolClient) => Promise<T>,
+    explicitTenantId?: string
+  ): Promise<T> {
+    const ctx = getDbTenantContext();
+    const tenantId = explicitTenantId ?? ctx?.tenantId;
+    const loginUserId = ctx?.loginUserId;
 
-  async queryOne<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T | null> {
-    const res = await this.pool.query(convertPlaceholders(sql), params);
-    return (res.rows[0] as T | undefined) ?? null;
-  }
-
-  async execute(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
-    const res = await this.pool.query(convertPlaceholders(sql), params);
-    return { changes: res.rowCount ?? 0 };
-  }
-
-  async transaction<T>(fn: (tx: DatabaseAdapter) => Promise<T>, tenantId?: string): Promise<T> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       if (tenantId) {
         await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
+      } else if (loginUserId) {
+        await client.query(`SELECT set_config('app.login_user_id', $1, true)`, [loginUserId]);
+      } else {
+        await client.query(`SELECT set_config('app.current_tenant_id', '', true)`);
       }
-      const tx = new PostgresClientAdapter(client);
-      const res = await fn(tx);
+      const res = await fn(client);
       await client.query('COMMIT');
       return res;
     } catch (err) {
@@ -94,6 +90,34 @@ export class PostgresAdapter implements DatabaseAdapter {
     } finally {
       client.release();
     }
+  }
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    return this.withScopedClient(async (client) => {
+      const res = await client.query(convertPlaceholders(sql), params);
+      return res.rows as T[];
+    });
+  }
+
+  async queryOne<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T | null> {
+    return this.withScopedClient(async (client) => {
+      const res = await client.query(convertPlaceholders(sql), params);
+      return (res.rows[0] as T | undefined) ?? null;
+    });
+  }
+
+  async execute(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
+    return this.withScopedClient(async (client) => {
+      const res = await client.query(convertPlaceholders(sql), params);
+      return { changes: res.rowCount ?? 0 };
+    });
+  }
+
+  async transaction<T>(fn: (tx: DatabaseAdapter) => Promise<T>, tenantId?: string): Promise<T> {
+    return this.withScopedClient(async (client) => {
+      const tx = new PostgresClientAdapter(client);
+      return fn(tx);
+    }, tenantId);
   }
 
   async runMigrations(): Promise<void> {

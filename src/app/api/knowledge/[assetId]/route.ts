@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { UpdateKnowledgeAssetSchema } from '@/lib/types';
 import { hasPermission, requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 
@@ -13,7 +14,8 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { assetId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -62,11 +64,24 @@ export async function PATCH(
   }
 
   const now = new Date().toISOString();
+  const contentEdited = d.content !== undefined || d.sourceProvenance !== undefined;
+
+  if (contentEdited && d.lifecycleStatus === 'approved') {
+    return NextResponse.json(
+      { error: 'Editing knowledge content revokes prior approval; save the revision first and obtain separate review approval.' },
+      { status: 400 }
+    );
+  }
 
   await db.transaction(async (tx) => {
     let currentVersionId = existing.current_version_id;
+    let newStatus = existing.lifecycle_status;
 
-    if (d.content !== undefined) {
+    if (contentEdited) {
+      const prevVer = await tx.queryOne<{ content: string; source_provenance: string }>(
+        `SELECT content, source_provenance FROM asset_versions WHERE id = ? AND tenant_id = ?`,
+        [existing.current_version_id, auth.session.tenantId]
+      );
       const maxVer = await tx.queryOne<{ max_ver: number | null }>(
         `SELECT MAX(version_number) AS max_ver FROM asset_versions WHERE asset_id = ? AND tenant_id = ?`,
         [assetId, auth.session.tenantId]
@@ -75,27 +90,33 @@ export async function PATCH(
       currentVersionId = randomId('kav');
       await tx.execute(
         `INSERT INTO asset_versions (id, tenant_id, asset_id, version_number, content, source_provenance, approved_by, approved_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
         [
           currentVersionId,
           auth.session.tenantId,
           assetId,
           nextVer,
-          d.content,
-          d.sourceProvenance ?? 'Updated via Knowledge Console',
-          d.lifecycleStatus === 'approved' ? auth.session.userId : null,
-          d.lifecycleStatus === 'approved' ? now : null,
+          d.content ?? prevVer?.content ?? '',
+          d.sourceProvenance ?? prevVer?.source_provenance ?? 'Updated via Knowledge Console',
           now,
         ]
       );
+      // Any edit to content/provenance strictly revokes approved status until re-approved
+      newStatus = d.lifecycleStatus && d.lifecycleStatus !== 'approved' ? d.lifecycleStatus : 'review';
     } else if (d.lifecycleStatus === 'approved') {
       await tx.execute(
         `UPDATE asset_versions SET approved_by = ?, approved_at = ? WHERE id = ? AND tenant_id = ?`,
         [auth.session.userId, now, currentVersionId, auth.session.tenantId]
       );
+      newStatus = 'approved';
+    } else if (d.lifecycleStatus !== undefined) {
+      await tx.execute(
+        `UPDATE asset_versions SET approved_by = NULL, approved_at = NULL WHERE id = ? AND tenant_id = ?`,
+        [currentVersionId, auth.session.tenantId]
+      );
+      newStatus = d.lifecycleStatus;
     }
 
-    const newStatus = d.lifecycleStatus ?? existing.lifecycle_status;
     await tx.execute(
       `UPDATE knowledge_assets
        SET lifecycle_status = ?, current_version_id = ?, expiry_date = COALESCE(?, expiry_date), updated_at = ?
@@ -106,10 +127,10 @@ export async function PATCH(
     await recordAuditEvent(tx, {
       tenantId: auth.session.tenantId,
       actorId: auth.session.userId,
-      eventType: 'knowledge.updated',
+      eventType: contentEdited && existing.lifecycle_status === 'approved' ? 'knowledge.approval_revoked_on_edit' : 'knowledge.updated',
       resourceType: 'knowledge_asset',
       resourceId: assetId,
-      metadata: { lifecycleStatus: newStatus, currentVersionId },
+      metadata: { previousStatus: existing.lifecycle_status, lifecycleStatus: newStatus, currentVersionId },
     });
   }, auth.session.tenantId);
 
@@ -122,4 +143,5 @@ export async function PATCH(
   );
 
   return NextResponse.json({ asset: updated });
+  });
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { DraftRunSchema, type ProposalDocumentType } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { recordAuditEvent } from '@/server/services/audit';
 import { runScopedDraftSectionStage } from '@/server/services/orchestrator';
 import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
@@ -30,7 +31,8 @@ export async function POST(
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
   const bid = await db.queryOne(`SELECT id FROM bids WHERE id = ? AND tenant_id = ?`, [
     bidId,
     auth.session.tenantId,
@@ -119,4 +121,5 @@ export async function POST(
   });
 
   return NextResponse.json({ runs: results, snapshot, snapshots }, { status: 201 });
+  });
 }

@@ -12,6 +12,7 @@ import {
 } from '@/components/AdminClient';
 import { getServerSession, hasPermission } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { verifyAuditChain } from '@/server/services/audit';
 
 export default async function AdminPage() {
@@ -21,7 +22,8 @@ export default async function AdminPage() {
     redirect('/dashboard');
   }
 
-  const db = await ensureDbReady();
+  return runWithTenantContext(session.tenantId, async () => {
+    const db = await ensureDbReady();
   const [events, integrity, providerConfig, approvalPolicy, retentionPolicy, dsr, companyProfiles, templates] =
     await Promise.all([
       db.query<AuditRow>(
@@ -65,4 +67,5 @@ export default async function AdminPage() {
       />
     </AppShell>
   );
+  });
 }

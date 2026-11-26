@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CreateKnowledgeAssetSchema } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 
@@ -9,25 +10,27 @@ export async function GET(request: NextRequest) {
   const auth = await requireApiAuth(request, 'knowledge:read');
   if (!auth.ok) return auth.response;
 
-  const db = await ensureDbReady();
-  const statusFilter = request.nextUrl.searchParams.get('status');
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
+    const statusFilter = request.nextUrl.searchParams.get('status');
 
-  const sql = statusFilter
-    ? `SELECT ka.*, av.version_number, av.content, av.source_provenance, av.approved_by, av.approved_at
-       FROM knowledge_assets ka
-       JOIN asset_versions av ON av.id = ka.current_version_id AND av.tenant_id = ka.tenant_id
-       WHERE ka.tenant_id = ? AND ka.lifecycle_status = ?
-       ORDER BY ka.updated_at DESC`
-    : `SELECT ka.*, av.version_number, av.content, av.source_provenance, av.approved_by, av.approved_at
-       FROM knowledge_assets ka
-       JOIN asset_versions av ON av.id = ka.current_version_id AND av.tenant_id = ka.tenant_id
-       WHERE ka.tenant_id = ?
-       ORDER BY ka.updated_at DESC`;
+    const sql = statusFilter
+      ? `SELECT ka.*, av.version_number, av.content, av.source_provenance, av.approved_by, av.approved_at
+         FROM knowledge_assets ka
+         JOIN asset_versions av ON av.id = ka.current_version_id AND av.tenant_id = ka.tenant_id
+         WHERE ka.tenant_id = ? AND ka.lifecycle_status = ?
+         ORDER BY ka.updated_at DESC`
+      : `SELECT ka.*, av.version_number, av.content, av.source_provenance, av.approved_by, av.approved_at
+         FROM knowledge_assets ka
+         JOIN asset_versions av ON av.id = ka.current_version_id AND av.tenant_id = ka.tenant_id
+         WHERE ka.tenant_id = ?
+         ORDER BY ka.updated_at DESC`;
 
-  const params = statusFilter ? [auth.session.tenantId, statusFilter] : [auth.session.tenantId];
-  const assets = await db.query(sql, params);
+    const params = statusFilter ? [auth.session.tenantId, statusFilter] : [auth.session.tenantId];
+    const assets = await db.query(sql, params);
 
-  return NextResponse.json({ assets });
+    return NextResponse.json({ assets });
+  });
 }
 
 export async function POST(request: NextRequest) {

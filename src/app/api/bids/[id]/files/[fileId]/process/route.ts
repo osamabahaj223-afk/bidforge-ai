@@ -4,9 +4,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireApiAuth } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { recordAuditEvent } from '@/server/services/audit';
 import { runRequirementExtractionStage } from '@/server/services/orchestrator';
 import { parseDocumentBuffer } from '@/server/services/parser';
+import { snapshotAllDocumentsOnSharedChange } from '@/server/services/versioning';
 
 export async function POST(
   request: NextRequest,
@@ -20,7 +22,8 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id: bidId, fileId } = await context.params;
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
 
   const fileRow = await db.queryOne<{
     id: string;
@@ -87,11 +90,21 @@ export async function POST(
       },
     });
 
+    const snapshot = await snapshotAllDocumentsOnSharedChange({
+      db,
+      tenantId: auth.session.tenantId,
+      bidId,
+      actorId: auth.session.userId,
+      summaryNote: `Source file "${fileRow.original_name}" processed (${extraction.insertedCount} requirements)`,
+    });
+
     return NextResponse.json({
       status: 'parsed',
       pages: parsed.pages.length,
       ocrUsed: parsed.ocrUsed,
       ...extraction,
+      snapshot: snapshot.technical,
+      snapshots: snapshot,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to parse document';
@@ -101,4 +114,5 @@ export async function POST(
     );
     return NextResponse.json({ error: message }, { status: 422 });
   }
+  });
 }

@@ -1,20 +1,17 @@
-# AI_GOVERNANCE.md — Bounded Agentic AI & Oversight Controls
+# AI_GOVERNANCE.md — Bounded Workflow Orchestrator & Truthful Model Scope
 
-## 1. Design Principle: Bounded Workflow Orchestrator
-BidForge AI does **not** use an unrestricted autonomous agent. Every AI-assisted action runs as a discrete, user-initiated stage (`src/server/services/orchestrator.ts`) with Zod-validated inputs/outputs, token limits (`max_tokens_per_run`), timeouts (15s external HTTP abort), and a tenant-level kill switch (`provider_configs.kill_switch`).
+## 1. Exact Scope of Deterministic Logic vs. Model Calls
+BidForge AI does **not** deploy unrestricted autonomous agents and never invokes a model for pricing, approvals, or export gating. Each workflow stage in `src/server/services/orchestrator.ts` runs only on explicit user action:
 
-## 2. Stage Permission Matrix
+| Stage | Calls an AI Model? | Mechanism & Inputs | Output & Guardrails |
+|---|---|---|---|
+| Intake Processor (`parser.ts`) | **No (Deterministic)** | Local PDF (`unpdf`), OOXML (`docx`), XLSX (`exceljs`), UTF-8 text parsing + stubbed `OcrAdapter` | Bounded page/byte limits; OCR fallback clearly tagged |
+| Requirement Analyst | **No (Deterministic Rules)** | Rule-based English/Arabic requirement regex extraction (`deterministic_parser` / `deterministic-rule-extractor-v1`) | Deduplicated per `source_file_id`; Zod schema validated; `ai_runs` logs `externalModelCalled: false` |
+| Knowledge Retriever | **No (SQL Keyword/ACL)** | SQL query filtered strictly by `tenant_id`, `lifecycle_status = 'approved'`, `av.approved_by IS NOT NULL`, expiry, and bid disable flags | Excludes draft/edited-unapproved/expired/retired assets; surfaces conflict warnings |
+| Drafting Assistant | **Opt-In Only** (`demo_deterministic` default) | When `allow_external_inference=true`, `training_opt_out=true`, endpoint passes SSRF check, sends ONLY scoped requirement snippets + approved asset excerpts to `openai_compatible` or `gemini` | Structured JSON citation verification; ungrounded/unconfirmed outputs tagged `[NEEDS CONFIRMATION]` |
+| Compliance Checker & Estimator | **No (Deterministic)** | `decimal.js` arithmetic against server-side approved `rate_versions` costs + rule checks | Final export blocks open blockers, unresolved `[NEEDS CONFIRMATION]`, missing citations, and unapproved margin exceptions |
 
-| Stage | Permitted Input | Permitted Output | Tool Boundary | Human Checkpoint |
-|---|---|---|---|---|
-| Intake Processor | Current bid's scanned file | Parsed pages (`page`, `text`) | Read-only local buffer; no network tools | Confirm OCR fallback pages |
-| Requirement Analyst | Framed untrusted page text | Schema-validated requirements JSON | No DB writes to pricing/approvals; no URL fetch | Confirm status, mandatory flag, owner |
-| Knowledge Retriever | Current bid terms | Approved, non-expired tenant asset IDs | Tenant-scoped SQL/ACL only; excludes disabled/retired | User toggles asset inclusion per bid |
-| Drafting Assistant | Approved asset excerpts + reqs | Single-section grounded draft | No write/export/send/rate-card tools | User edits/accepts; resolves `[NEEDS CONFIRMATION]` |
-| Compliance Checker | Bid state + `rule_versions` | Deterministic findings (`blocker`/`warning`) | Deterministic rules only; no legal conclusions | Authorized reviewer resolves blockers |
-| Estimator Service | User-selected roles & quantities | Exact totals, VAT, margin, markup | Deterministic `decimal.js` (zero LLM math) | Finance/commercial reviewer sign-off |
-
-## 3. Grounding, Prompt-Injection & Model Policy
-- **Prompt Injection Defense:** All document and CRM text passes through `scanAndFrameUntrustedText`. Detected override/exfiltration directives are neutralized and logged as `security.prompt_injection_detected`.
-- **Citation & Abstention:** Cited asset/source IDs are checked against accessible tenant records. Unsupported capability or compliance claims carry `[NEEDS CONFIRMATION]`.
-- **Training Opt-Out & Fallback:** `training_opt_out` defaults to `true`; `allow_external_inference` defaults to `false`. When external inference is off or unavailable, the deterministic fallback runs and labels outputs `[DEMO MODE — Deterministic Non-AI Grounded Draft]`.
+## 2. Grounding, Prompt-Injection & Zero-Training Policy
+- **Prompt Injection Defense (English & Arabic):** `scanAndFrameUntrustedText` strips hidden bidirectional control characters, frames untrusted tender/CRM text in delimiters, neutralizes English & Arabic override/exfiltration/bypass directives, and logs `security.prompt_injection_detected`.
+- **Mandatory Citations & Confirmation Gate:** External AI drafts and Technical sections require at least one accessible verified `source_file` or approved `knowledge_asset` citation (`citations_json`), and **any** unresolved `[NEEDS CONFIRMATION]` marker acts as a server-side final export blocker (`compliance.ts`).
+- **Default No-Training Guarantee:** External inference is off by default (`allow_external_inference=false`) and blocked if `training_opt_out` is `false`. No customer tender or knowledge data is transmitted to external AI providers unless explicitly opted in by an administrator.

@@ -55,6 +55,10 @@ export function getConfig(): AppConfig {
     throw new Error('Production deployment requires DB_DIALECT=postgres (SQLite is allowed only for local demo/test).');
   }
 
+  if (nodeEnv === 'production' && process.env.ENABLE_DEMO_MODE === 'true') {
+    throw new Error('ENABLE_DEMO_MODE cannot be enabled in production.');
+  }
+
   return {
     nodeEnv,
     appBaseUrl: process.env.APP_BASE_URL || 'http://localhost:3000',
@@ -66,7 +70,7 @@ export function getConfig(): AppConfig {
     maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES || 10 * 1024 * 1024),
     maxPdfPages: Number(process.env.MAX_PDF_PAGES || 150),
     maxArchiveUncompressedBytes: Number(process.env.MAX_ARCHIVE_UNCOMPRESSED_BYTES || 25 * 1024 * 1024),
-    enableDemoMode: process.env.ENABLE_DEMO_MODE !== 'false',
+    enableDemoMode: nodeEnv !== 'production' && process.env.ENABLE_DEMO_MODE === 'true',
     aiProvider:
       process.env.AI_PROVIDER === 'openai_compatible' || process.env.AI_PROVIDER === 'gemini'
         ? process.env.AI_PROVIDER

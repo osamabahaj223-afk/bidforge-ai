@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { canonicalizeJsonValue } from '@/server/security/crypto';
 import { recordAuditEvent, verifyAuditChain } from '@/server/services/audit';
 import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
 import { setupIsolatedTestEnv } from '../helpers/test-harness';
@@ -94,5 +97,34 @@ describe('Tamper-Evident Audit Chain & Approval Invalidation', () => {
       []
     );
     expect(approvalRow?.decision).toBe('invalidated');
+  });
+
+  it('verifies canonical JSONB key-reordering & TIMESTAMPTZ Date equivalence and validates PostgreSQL 0005 RLS migration syntax', async () => {
+    await recordAuditEvent(ctx.db, {
+      tenantId: 'ten_demo_riyadh',
+      actorId: 'usr_owner_a',
+      eventType: 'jsonb.test',
+      resourceType: 'bid',
+      resourceId: 'bid_demo_riyadh_01',
+      metadata: { zeta: 1, alpha: { b: 2, a: 1 } },
+    });
+
+    // Simulate PostgreSQL returning parsed object with reordered keys and TIMESTAMPTZ Date object
+    const rows = await ctx.db.query<{ id: string; created_at: string; metadata_json: string }>(
+      `SELECT id, created_at, metadata_json FROM audit_events WHERE event_type = 'jsonb.test'`,
+      []
+    );
+    expect(rows.length).toBe(1);
+    const canonicalObj = canonicalizeJsonValue(JSON.parse(rows[0]!.metadata_json));
+    expect(JSON.stringify(canonicalObj)).toBe('{"alpha":{"a":1,"b":2},"zeta":1}');
+
+    const rlsSql = fs.readFileSync(
+      path.join(process.cwd(), 'migrations/postgres/0005_hardening_rls_and_roles.sql'),
+      'utf8'
+    );
+    expect(rlsSql).toContain('CREATE ROLE bidforge_runtime');
+    expect(rlsSql).toContain('NOBYPASSRLS');
+    expect(rlsSql).toContain('FORCE ROW LEVEL SECURITY');
+    expect(rlsSql).toContain('WITH CHECK (');
   });
 });

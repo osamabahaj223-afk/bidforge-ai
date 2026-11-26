@@ -1,5 +1,5 @@
 import type { DatabaseAdapter } from '../db/adapter';
-import { computeAuditEventHash, randomId } from '../security/crypto';
+import { canonicalJsonStringify, computeAuditEventHash, randomId } from '../security/crypto';
 
 export interface AuditWriteInput {
   tenantId: string;
@@ -15,7 +15,7 @@ const GENESIS_HASH = '0'.repeat(64);
 export async function recordAuditEvent(db: DatabaseAdapter, input: AuditWriteInput): Promise<string> {
   const id = randomId('aud');
   const createdAt = new Date().toISOString();
-  const metadataJson = JSON.stringify(input.metadata ?? {});
+  const metadataJson = canonicalJsonStringify(input.metadata ?? {});
 
   const latest = await db.queryOne<{ event_hash: string }>(
     `SELECT event_hash FROM audit_events WHERE tenant_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
@@ -76,7 +76,7 @@ export async function verifyAuditChain(
     metadata_json: string | Record<string, unknown>;
     prev_hash: string;
     event_hash: string;
-    created_at: string;
+    created_at: string | Date;
   }>(
     `SELECT id, tenant_id, actor_id, event_type, resource_type, resource_id, metadata_json, prev_hash, event_hash, created_at
      FROM audit_events WHERE tenant_id = ? ORDER BY created_at ASC, id ASC`,
@@ -93,10 +93,15 @@ export async function verifyAuditChain(
         reason: 'prev_hash mismatch in audit chain',
       };
     }
-    const metaStr =
-      typeof row.metadata_json === 'string' ? row.metadata_json : JSON.stringify(row.metadata_json);
+    const parsedMeta =
+      typeof row.metadata_json === 'string'
+        ? (JSON.parse(row.metadata_json || '{}') as unknown)
+        : row.metadata_json ?? {};
+    const metaStr = canonicalJsonStringify(parsedMeta);
     const createdStr =
-      typeof row.created_at === 'string' ? row.created_at : new Date(row.created_at).toISOString();
+      row.created_at instanceof Date
+        ? row.created_at.toISOString()
+        : new Date(row.created_at).toISOString();
     const recomputed = computeAuditEventHash({
       id: row.id,
       tenantId: row.tenant_id,

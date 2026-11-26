@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ExportRequestSchema } from '@/lib/types';
 import { hasPermission, requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { signShortLivedFileToken } from '@/server/security/crypto';
 import { generateBidExport } from '@/server/services/exporter';
 
@@ -37,15 +38,17 @@ export async function POST(
   }
 
   const db = await ensureDbReady();
-  const result = await generateBidExport({
-    db,
-    tenantId: auth.session.tenantId,
-    bidId,
-    documentType: parsed.data.documentType,
-    actorId: auth.session.userId,
-    format: parsed.data.format,
-    mode: parsed.data.mode,
-  });
+  const result = await runWithTenantContext(auth.session.tenantId, () =>
+    generateBidExport({
+      db,
+      tenantId: auth.session.tenantId,
+      bidId,
+      documentType: parsed.data.documentType,
+      actorId: auth.session.userId,
+      format: parsed.data.format,
+      mode: parsed.data.mode,
+    })
+  );
 
   if (!result.ok) {
     return NextResponse.json({ error: 'Export gate blocked', reasons: result.reasons }, { status: result.status });

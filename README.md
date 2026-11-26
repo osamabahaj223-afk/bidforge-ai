@@ -1,9 +1,9 @@
 # BidForge AI
 
-**Governed B2B SaaS for RFP, RFQ, Tender, and Project Proposal Drafting**  
+**Governed B2B SaaS Workspace for RFP, RFQ, Tender, and Proposal Drafting**  
 **Promise:** *"A sourced first draft, ready for your experts to review."*
 
-> **Important Notice:** This repository is the MVP build and engineering/governance documentation pack. It is **not** a legal opinion, regulatory attestation, or ISO/NCA/PDPL certification statement. Tax profiles, procurement rules, retention schedules, and cloud/subprocessor terms require customer legal, finance, and security review before production use.
+> **Important Notice:** This repository is an MVP application and engineering/governance documentation pack. It is **not** a legal opinion, regulatory attestation, or ISO/NCA/PDPL certification statement. Tax profiles, procurement rules, hosting residency, retention schedules, and subprocessor contracts require customer legal, finance, and security review before production use.
 
 ## Quick Start (Local Synthetic Demo Mode)
 
@@ -17,31 +17,34 @@
    ```bash
    npm install
    ```
-3. Run database migrations and seed the synthetic demo workspace:
+3. To explore the synthetic demo workspace locally (Demo mode is **OFF by default** for security):
    ```bash
-   npm run db:migrate
-   npm run db:seed
+   # Linux/macOS:
+   ENABLE_DEMO_MODE=true npm run db:migrate && ENABLE_DEMO_MODE=true npm run db:seed && ENABLE_DEMO_MODE=true npm run dev
    ```
-4. Start the development server:
-   ```bash
-   npm run dev
+   ```powershell
+   # Windows PowerShell:
+   $env:ENABLE_DEMO_MODE='true'; npm.cmd run db:migrate; npm.cmd run db:seed; npm.cmd run dev
    ```
-5. Open `http://localhost:3000` and select one of the synthetic demo accounts (e.g., `owner@demo-najd.example` / `DemoBidForge!2026`).
+4. Open `http://localhost:3000` and select a local synthetic demo persona (`owner@demo-najd.example`, `tech@demo-najd.example`, `finance@demo-najd.example`, `exec@demo-najd.example`). Demo mode is strictly blocked when `NODE_ENV=production`.
 
-## Supported MVP Flows
-- **Multi-Tenant Auth & RBAC:** Signed HTTP-only cookies, tenant-scoped DB queries, 7 roles (`admin`, `bid_owner`, `contributor`, `technical_reviewer`, `commercial_reviewer`, `executive_approver`, `auditor`).
-- **Secure Tender Intake:** Upload `.pdf`, `.docx`, `.xlsx`, `.txt` with extension allowlist, magic-byte inspection, ZIP-bomb bounds, malware heuristics, and private UUID storage outside webroot.
-- **Requirement Matrix:** Extract requirements with page/section citations, origin badges (`Source Extracted` vs `Model Inferred`), status/owner tracking, and stale flags on source re-upload.
-- **Knowledge & Grounded Drafting:** Versioned knowledge assets (`draft` -> `review` -> `approved` -> `retired`), conflict surfacing, per-bid disable toggle, indirect prompt-injection sanitization, `[NEEDS CONFIRMATION]` markers, scoped section regeneration with diffs, and English LTR / Arabic RTL-ready editing.
-- **Deterministic SAR Estimator:** Server-side `decimal.js` arithmetic, configurable rate cards, gross margin vs markup breakdown, configurable VAT/tax profile (`Pending Authorized Review`), and margin-floor enforcement.
-- **Version-Bound Approvals & Gated Export:** Immutable `bid_versions` hash binding, automatic approval invalidation on material edits, watermarked draft preview PDF/DOCX, and server-gated final PDF/DOCX export.
-- **Audit & Admin:** Append-only SHA-256 hash-chained `audit_events` with integrity verification, kill switch, retention/legal hold settings, and DSR register.
+## Implemented MVP Capabilities
+- **Dual-Document Proposal Workspace:** Generates, edits, previews, approves, and exports separate **Technical Proposal** and **Commercial Proposal** packages linked to a shared bid and requirements matrix.
+- **Auth, RBAC & Separation of Duties:** Signed HTTP-only cookies, `crypto.scrypt` password hashes, per-IP and per-account login throttling/lockout, tenant-scoped queries + request-scoped Postgres tenant context, 7 roles (`admin`, `bid_owner`, `contributor`, `technical_reviewer`, `commercial_reviewer`, `executive_approver`, `auditor`), and multi-stage separation-of-duties checks.
+- **Secure Tender Intake:** Upload `.pdf`, `.docx`, `.xlsx`, `.txt` with extension allowlist, magic-byte inspection, pre-decompression ZIP-bomb size/ratio limits, malware heuristics, and private UUID storage outside webroot.
+- **Deterministic Requirement Matrix:** Rule-based English/Arabic requirement extraction (no LLM call) with page/section citations, deduplicated reprocessing, status/owner tracking, section mapping, and stale flags on source re-upload.
+- **Knowledge Library & Retrieval:** Versioned knowledge assets (`draft` -> `review` -> `approved` -> `retired`); editing approved content automatically revokes approval until re-reviewed; SQL keyword/ACL retrieval excludes retired, expired, unapproved, and per-bid disabled assets.
+- **Grounded Section Drafting:** Bounded runs with English/Arabic prompt-injection framing; final export blocks unresolved `[NEEDS CONFIRMATION]` markers and missing mandatory citations.
+- **Deterministic SAR Estimator:** Server-side `decimal.js` arithmetic enforcing trusted rate-card `unitCostRate` values from approved `rate_versions`, configurable VAT/tax profile (`Pending Authorized Review`), and executive exception gating on margin-floor breaches.
+- **Version-Bound Approvals & Gated Export:** Live content-hash recomputation (`computeBidContentHash`), automatic approval invalidation on material edits (edits, requirement remapping, file reprocessing, template changes, pre-approval branding changes, or pricing changes), and server-gated PDF/DOCX export with Alpine Linux Noto Arabic font support.
+- **Audit Trail & Admin Console:** Canonical JSON-normalized SHA-256 hash-chained `audit_events` compatible with PostgreSQL JSONB, Admin settings, company profiles/sanitized SVG logos, template analyzer, retention configuration, and DSR/incident register.
 
-## Known Limitations (MVP)
-- OCR for scanned PDFs uses a bounded `OcrAdapter` interface with a deterministic placeholder fallback until an approved OCR service is wired.
-- Default AI provider is `demo_deterministic` (non-AI grounded template fallback visibly labeled in outputs). External LLM calls require explicit admin opt-in, allowlisted HTTPS endpoint, and API key via Secrets Manager.
-- PostgreSQL Row-Level Security migrations (`migrations/postgres/0001_init.sql`) are included; local dev/tests run on `node:sqlite` unless `DB_DIALECT=postgres` is configured.
-- Native Arabic PDF font embedding requires loading a tenant-approved Arabic TTF/OTF font into `pdfkit` for production Arabic-only PDFs (DOCX export preserves full Unicode Arabic).
+## Verified Scope & Current Limitations (MVP)
+- **AI Execution:** By default (`AI_PROVIDER=demo_deterministic`, `AI_ALLOW_EXTERNAL_INFERENCE=false`), **no external AI model is called**; requirement extraction uses deterministic parser rules (`deterministic_parser`) and drafting uses visibly labeled deterministic templates. Optional `openai_compatible` or `gemini` model calls occur only for scoped section drafting when explicitly enabled by an admin with `training_opt_out=true`.
+- **OCR:** Scanned PDF pages invoke a bounded `OcrAdapter` interface with a deterministic placeholder fallback until an external OCR provider is integrated.
+- **Enterprise SSO/OIDC & MFA:** Not implemented in MVP (uses local scrypt email/password sessions; OIDC/SAML integration is post-MVP).
+- **DSR & Automated Retention Deletion:** `/api/admin/dsr` and `retention_policies` provide a governance register and legal-hold tracking only; automated scheduled deletion workers and automated DSR export bundles are not implemented in MVP.
+- **Database Verification:** PostgreSQL schema and forced RLS policies (`migrations/postgres/0001_init.sql`–`0005_hardening_rls_and_roles.sql`) are implemented alongside the `PostgresAdapter` scoped tenant context; automated Vitest runs execute against `node:sqlite`, so live PostgreSQL RLS & container runtime behavior must be verified in a Docker/PostgreSQL target environment before production launch.
 
 ## Verification Commands
 ```bash

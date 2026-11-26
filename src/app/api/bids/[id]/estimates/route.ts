@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SaveEstimateSchema } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { calculateEstimate, type TaxProfileInput } from '@/server/services/estimator';
@@ -15,7 +16,8 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -43,6 +45,61 @@ export async function POST(
     `SELECT margin_floor_pct FROM approval_policies WHERE tenant_id = ? ORDER BY updated_at DESC LIMIT 1`,
     [auth.session.tenantId]
   );
+
+  // NEVER trust client-supplied unitCostRate or totals: resolve trusted costs from an approved tenant rate_version.
+  const rateVersion = parsed.data.rateCardVersionId
+    ? await db.queryOne<{ id: string; roles_json: string | unknown; status: string }>(
+        `SELECT rv.id, rv.roles_json, rv.status
+         FROM rate_versions rv
+         WHERE rv.id = ? AND rv.tenant_id = ?`,
+        [parsed.data.rateCardVersionId, auth.session.tenantId]
+      )
+    : await db.queryOne<{ id: string; roles_json: string | unknown; status: string }>(
+        `SELECT rv.id, rv.roles_json, rv.status
+         FROM rate_versions rv
+         JOIN rate_cards rc ON rc.id = rv.rate_card_id AND rc.tenant_id = rv.tenant_id
+         WHERE rv.tenant_id = ? AND rv.status = 'approved'
+         ORDER BY rc.is_default DESC, rv.version_number DESC LIMIT 1`,
+        [auth.session.tenantId]
+      );
+
+  if (!rateVersion || rateVersion.status !== 'approved') {
+    return NextResponse.json(
+      { error: 'An approved tenant rate card version is required to calculate server-side costs and margins.' },
+      { status: 400 }
+    );
+  }
+
+  interface TrustedRateRole {
+    roleCode: string;
+    roleName: string;
+    unit: 'day' | 'hour' | 'unit' | 'milestone';
+    unitSellRate: string;
+    unitCostRate: string;
+  }
+
+  const rateRolesRaw: TrustedRateRole[] =
+    typeof rateVersion.roles_json === 'string'
+      ? JSON.parse(rateVersion.roles_json)
+      : (rateVersion.roles_json as TrustedRateRole[]);
+  const trustedRoleMap = new Map(rateRolesRaw.map((r) => [r.roleCode, r]));
+
+  const sanitizedLineItems = [];
+  for (const item of parsed.data.lineItems) {
+    const trustedRole = trustedRoleMap.get(item.roleCode);
+    if (!trustedRole) {
+      return NextResponse.json(
+        { error: `Role code "${item.roleCode}" is not defined in approved rate card version "${rateVersion.id}".` },
+        { status: 400 }
+      );
+    }
+    sanitizedLineItems.push({
+      ...item,
+      roleName: trustedRole.roleName,
+      unit: trustedRole.unit,
+      unitCostRate: String(trustedRole.unitCostRate),
+    });
+  }
 
   const ruleVer = parsed.data.taxProfileId
     ? await db.queryOne<{ id: string; tax_profile_json: string; review_status: string }>(
@@ -77,12 +134,20 @@ export async function POST(
     };
   }
 
-  const computed = calculateEstimate({
-    lineItems: parsed.data.lineItems,
-    overallDiscountPct: parsed.data.overallDiscountPct,
-    taxProfile,
-    marginFloorPct: policy?.margin_floor_pct ?? '22.00',
-  });
+  let computed;
+  try {
+    computed = calculateEstimate({
+      lineItems: sanitizedLineItems,
+      overallDiscountPct: parsed.data.overallDiscountPct,
+      taxProfile,
+      marginFloorPct: policy?.margin_floor_pct ?? '22.00',
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Invalid estimate inputs' },
+      { status: 400 }
+    );
+  }
 
   const estimateId = randomId('est');
   const now = new Date().toISOString();
@@ -99,7 +164,7 @@ export async function POST(
         auth.session.tenantId,
         bidId,
         bidVersionId,
-        parsed.data.rateCardVersionId ?? null,
+        rateVersion.id,
         ruleVer?.id ?? null,
         bid.currency,
         JSON.stringify(computed.lineItems),
@@ -152,4 +217,5 @@ export async function POST(
   ]);
 
   return NextResponse.json({ estimate: saved, computed, snapshot }, { status: 201 });
+  });
 }

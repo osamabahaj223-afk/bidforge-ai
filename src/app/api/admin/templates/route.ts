@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { DocumentTemplateInputSchema } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
+import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
 
 const PatchTemplateSchema = DocumentTemplateInputSchema.partial().extend({
   id: z.string().min(1),
@@ -14,25 +16,28 @@ export async function GET(request: NextRequest) {
   const auth = await requireApiAuth(request, 'bid:read');
   if (!auth.ok) return auth.response;
 
-  const db = await ensureDbReady();
-  const isAdmin = auth.session.role === 'admin';
-  const templates = await db.query(
-    `SELECT dt.*, tv.version_number, tv.layout_config_json
-     FROM document_templates dt
-     LEFT JOIN template_versions tv ON tv.id = dt.current_version_id AND tv.tenant_id = dt.tenant_id
-     WHERE dt.tenant_id = ? ${isAdmin ? '' : "AND dt.status = 'approved'"}
-     ORDER BY dt.is_default DESC, dt.updated_at DESC`,
-    [auth.session.tenantId]
-  );
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
+    const isAdmin = auth.session.role === 'admin';
+    const templates = await db.query(
+      `SELECT dt.*, tv.version_number, tv.layout_config_json
+       FROM document_templates dt
+       LEFT JOIN template_versions tv ON tv.id = dt.current_version_id AND tv.tenant_id = dt.tenant_id
+       WHERE dt.tenant_id = ? ${isAdmin ? '' : "AND dt.status = 'approved'"}
+       ORDER BY dt.is_default DESC, dt.updated_at DESC`,
+      [auth.session.tenantId]
+    );
 
-  return NextResponse.json({ templates });
+    return NextResponse.json({ templates });
+  });
 }
 
 export async function POST(request: NextRequest) {
   const auth = await requireApiAuth(request, 'admin:manage');
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -104,13 +109,15 @@ export async function POST(request: NextRequest) {
   );
 
   return NextResponse.json({ template: created }, { status: 201 });
+  });
 }
 
 export async function PATCH(request: NextRequest) {
   const auth = await requireApiAuth(request, 'admin:manage');
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -199,6 +206,40 @@ export async function PATCH(request: NextRequest) {
       resourceId: d.id,
       metadata: { versionNumber: nextVersionNum, status: d.status ?? existing.status },
     });
+
+    const affectedBids = await tx.query<{
+      id: string;
+      technical_template_id: string | null;
+      commercial_template_id: string | null;
+      template_id: string | null;
+    }>(
+      `SELECT id, technical_template_id, commercial_template_id, template_id
+       FROM bids WHERE tenant_id = ? AND (technical_template_id = ? OR commercial_template_id = ? OR template_id = ?)`,
+      [auth.session.tenantId, d.id, d.id, d.id]
+    );
+
+    for (const b of affectedBids) {
+      if (b.technical_template_id === d.id || (!b.technical_template_id && b.template_id === d.id)) {
+        await snapshotBidAndInvalidateApprovals({
+          db: tx,
+          tenantId: auth.session.tenantId,
+          bidId: b.id,
+          documentType: 'technical',
+          actorId: auth.session.userId,
+          summaryNote: `Referenced technical template "${d.name ?? existing.name}" updated to v${nextVersionNum}`,
+        });
+      }
+      if (b.commercial_template_id === d.id) {
+        await snapshotBidAndInvalidateApprovals({
+          db: tx,
+          tenantId: auth.session.tenantId,
+          bidId: b.id,
+          documentType: 'commercial',
+          actorId: auth.session.userId,
+          summaryNote: `Referenced commercial template "${d.name ?? existing.name}" updated to v${nextVersionNum}`,
+        });
+      }
+    }
   }, auth.session.tenantId);
 
   const updated = await db.queryOne(
@@ -210,4 +251,5 @@ export async function PATCH(request: NextRequest) {
   );
 
   return NextResponse.json({ template: updated });
+  });
 }

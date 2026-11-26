@@ -4,9 +4,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireApiAuth } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId, sha256Hex } from '@/server/security/crypto';
 import { inspectUploadedFile } from '@/server/security/file-guard';
 import { recordAuditEvent } from '@/server/services/audit';
+import { snapshotAllDocumentsOnSharedChange } from '@/server/services/versioning';
 
 export async function POST(
   request: NextRequest,
@@ -20,7 +22,8 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
 
   const bid = await db.queryOne<{ id: string }>(`SELECT id FROM bids WHERE id = ? AND tenant_id = ?`, [
     bidId,
@@ -135,6 +138,16 @@ export async function POST(
         supersededFileId: prior?.id ?? null,
       },
     });
+
+    await snapshotAllDocumentsOnSharedChange({
+      db: tx,
+      tenantId: auth.session.tenantId,
+      bidId,
+      actorId: auth.session.userId,
+      summaryNote: prior
+        ? `Source file "${file.name}" superseded (v${versionNumber})`
+        : `Source file "${file.name}" uploaded`,
+    });
   }, auth.session.tenantId);
 
   const created = await db.queryOne(
@@ -144,4 +157,5 @@ export async function POST(
   );
 
   return NextResponse.json({ file: created }, { status: 201 });
+  });
 }

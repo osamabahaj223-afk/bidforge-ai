@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { recordAuditEvent } from '@/server/services/audit';
 import { runScopedDraftSectionStage } from '@/server/services/orchestrator';
 import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
@@ -17,7 +18,8 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id: bidId, sectionId } = await context.params;
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
 
   const section = await db.queryOne<{
     id: string;
@@ -79,5 +81,6 @@ export async function POST(
     newContent: newVersion?.content ?? '',
     versionNumber: newVersion?.version_number ?? 1,
     snapshot,
+  });
   });
 }

@@ -54,6 +54,8 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
       '1.2 The system MUST integrate via OIDC SSO and enforce RBAC.',
       'Section 2: Delivery',
       '2.1 The bidder SHALL complete delivery within 12 weeks.',
+      'Section 3: Commercial',
+      '3.1 Pricing SHALL be quoted in SAR with milestone billing and VAT breakdown.',
     ].join('\n');
 
     const fd = new FormData();
@@ -81,7 +83,7 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
     );
     expect(procRes.status).toBe(200);
     const procData = await procRes.json();
-    expect(procData.insertedCount).toBe(3);
+    expect(procData.insertedCount).toBe(4);
 
     // 4. Review all extracted requirements
     const detail1 = await (
@@ -113,25 +115,11 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
       expect(updRes.status).toBe(200);
     }
 
-    // 5. Generate grounded drafts for both Technical Proposal (5 sections) and Commercial Proposal (5 sections)
-    const draftRes = await runDrafts(
-      buildAuthedRequest({
-        url: `http://localhost:3000/api/bids/${bidId}/draft-runs`,
-        userId: 'usr_owner_a',
-        tenantId: 'ten_demo_riyadh',
-        body: {},
-      }),
-      { params: Promise.resolve({ id: bidId }) }
-    );
-    expect(draftRes.status).toBe(201);
-    const draftData = await draftRes.json();
-    expect(draftData.runs.length).toBe(10);
-
-    // 6. Save below-floor estimate first (10% margin < 22% floor)
+    // 5. Save below-floor estimate first (negative margin floor detection) then compliant estimate BEFORE commercial drafting
     const lowMarginRes = await saveEstimate(
       buildAuthedRequest({
         url: `http://localhost:3000/api/bids/${bidId}/estimates`,
-        userId: 'usr_owner_a',
+        userId: 'usr_comm_a',
         tenantId: 'ten_demo_riyadh',
         body: {
           overallDiscountPct: '0',
@@ -157,20 +145,6 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
     expect(lowMarginRes.status).toBe(201);
     const lowEst = await lowMarginRes.json();
     expect(lowEst.computed.belowFloor).toBe(true);
-
-    // Watermarked draft preview IS allowed pre-approval
-    const draftPreviewRes = await postExport(
-      buildAuthedRequest({
-        url: `http://localhost:3000/api/bids/${bidId}/exports`,
-        userId: 'usr_owner_a',
-        tenantId: 'ten_demo_riyadh',
-        body: { format: 'pdf', mode: 'draft_preview' },
-      }),
-      { params: Promise.resolve({ id: bidId }) }
-    );
-    expect(draftPreviewRes.status).toBe(201);
-    const previewJson = await draftPreviewRes.json();
-    expect(previewJson.isDraftWatermark).toBe(true);
 
     // Save compliant estimate (> 22% floor)
     const goodEstRes = await saveEstimate(
@@ -202,6 +176,34 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
     expect(goodEstRes.status).toBe(201);
     const goodEst = await goodEstRes.json();
     expect(goodEst.computed.belowFloor).toBe(false);
+
+    // 6. Generate grounded drafts for both Technical Proposal (5 sections) and Commercial Proposal (5 sections)
+    const draftRes = await runDrafts(
+      buildAuthedRequest({
+        url: `http://localhost:3000/api/bids/${bidId}/draft-runs`,
+        userId: 'usr_owner_a',
+        tenantId: 'ten_demo_riyadh',
+        body: {},
+      }),
+      { params: Promise.resolve({ id: bidId }) }
+    );
+    expect(draftRes.status).toBe(201);
+    const draftData = await draftRes.json();
+    expect(draftData.runs.length).toBe(10);
+
+    // Watermarked draft preview IS allowed pre-approval
+    const draftPreviewRes = await postExport(
+      buildAuthedRequest({
+        url: `http://localhost:3000/api/bids/${bidId}/exports`,
+        userId: 'usr_owner_a',
+        tenantId: 'ten_demo_riyadh',
+        body: { format: 'pdf', mode: 'draft_preview' },
+      }),
+      { params: Promise.resolve({ id: bidId }) }
+    );
+    expect(draftPreviewRes.status).toBe(201);
+    const previewJson = await draftPreviewRes.json();
+    expect(previewJson.isDraftWatermark).toBe(true);
 
     // 7. Fetch latest version hashes for BOTH Technical and Commercial documents and approve independently
     const preApprovalDetail = await (

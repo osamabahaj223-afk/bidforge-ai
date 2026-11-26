@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Role, SessionContext } from '@/lib/types';
 import { getConfig } from '../config';
 import { ensureDbReady } from '../db';
+import { runWithTenantContext } from '../db/tenant-context';
 import { signSessionToken, verifySessionToken } from '../security/crypto';
 import { verifyCsrfOrigin } from '../security/csrf';
 import { checkRateLimit } from '../security/rate-limit';
@@ -107,25 +108,32 @@ export async function resolveSessionFromToken(token: string | undefined | null):
   if (!payload) return null;
 
   const db = await ensureDbReady();
-  const row = await db.queryOne<{
-    user_id: string;
-    email: string;
-    name: string;
-    is_active: number | boolean;
-    tenant_id: string;
-    tenant_name: string;
-    is_demo: number | boolean;
-    role: Role;
-  }>(
-    `SELECT u.id AS user_id, u.email, u.name, u.is_active, t.id AS tenant_id, t.name AS tenant_name, t.is_demo, m.role
-     FROM users u
-     JOIN memberships m ON m.user_id = u.id
-     JOIN tenants t ON t.id = m.tenant_id
-     WHERE u.id = ? AND t.id = ?`,
-    [payload.userId, payload.tenantId]
+  const row = await runWithTenantContext(payload.tenantId, () =>
+    db.queryOne<{
+      user_id: string;
+      email: string;
+      name: string;
+      is_active: number | boolean;
+      tenant_id: string;
+      tenant_name: string;
+      is_demo: number | boolean;
+      role: Role;
+    }>(
+      `SELECT u.id AS user_id, u.email, u.name, u.is_active, t.id AS tenant_id, t.name AS tenant_name, t.is_demo, m.role
+       FROM users u
+       JOIN memberships m ON m.user_id = u.id
+       JOIN tenants t ON t.id = m.tenant_id
+       WHERE u.id = ? AND t.id = ?`,
+      [payload.userId, payload.tenantId]
+    )
   );
 
   if (!row || !row.is_active) return null;
+
+  const cfg = getConfig();
+  if (Boolean(row.is_demo) && !cfg.enableDemoMode) {
+    return null;
+  }
 
   return {
     userId: row.user_id,
@@ -194,6 +202,17 @@ export async function requireApiAuth(
   }
 
   return { ok: true, session };
+}
+
+export async function withTenantAuth(
+  request: NextRequest,
+  handler: (session: SessionContext) => Promise<NextResponse>,
+  requiredPermission?: Permission,
+  rateLimitBucket?: { name: string; limit: number; windowMs: number }
+): Promise<NextResponse> {
+  const auth = await requireApiAuth(request, requiredPermission, rateLimitBucket);
+  if (!auth.ok) return auth.response;
+  return runWithTenantContext(auth.session.tenantId, () => handler(auth.session));
 }
 
 export function attachSessionCookie(response: NextResponse, userId: string, tenantId: string): void {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { recordAuditEvent } from '@/server/services/audit';
 
 const ToggleSchema = z.object({
@@ -17,7 +18,8 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -65,4 +67,5 @@ export async function POST(
   });
 
   return NextResponse.json({ ok: true, assetId: parsed.data.assetId, disabled: parsed.data.disabled });
+  });
 }

@@ -3,6 +3,7 @@ import { AppShell } from '@/components/AppShell';
 import { BidWorkspaceClient } from '@/components/BidWorkspaceClient';
 import { getServerSession } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { evaluateExportGate } from '@/server/services/exporter';
 
 export default async function BidPage({ params }: { params: Promise<{ id: string }> }) {
@@ -10,7 +11,8 @@ export default async function BidPage({ params }: { params: Promise<{ id: string
   if (!session) redirect('/login');
 
   const { id: bidId } = await params;
-  const db = await ensureDbReady();
+  return runWithTenantContext(session.tenantId, async () => {
+    const db = await ensureDbReady();
 
   const bid = await db.queryOne(`SELECT * FROM bids WHERE id = ? AND tenant_id = ?`, [
     bidId,
@@ -157,4 +159,5 @@ export default async function BidPage({ params }: { params: Promise<{ id: string
       />
     </AppShell>
   );
+  });
 }

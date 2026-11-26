@@ -117,4 +117,54 @@ describe('Deterministic Estimator (decimal.js)', () => {
       })
     ).toThrow();
   });
+
+  it('flags 100% discount with positive cost as -100% margin belowFloor and handles zero cost cleanly', () => {
+    const fullDisc = calculateEstimate({
+      lineItems: [{ ...baseLine, discountPct: '100' }],
+      overallDiscountPct: '0',
+      taxProfile: {
+        profileName: 'Sample',
+        vatEnabled: false,
+        vatRatePct: '0',
+        withholdingTaxPct: '0',
+        requiresConfirmation: false,
+      },
+      marginFloorPct: '22.00',
+    });
+    expect(fullDisc.taxableAmount).toBe('0.00');
+    expect(fullDisc.grossMarginPct).toBe('-100.00');
+    expect(fullDisc.belowFloor).toBe(true);
+
+    const zeroCost = calculateEstimate({
+      lineItems: [{ ...baseLine, unitCostRate: '0' }],
+      overallDiscountPct: '0',
+      taxProfile: {
+        profileName: 'Sample',
+        vatEnabled: false,
+        vatRatePct: '0',
+        withholdingTaxPct: '0',
+        requiresConfirmation: false,
+      },
+      marginFloorPct: '22.00',
+    });
+    expect(zeroCost.grossMarginPct).toBe('100.00');
+    expect(zeroCost.markupPct).toBe('0.00');
+  });
+
+  it('rejects non-finite numeric strings', () => {
+    expect(() =>
+      calculateEstimate({
+        lineItems: [{ ...baseLine, quantity: 'Infinity' }],
+        overallDiscountPct: '0',
+        taxProfile: {
+          profileName: 'Sample',
+          vatEnabled: false,
+          vatRatePct: '0',
+          withholdingTaxPct: '0',
+          requiresConfirmation: false,
+        },
+        marginFloorPct: '22.00',
+      })
+    ).toThrow();
+  });
 });

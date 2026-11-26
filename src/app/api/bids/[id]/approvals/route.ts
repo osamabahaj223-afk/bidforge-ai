@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ApprovalDecisionSchema, type ApprovalStage } from '@/lib/types';
 import { hasPermission, requireApiAuth, type Permission } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { getOrCaptureBidBrandingSnapshot } from '@/server/services/branding';
@@ -23,25 +24,27 @@ export async function GET(
 
   const { id: bidId } = await context.params;
   const docType = request.nextUrl.searchParams.get('documentType') === 'commercial' ? 'commercial' : 'technical';
-  const db = await ensureDbReady();
-  const approvals = await db.query(
-    `SELECT a.*, u.name AS reviewer_name
-     FROM approvals a
-     LEFT JOIN users u ON u.id = a.reviewer_id
-     WHERE a.bid_id = ? AND a.tenant_id = ?
-     ORDER BY a.decided_at DESC`,
-    [bidId, auth.session.tenantId]
-  );
-  const [gate, technicalGate, commercialGate] = await Promise.all([
-    evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: docType }),
-    evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: 'technical' }),
-    evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: 'commercial' }),
-  ]);
-  return NextResponse.json({
-    approvals,
-    exportGate: gate,
-    technicalExportGate: technicalGate,
-    commercialExportGate: commercialGate,
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
+    const approvals = await db.query(
+      `SELECT a.*, u.name AS reviewer_name
+       FROM approvals a
+       LEFT JOIN users u ON u.id = a.reviewer_id
+       WHERE a.bid_id = ? AND a.tenant_id = ?
+       ORDER BY a.decided_at DESC`,
+      [bidId, auth.session.tenantId]
+    );
+    const [gate, technicalGate, commercialGate] = await Promise.all([
+      evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: docType }),
+      evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: 'technical' }),
+      evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: 'commercial' }),
+    ]);
+    return NextResponse.json({
+      approvals,
+      exportGate: gate,
+      technicalExportGate: technicalGate,
+      commercialExportGate: commercialGate,
+    });
   });
 }
 
@@ -77,12 +80,13 @@ export async function POST(
   const db = await ensureDbReady();
   const bid = await db.queryOne<{
     id: string;
+    owner_id: string;
     current_version_id: string | null;
     technical_version_id: string | null;
     commercial_version_id: string | null;
     company_profile_id: string | null;
   }>(
-    `SELECT id, current_version_id, technical_version_id, commercial_version_id, company_profile_id FROM bids WHERE id = ? AND tenant_id = ?`,
+    `SELECT id, owner_id, current_version_id, technical_version_id, commercial_version_id, company_profile_id FROM bids WHERE id = ? AND tenant_id = ?`,
     [bidId, auth.session.tenantId]
   );
   if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
@@ -101,6 +105,59 @@ export async function POST(
       { error: `Version mismatch for ${d.documentType} proposal: content changed since you loaded it. Refresh and review the latest version.` },
       { status: 409 }
     );
+  }
+
+  // Enforce Separation of Duties on 'approved' decisions
+  if (d.decision === 'approved') {
+    const existingOtherStages = await db.query<{ stage: string }>(
+      `SELECT DISTINCT stage FROM approvals
+       WHERE tenant_id = ? AND bid_id = ? AND document_type = ? AND bid_version_id = ? AND version_hash = ?
+         AND reviewer_id = ? AND decision = 'approved' AND stage != ?`,
+      [auth.session.tenantId, bidId, d.documentType, version.id, version.content_hash, auth.session.userId, d.stage]
+    );
+    if (existingOtherStages.length > 0) {
+      return NextResponse.json(
+        {
+          error: `Separation of duties violation: reviewer has already signed "${existingOtherStages[0]?.stage}" for this ${d.documentType} version and cannot approve multiple stages.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    if (d.stage === 'technical_reviewer' || d.stage === 'executive_approver') {
+      if (bid.owner_id === auth.session.userId) {
+        return NextResponse.json(
+          { error: `Separation of duties violation: bid owner cannot sign "${d.stage}" on their own bid.` },
+          { status: 403 }
+        );
+      }
+      const authoredSection = await db.queryOne<{ id: string }>(
+        `SELECT ds.id
+         FROM draft_sections ds
+         JOIN draft_versions dv ON dv.id = ds.current_version_id AND dv.tenant_id = ds.tenant_id
+         WHERE ds.tenant_id = ? AND ds.bid_id = ? AND ds.document_type = ? AND dv.created_by = ? LIMIT 1`,
+        [auth.session.tenantId, bidId, d.documentType, auth.session.userId]
+      );
+      if (authoredSection) {
+        return NextResponse.json(
+          { error: `Separation of duties violation: draft author cannot sign "${d.stage}" for their own drafted content.` },
+          { status: 403 }
+        );
+      }
+    }
+
+    if (d.stage === 'executive_approver' && d.documentType === 'commercial') {
+      const latestEstimate = await db.queryOne<{ updated_by: string }>(
+        `SELECT updated_by FROM estimates WHERE tenant_id = ? AND bid_id = ? ORDER BY updated_at DESC LIMIT 1`,
+        [auth.session.tenantId, bidId]
+      );
+      if (latestEstimate?.updated_by === auth.session.userId) {
+        return NextResponse.json(
+          { error: 'Separation of duties violation: commercial estimate preparer cannot sign executive approval.' },
+          { status: 403 }
+        );
+      }
+    }
   }
 
   const approvalId = randomId('apr');

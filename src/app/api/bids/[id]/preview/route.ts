@@ -5,6 +5,7 @@ import type { ProposalDocumentType } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { getOrCaptureBidBrandingSnapshot } from '@/server/services/branding';
 import {
   evaluateExportGate,
@@ -23,7 +24,8 @@ export async function GET(
   const { id: bidId } = await context.params;
   const docType: ProposalDocumentType =
     request.nextUrl.searchParams.get('documentType') === 'commercial' ? 'commercial' : 'technical';
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
 
   const bid = await db.queryOne<{
     id: string;
@@ -152,4 +154,5 @@ export async function GET(
   });
 
   return NextResponse.json({ documentType: docType, html, canExportFinal: gate.canExportFinal });
+  });
 }

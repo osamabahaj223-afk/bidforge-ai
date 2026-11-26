@@ -135,24 +135,25 @@ export async function inspectUploadedFile(
   try {
     const zip = await JSZip.loadAsync(buffer);
     const entries = Object.values(zip.files);
-    if (entries.length > 500) {
+    if (entries.length > 400) {
       return {
         ok: false,
         scanStatus: 'quarantined',
-        reason: 'Archive exceeds maximum entry count (500); potential ZIP bomb',
+        reason: 'Archive exceeds maximum entry count (400); potential ZIP bomb',
       };
     }
 
     let totalUncompressed = 0;
+    let totalHeaderUncompressed = 0;
     let hasDocxRoot = false;
     let hasXlsxRoot = false;
 
     for (const entry of entries) {
-      if (entry.name.includes('..') || entry.name.startsWith('/')) {
+      if (entry.name.includes('..') || entry.name.startsWith('/') || entry.name.split('/').length > 10) {
         return {
           ok: false,
           scanStatus: 'quarantined',
-          reason: 'Archive contains path traversal entry',
+          reason: 'Archive contains unsafe path traversal or excessive nesting depth',
         };
       }
       if (/vbaProject\.bin$/i.test(entry.name)) {
@@ -162,27 +163,79 @@ export async function inspectUploadedFile(
           reason: 'Macro-enabled OOXML payload (vbaProject.bin) rejected',
         };
       }
+      if (!entry.dir && /\.(zip|rar|7z|gz|tar|exe|dll|bat|cmd|ps1|sh)$/i.test(entry.name)) {
+        return {
+          ok: false,
+          scanStatus: 'quarantined',
+          reason: `Disallowed nested archive or executable entry (${entry.name}) rejected`,
+        };
+      }
       if (entry.name === 'word/document.xml') hasDocxRoot = true;
       if (entry.name === 'xl/workbook.xml') hasXlsxRoot = true;
 
       if (!entry.dir) {
-        const data = await entry.async('uint8array');
-        totalUncompressed += data.byteLength;
-        if (totalUncompressed > cfg.maxArchiveUncompressedBytes) {
-          return {
-            ok: false,
-            scanStatus: 'quarantined',
-            reason: `Archive uncompressed size exceeds ${cfg.maxArchiveUncompressedBytes} bytes (ZIP bomb protection)`,
-          };
+        // Pre-decompression size check from ZIP header metadata to block ZIP bombs before RAM allocation
+        const meta = (entry as unknown as { _data?: { uncompressedSize?: number } })._data;
+        const headerSize = typeof meta?.uncompressedSize === 'number' ? meta.uncompressedSize : 0;
+        if (headerSize > 0) {
+          totalHeaderUncompressed += headerSize;
+          if (headerSize > cfg.maxArchiveUncompressedBytes || totalHeaderUncompressed > cfg.maxArchiveUncompressedBytes) {
+            return {
+              ok: false,
+              scanStatus: 'quarantined',
+              reason: `Archive header uncompressed size exceeds ${cfg.maxArchiveUncompressedBytes} bytes (ZIP bomb protection)`,
+            };
+          }
+          const headerRatio = buffer.length > 0 ? totalHeaderUncompressed / buffer.length : 0;
+          if (totalHeaderUncompressed > 1024 * 1024 && headerRatio > 100) {
+            return {
+              ok: false,
+              scanStatus: 'quarantined',
+              reason: 'Suspicious compression ratio (>100:1) detected prior to decompression',
+            };
+          }
         }
-        const ratio = buffer.length > 0 ? totalUncompressed / buffer.length : 0;
-        if (totalUncompressed > 1024 * 1024 && ratio > 100) {
-          return {
-            ok: false,
-            scanStatus: 'quarantined',
-            reason: 'Suspicious compression ratio (>100:1); potential ZIP bomb',
+
+        // Stream entry with strict running byte ceiling so forged headers cannot exhaust RAM
+        const stream = entry.nodeStream('nodebuffer') as NodeJS.ReadableStream & {
+          destroy?: (err?: Error) => void;
+          pause?: () => void;
+        };
+        let entryBytes = 0;
+        let aborted = false;
+        await new Promise<void>((resolve, reject) => {
+          const abort = (code: string) => {
+            if (aborted) return;
+            aborted = true;
+            stream.pause?.();
+            stream.destroy?.(new Error(code));
+            reject(new Error(code));
           };
-        }
+          stream.on('data', (chunk: Buffer) => {
+            if (aborted) return;
+            entryBytes += chunk.length;
+            totalUncompressed += chunk.length;
+            if (totalUncompressed > cfg.maxArchiveUncompressedBytes) {
+              abort('ARCHIVE_SIZE_EXCEEDED');
+              return;
+            }
+            const ratio = buffer.length > 0 ? totalUncompressed / buffer.length : 0;
+            if (totalUncompressed > 1024 * 1024 && ratio > 100) {
+              abort('ARCHIVE_RATIO_EXCEEDED');
+              return;
+            }
+          });
+          stream.on('end', () => {
+            if (!aborted) resolve();
+          });
+          stream.on('error', (err) => {
+            if (!aborted) {
+              aborted = true;
+              reject(err);
+            }
+          });
+        });
+        void entryBytes;
       }
     }
 
@@ -210,7 +263,15 @@ export async function inspectUploadedFile(
           : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       scanStatus: 'clean',
     };
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === 'ARCHIVE_SIZE_EXCEEDED' || msg === 'ARCHIVE_RATIO_EXCEEDED') {
+      return {
+        ok: false,
+        scanStatus: 'quarantined',
+        reason: `Archive rejected by pre-allocation ZIP bomb limit (${msg})`,
+      };
+    }
     return {
       ok: false,
       scanStatus: 'failed',

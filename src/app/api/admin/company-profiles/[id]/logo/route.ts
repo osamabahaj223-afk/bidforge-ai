@@ -4,9 +4,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireApiAuth } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId, sha256Hex } from '@/server/security/crypto';
 import { inspectAndSanitizeLogo } from '@/server/security/logo-guard';
 import { recordAuditEvent } from '@/server/services/audit';
+import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
 
 export async function GET(
   request: NextRequest,
@@ -16,7 +18,8 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { id: profileId } = await context.params;
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
 
   const row = await db.queryOne<{ storage_key: string; mime_type: string }>(
     `SELECT ba.storage_key, ba.mime_type
@@ -38,13 +41,17 @@ export async function GET(
   }
 
   const bytes = fs.readFileSync(fullPath);
+  const isSvg = row.mime_type === 'image/svg+xml';
   return new NextResponse(bytes, {
     status: 200,
     headers: {
       'Content-Type': row.mime_type,
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      ...(isSvg ? { 'Content-Disposition': 'inline; filename="brand-logo.svg"' } : {}),
     },
+  });
   });
 }
 
@@ -60,7 +67,8 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id: profileId } = await context.params;
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
 
   const profile = await db.queryOne<{
     id: string;
@@ -190,6 +198,49 @@ export async function POST(
         versionNumber: newVerNum,
       },
     });
+
+    const profileBids = await tx.query<{
+      id: string;
+      technical_version_id: string | null;
+      commercial_version_id: string | null;
+    }>(
+      `SELECT id, technical_version_id, commercial_version_id FROM bids WHERE tenant_id = ? AND company_profile_id = ?`,
+      [auth.session.tenantId, profileId]
+    );
+    for (const pb of profileBids) {
+      if (pb.technical_version_id) {
+        const frozenTech = await tx.queryOne(
+          `SELECT 1 FROM bid_branding_snapshots WHERE tenant_id = ? AND bid_id = ? AND bid_version_id = ?`,
+          [auth.session.tenantId, pb.id, pb.technical_version_id]
+        );
+        if (!frozenTech) {
+          await snapshotBidAndInvalidateApprovals({
+            db: tx,
+            tenantId: auth.session.tenantId,
+            bidId: pb.id,
+            documentType: 'technical',
+            actorId: auth.session.userId,
+            summaryNote: `Company logo updated (${file.name})`,
+          });
+        }
+      }
+      if (pb.commercial_version_id) {
+        const frozenComm = await tx.queryOne(
+          `SELECT 1 FROM bid_branding_snapshots WHERE tenant_id = ? AND bid_id = ? AND bid_version_id = ?`,
+          [auth.session.tenantId, pb.id, pb.commercial_version_id]
+        );
+        if (!frozenComm) {
+          await snapshotBidAndInvalidateApprovals({
+            db: tx,
+            tenantId: auth.session.tenantId,
+            bidId: pb.id,
+            documentType: 'commercial',
+            actorId: auth.session.userId,
+            summaryNote: `Company logo updated (${file.name})`,
+          });
+        }
+      }
+    }
   }, auth.session.tenantId);
 
   return NextResponse.json(
@@ -203,4 +254,5 @@ export async function POST(
     },
     { status: 201 }
   );
+  });
 }

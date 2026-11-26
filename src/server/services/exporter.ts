@@ -36,6 +36,7 @@ import { recordAuditEvent } from './audit';
 import { getOrCaptureBidBrandingSnapshot, type ResolvedBrandingPayload } from './branding';
 import { runComplianceEvaluation } from './compliance';
 import { templateExplicitlyRequiresPricing } from './template-analyzer';
+import { computeBidContentHash } from './versioning';
 
 export interface ExportGateEvaluation {
   documentType: ProposalDocumentType;
@@ -151,7 +152,13 @@ export async function evaluateExportGate(params: {
       : null;
   const belowFloor = Boolean(estimate?.below_floor);
 
+  const liveContentHash = await computeBidContentHash(db, tenantId, bidId, documentType, version.id);
   const reasons: string[] = [];
+  if (liveContentHash !== version.content_hash) {
+    reasons.push(
+      `${docLabel} fingerprint mismatch: underlying bid content, requirement mapping, template, branding, or pricing changed since snapshot.`
+    );
+  }
   if (missingStages.length > 0) {
     reasons.push(`${docLabel} missing required approvals for current version: ${missingStages.join(', ')}`);
   }
@@ -206,9 +213,13 @@ function loadRasterLogoBytes(branding: ResolvedBrandingPayload | null): {
 function resolveOptionalArabicFontPath(): string | null {
   const candidates = [
     process.env.ARABIC_FONT_PATH,
+    '/usr/share/fonts/noto/NotoSansArabic-Regular.ttf',
+    '/usr/share/fonts/noto/NotoSansArabic[wdth,wght].ttf',
+    '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
+    '/usr/share/fonts/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
     'C:\\Windows\\Fonts\\tahoma.ttf',
     'C:\\Windows\\Fonts\\arial.ttf',
-    '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
   ].filter(Boolean) as string[];
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
@@ -524,9 +535,47 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
         ? 'Commercial Proposal — Pricing, Rate Breakdown, Taxes & Payment Terms'
         : 'Technical Proposal — Scope, Architecture, Delivery Plan & Compliance';
 
+    const renderMixedLineBlock = (
+      textVal: string,
+      opts: { fontSize: number; bold?: boolean; color: string; align?: 'left' | 'right' }
+    ) => {
+      const cleaned = breakLongTokens(textVal);
+      if (containsArabic(cleaned) && arabicFontRegistered) {
+        doc.font('ArabicFont').fontSize(opts.fontSize);
+        const lines = wrapTextToLines(doc, cleaned, usableWidth);
+        const lh = doc.currentLineHeight(true) + 3;
+        for (const ln of lines) {
+          const ly = doc.y;
+          renderRtlTokenLine(doc, ln, {
+            x: leftX,
+            width: usableWidth,
+            y: ly,
+            align: opts.align ?? 'right',
+            fontName: 'ArabicFont',
+            fontSize: opts.fontSize,
+            color: opts.color,
+          });
+          doc.y = ly + lh;
+        }
+        doc.x = leftX;
+      } else {
+        doc
+          .font(opts.bold ? 'Helvetica-Bold' : 'Helvetica')
+          .fillColor(opts.color)
+          .fontSize(opts.fontSize)
+          .text(cleaned, leftX, doc.y, {
+            width: usableWidth,
+            align: opts.align ?? 'left',
+            lineGap: 3,
+          });
+      }
+    };
+
     if (b) {
-      doc.font('Helvetica-Bold').fillColor(accent).fontSize(12).text(`${b.displayName} (${b.legalName})`, leftX, doc.y, {
-        width: usableWidth,
+      renderMixedLineBlock(`${b.displayName} (${b.legalName})`, {
+        fontSize: 12,
+        bold: true,
+        color: accent,
       });
       doc.moveDown(0.4);
     }
@@ -536,16 +585,19 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
     });
     doc.moveDown(0.2);
 
-    doc.font('Helvetica-Bold').fillColor('#0f172a').fontSize(22).text(`${params.title} — ${docLabel}`, leftX, doc.y, {
-      width: usableWidth,
+    renderMixedLineBlock(`${params.title} — ${docLabel}`, {
+      fontSize: 22,
+      bold: true,
+      color: '#0f172a',
     });
     doc.moveDown(0.3);
-    doc.font('Helvetica').fillColor('#475569').fontSize(12).text(docSubtitle, leftX, doc.y, {
-      width: usableWidth,
+    renderMixedLineBlock(docSubtitle, {
+      fontSize: 12,
+      bold: false,
+      color: '#475569',
     });
     doc.moveDown(1.2);
 
-    doc.font('Helvetica').fontSize(10).fillColor('#334155');
     const coverLines = [
       `Prepared For: ${params.customerName}`,
       `Opportunity Reference: ${params.opportunityCode}`,
@@ -560,7 +612,7 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
     ].filter(Boolean) as string[];
 
     for (const line of coverLines) {
-      doc.text(breakLongTokens(line), leftX, doc.y, { width: usableWidth, lineGap: 3 });
+      renderMixedLineBlock(line, { fontSize: 10, bold: false, color: '#334155' });
       doc.moveDown(0.2);
     }
 
@@ -897,12 +949,24 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
       try {
         if (i > 0) {
           const hdrText = `${docLabel} · ${b?.headerText || params.title}`;
-          doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(hdrText, pLeft, 24, {
-            width: pUsable * 0.65,
-            align: 'left',
-            lineBreak: false,
-            ellipsis: true,
-          });
+          if (containsArabic(hdrText) && arabicFontRegistered) {
+            renderRtlTokenLine(doc, hdrText.slice(0, 90), {
+              x: pLeft,
+              width: pUsable * 0.65,
+              y: 24,
+              align: 'right',
+              fontName: 'ArabicFont',
+              fontSize: 8,
+              color: '#64748b',
+            });
+          } else {
+            doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(hdrText, pLeft, 24, {
+              width: pUsable * 0.65,
+              align: 'left',
+              lineBreak: false,
+              ellipsis: true,
+            });
+          }
           if (params.watermark) {
             doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#dc2626').text('DRAFT — NOT APPROVED', pLeft + pUsable * 0.65, 24, {
               width: pUsable * 0.35,
@@ -913,12 +977,24 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
         }
 
         const footerLeft = `${docLabel} · ${b?.footerText || 'Confidential Proposal'}`;
-        doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(footerLeft, pLeft, pHeight - 32, {
-          width: pUsable * 0.75,
-          align: 'left',
-          lineBreak: false,
-          ellipsis: true,
-        });
+        if (containsArabic(footerLeft) && arabicFontRegistered) {
+          renderRtlTokenLine(doc, footerLeft.slice(0, 90), {
+            x: pLeft,
+            width: pUsable * 0.75,
+            y: pHeight - 32,
+            align: 'right',
+            fontName: 'ArabicFont',
+            fontSize: 8,
+            color: '#64748b',
+          });
+        } else {
+          doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(footerLeft, pLeft, pHeight - 32, {
+            width: pUsable * 0.75,
+            align: 'left',
+            lineBreak: false,
+            ellipsis: true,
+          });
+        }
         doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(`Page ${i + 1} of ${pageRange.count}`, pLeft + pUsable * 0.75, pHeight - 32, {
           width: pUsable * 0.25,
           align: 'right',

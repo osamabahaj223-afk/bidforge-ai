@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireApiAuth } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { renderBrandingPreviewHtml, resolveProfileBrandingPayload } from '@/server/services/branding';
 
 export async function GET(
@@ -14,7 +15,8 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
 
   const bid = await db.queryOne<{
     id: string;
@@ -62,4 +64,5 @@ export async function GET(
   });
 
   return NextResponse.json({ branding, previewHtml });
+  });
 }

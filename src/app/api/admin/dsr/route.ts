@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireApiAuth } from '@/server/auth/session';
+import { withTenantAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
@@ -12,67 +12,73 @@ const CreateDsrSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
-  const auth = await requireApiAuth(request, 'admin:manage');
-  if (!auth.ok) return auth.response;
-
-  const db = await ensureDbReady();
-  const records = await db.query(
-    `SELECT * FROM incidents_dsr WHERE tenant_id = ? ORDER BY created_at DESC`,
-    [auth.session.tenantId]
+  return withTenantAuth(
+    request,
+    async (session) => {
+      const db = await ensureDbReady();
+      const records = await db.query(
+        `SELECT * FROM incidents_dsr WHERE tenant_id = ? ORDER BY created_at DESC`,
+        [session.tenantId]
+      );
+      return NextResponse.json({ records });
+    },
+    'admin:manage'
   );
-  return NextResponse.json({ records });
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireApiAuth(request, 'admin:manage');
-  if (!auth.ok) return auth.response;
+  return withTenantAuth(
+    request,
+    async (session) => {
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+      }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
-  }
+      const parsed = CreateDsrSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const parsed = CreateDsrSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+      const db = await ensureDbReady();
+      const retention = await db.queryOne<{ legal_hold: number | boolean }>(
+        `SELECT legal_hold FROM retention_policies WHERE tenant_id = ? LIMIT 1`,
+        [session.tenantId]
+      );
 
-  const db = await ensureDbReady();
-  const retention = await db.queryOne<{ legal_hold: number | boolean }>(
-    `SELECT legal_hold FROM retention_policies WHERE tenant_id = ? LIMIT 1`,
-    [auth.session.tenantId]
+      const id = randomId('dsr');
+      const now = new Date().toISOString();
+      const legalHoldActive = Boolean(retention?.legal_hold);
+      const status =
+        parsed.data.recordType === 'dsr_delete' && legalHoldActive ? 'blocked_legal_hold' : 'open';
+
+      await db.execute(
+        `INSERT INTO incidents_dsr (id, tenant_id, record_type, subject_ref, status, details_json, legal_hold, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          session.tenantId,
+          parsed.data.recordType,
+          parsed.data.subjectRef,
+          status,
+          JSON.stringify({ notes: parsed.data.notes }),
+          legalHoldActive ? 1 : 0,
+          session.userId,
+          now,
+        ]
+      );
+
+      await recordAuditEvent(db, {
+        tenantId: session.tenantId,
+        actorId: session.userId,
+        eventType: 'privacy.dsr_or_incident_logged',
+        resourceType: 'incidents_dsr',
+        resourceId: id,
+        metadata: { recordType: parsed.data.recordType, status, legalHoldActive },
+      });
+
+      return NextResponse.json({ id, status, legalHoldActive }, { status: 201 });
+    },
+    'admin:manage'
   );
-
-  const id = randomId('dsr');
-  const now = new Date().toISOString();
-  const legalHoldActive = Boolean(retention?.legal_hold);
-  const status =
-    parsed.data.recordType === 'dsr_delete' && legalHoldActive ? 'blocked_legal_hold' : 'open';
-
-  await db.execute(
-    `INSERT INTO incidents_dsr (id, tenant_id, record_type, subject_ref, status, details_json, legal_hold, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      id,
-      auth.session.tenantId,
-      parsed.data.recordType,
-      parsed.data.subjectRef,
-      status,
-      JSON.stringify({ notes: parsed.data.notes }),
-      legalHoldActive ? 1 : 0,
-      auth.session.userId,
-      now,
-    ]
-  );
-
-  await recordAuditEvent(db, {
-    tenantId: auth.session.tenantId,
-    actorId: auth.session.userId,
-    eventType: 'privacy.dsr_or_incident_logged',
-    resourceType: 'incidents_dsr',
-    resourceId: id,
-    metadata: { recordType: parsed.data.recordType, status, legalHoldActive },
-  });
-
-  return NextResponse.json({ id, status, legalHoldActive }, { status: 201 });
 }

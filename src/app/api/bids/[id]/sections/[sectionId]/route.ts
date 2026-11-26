@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { EditSectionSchema } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
@@ -14,7 +15,8 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id: bidId, sectionId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -49,6 +51,25 @@ export async function PATCH(
     const nextVer = (maxVer?.max_ver ?? 0) + 1;
     const draftVersionId = randomId('dv');
 
+    const [accessibleFiles, accessibleAssets] = await Promise.all([
+      tx.query<{ id: string }>(`SELECT id FROM source_files WHERE tenant_id = ? AND bid_id = ?`, [
+        auth.session.tenantId,
+        bidId,
+      ]),
+      tx.query<{ id: string }>(
+        `SELECT id FROM knowledge_assets WHERE tenant_id = ? AND lifecycle_status = 'approved'`,
+        [auth.session.tenantId]
+      ),
+    ]);
+    const citations = [
+      ...accessibleAssets
+        .filter((a) => parsed.data.content.includes(a.id))
+        .map((a) => ({ type: 'knowledge_asset', id: a.id })),
+      ...accessibleFiles
+        .filter((f) => parsed.data.content.includes(f.id))
+        .map((f) => ({ type: 'source_file', id: f.id })),
+    ];
+
     await tx.execute(
       `INSERT INTO draft_versions
        (id, tenant_id, section_id, version_number, content, citations_json, needs_confirmation_count, is_demo_output, model_provider, model_name, prompt_version, created_by, created_at)
@@ -59,7 +80,7 @@ export async function PATCH(
         sectionId,
         nextVer,
         parsed.data.content,
-        '[]',
+        JSON.stringify(citations),
         needsConfirmationCount,
         0,
         'human_edit',
@@ -96,4 +117,5 @@ export async function PATCH(
   }, auth.session.tenantId);
 
   return NextResponse.json({ ok: true, snapshot });
+  });
 }

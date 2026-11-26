@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { CompanyProfileInputSchema } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId, sha256Hex } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
+import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
 
 const PatchCompanyProfileSchema = CompanyProfileInputSchema.partial().extend({
   id: z.string().min(1),
@@ -14,25 +16,28 @@ export async function GET(request: NextRequest) {
   const auth = await requireApiAuth(request, 'bid:read');
   if (!auth.ok) return auth.response;
 
-  const db = await ensureDbReady();
-  const profiles = await db.query(
-    `SELECT cp.*, cpv.version_number, cpv.brand_asset_id, ba.original_name AS logo_name, ba.mime_type AS logo_mime
-     FROM company_profiles cp
-     LEFT JOIN company_profile_versions cpv ON cpv.id = cp.current_version_id AND cpv.tenant_id = cp.tenant_id
-     LEFT JOIN brand_assets ba ON ba.id = cpv.brand_asset_id AND ba.tenant_id = cp.tenant_id
-     WHERE cp.tenant_id = ?
-     ORDER BY cp.is_default DESC, cp.updated_at DESC`,
-    [auth.session.tenantId]
-  );
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
+    const profiles = await db.query(
+      `SELECT cp.*, cpv.version_number, cpv.brand_asset_id, ba.original_name AS logo_name, ba.mime_type AS logo_mime
+       FROM company_profiles cp
+       LEFT JOIN company_profile_versions cpv ON cpv.id = cp.current_version_id AND cpv.tenant_id = cp.tenant_id
+       LEFT JOIN brand_assets ba ON ba.id = cpv.brand_asset_id AND ba.tenant_id = cp.tenant_id
+       WHERE cp.tenant_id = ?
+       ORDER BY cp.is_default DESC, cp.updated_at DESC`,
+      [auth.session.tenantId]
+    );
 
-  return NextResponse.json({ profiles });
+    return NextResponse.json({ profiles });
+  });
 }
 
 export async function POST(request: NextRequest) {
   const auth = await requireApiAuth(request, 'admin:manage');
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -122,13 +127,15 @@ export async function POST(request: NextRequest) {
     auth.session.tenantId,
   ]);
   return NextResponse.json({ profile: created }, { status: 201 });
+  });
 }
 
 export async function PATCH(request: NextRequest) {
   const auth = await requireApiAuth(request, 'admin:manage');
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -264,6 +271,50 @@ export async function PATCH(request: NextRequest) {
       resourceId: d.id,
       metadata: { versionNumber: nextVersionNum, versionId: newVersionId, status: nextData.status },
     });
+
+    // Re-snapshot only non-frozen bids so post-approval frozen snapshots stay immutable while draft/partial bids update
+    const profileBids = await tx.query<{
+      id: string;
+      technical_version_id: string | null;
+      commercial_version_id: string | null;
+    }>(
+      `SELECT id, technical_version_id, commercial_version_id FROM bids WHERE tenant_id = ? AND company_profile_id = ?`,
+      [auth.session.tenantId, d.id]
+    );
+    for (const pb of profileBids) {
+      if (pb.technical_version_id) {
+        const frozenTech = await tx.queryOne(
+          `SELECT 1 FROM bid_branding_snapshots WHERE tenant_id = ? AND bid_id = ? AND bid_version_id = ?`,
+          [auth.session.tenantId, pb.id, pb.technical_version_id]
+        );
+        if (!frozenTech) {
+          await snapshotBidAndInvalidateApprovals({
+            db: tx,
+            tenantId: auth.session.tenantId,
+            bidId: pb.id,
+            documentType: 'technical',
+            actorId: auth.session.userId,
+            summaryNote: `Company branding profile updated to v${nextVersionNum}`,
+          });
+        }
+      }
+      if (pb.commercial_version_id) {
+        const frozenComm = await tx.queryOne(
+          `SELECT 1 FROM bid_branding_snapshots WHERE tenant_id = ? AND bid_id = ? AND bid_version_id = ?`,
+          [auth.session.tenantId, pb.id, pb.commercial_version_id]
+        );
+        if (!frozenComm) {
+          await snapshotBidAndInvalidateApprovals({
+            db: tx,
+            tenantId: auth.session.tenantId,
+            bidId: pb.id,
+            documentType: 'commercial',
+            actorId: auth.session.userId,
+            summaryNote: `Company branding profile updated to v${nextVersionNum}`,
+          });
+        }
+      }
+    }
   }, auth.session.tenantId);
 
   const updated = await db.queryOne(`SELECT * FROM company_profiles WHERE id = ? AND tenant_id = ?`, [
@@ -271,4 +322,5 @@ export async function PATCH(request: NextRequest) {
     auth.session.tenantId,
   ]);
   return NextResponse.json({ profile: updated, versionNumber: nextVersionNum });
+  });
 }

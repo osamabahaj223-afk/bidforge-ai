@@ -72,6 +72,28 @@ export function verifySessionToken(token: string | undefined | null): SignedSess
   }
 }
 
+export function canonicalizeJsonValue(val: unknown): unknown {
+  if (Array.isArray(val)) {
+    return val.map(canonicalizeJsonValue);
+  }
+  if (val !== null && typeof val === 'object') {
+    const record = val as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const k of Object.keys(record).sort()) {
+      const v = record[k];
+      if (v !== undefined) {
+        sorted[k] = canonicalizeJsonValue(v);
+      }
+    }
+    return sorted;
+  }
+  return val;
+}
+
+export function canonicalJsonStringify(val: unknown): string {
+  return JSON.stringify(canonicalizeJsonValue(val));
+}
+
 export function computeAuditEventHash(params: {
   id: string;
   tenantId: string;

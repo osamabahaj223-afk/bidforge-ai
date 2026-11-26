@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
@@ -35,7 +36,8 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -109,6 +111,7 @@ export async function POST(
   }, auth.session.tenantId);
 
   return NextResponse.json({ sectionId, sectionKey, documentType: parsed.data.documentType, snapshot }, { status: 201 });
+  });
 }
 
 export async function PATCH(
@@ -119,7 +122,8 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -213,6 +217,7 @@ export async function PATCH(
   }, auth.session.tenantId);
 
   return NextResponse.json({ ok: true, snapshot });
+  });
 }
 
 export async function DELETE(
@@ -223,7 +228,8 @@ export async function DELETE(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -278,4 +284,5 @@ export async function DELETE(
   }, auth.session.tenantId);
 
   return NextResponse.json({ ok: true, snapshot });
+  });
 }

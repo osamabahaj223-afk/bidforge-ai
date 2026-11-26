@@ -159,22 +159,40 @@ export function inspectAndSanitizeLogo(
     };
   }
 
-  // .svg: inspect and strictly reject active content or external URLs
+  // .svg: inspect and strictly reject active content, DTD/XXE, SMIL, style @import, data: URIs, or external URLs
+  if (buffer.length > 512 * 1024) {
+    return { ok: false, scanStatus: 'failed', reason: 'SVG logo exceeds maximum allowed size (512 KB)' };
+  }
   const svgText = buffer.toString('utf8');
   if (!/<svg[\s>]/i.test(svgText)) {
     return { ok: false, scanStatus: 'failed', reason: 'File extension is .svg but missing <svg> root element' };
   }
 
   const activeSvgPatterns = [
+    /<!DOCTYPE\b/i,
+    /<!ENTITY\b/i,
+    /<\?xml-stylesheet\b/i,
     /<script\b/i,
     /\bon[a-z]+\s*=/i,
     /javascript\s*:/i,
+    /vbscript\s*:/i,
+    /data\s*:/i,
     /<foreignObject\b/i,
     /<iframe\b/i,
     /<object\b/i,
     /<embed\b/i,
-    /(?:xlink:href|href|src)\s*=\s*["']\s*https?:\/\//i,
-    /url\s*\(\s*["']?\s*https?:\/\//i,
+    /<applet\b/i,
+    /<animate\b/i,
+    /<animateTransform\b/i,
+    /<animateMotion\b/i,
+    /<set\b/i,
+    /<use\b/i,
+    /<image\b/i,
+    /<style\b/i,
+    /@import\b/i,
+    /expression\s*\(/i,
+    /(?:xlink:href|href|src)\s*=\s*["']\s*(?:https?:|\/\/)/i,
+    /url\s*\(\s*["']?\s*(?:https?:|\/\/|data:)/i,
   ];
 
   for (const pat of activeSvgPatterns) {
@@ -182,7 +200,7 @@ export function inspectAndSanitizeLogo(
       return {
         ok: false,
         scanStatus: 'quarantined',
-        reason: 'SVG contains prohibited active content, event handler, or external URL reference',
+        reason: 'SVG contains prohibited active content, DTD/script, event handler, data URI, or external URL reference',
       };
     }
   }
@@ -190,7 +208,6 @@ export function inspectAndSanitizeLogo(
   // Strip XML processing instructions / comments before saving
   const cleanedSvg = svgText
     .replace(/<\?xml[^>]*\?>/gi, '')
-    .replace(/<!DOCTYPE[^>]*>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '')
     .trim();
 

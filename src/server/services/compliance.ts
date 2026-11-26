@@ -62,14 +62,33 @@ export async function runComplianceEvaluation(params: {
     section_key: string;
     title: string;
     current_version_id: string | null;
+    content: string | null;
+    citations_json: unknown;
+    model_provider: string | null;
     needs_confirmation_count: number | null;
   }>(
-    `SELECT ds.section_key, ds.title, ds.current_version_id, dv.needs_confirmation_count
+    `SELECT ds.section_key, ds.title, ds.current_version_id, dv.content, dv.citations_json, dv.model_provider, dv.needs_confirmation_count
      FROM draft_sections ds
      LEFT JOIN draft_versions dv ON dv.id = ds.current_version_id
      WHERE ds.tenant_id = ? AND ds.bid_id = ? AND ds.document_type = ?`,
     [tenantId, bidId, documentType]
   );
+
+  const [accessibleFiles, approvedAssets] = await Promise.all([
+    db.query<{ id: string }>(`SELECT id FROM source_files WHERE tenant_id = ? AND bid_id = ?`, [
+      tenantId,
+      bidId,
+    ]),
+    db.query<{ id: string }>(
+      `SELECT ka.id
+       FROM knowledge_assets ka
+       JOIN asset_versions av ON av.id = ka.current_version_id AND av.tenant_id = ka.tenant_id
+       WHERE ka.tenant_id = ? AND ka.lifecycle_status = 'approved' AND av.approved_by IS NOT NULL`,
+      [tenantId]
+    ),
+  ]);
+  const validSourceIds = new Set(accessibleFiles.map((f) => f.id));
+  const validAssetIds = new Set(approvedAssets.map((a) => a.id));
 
   const estimate =
     documentType === 'commercial'
@@ -133,14 +152,48 @@ export async function runComplianceEvaluation(params: {
     });
   }
 
-  const unconfirmedTotal = sections.reduce((acc, s) => acc + (s.needs_confirmation_count ?? 0), 0);
+  const unconfirmedTotal = sections.reduce((acc, s) => {
+    const markerCount = s.content ? (s.content.match(/\[NEEDS CONFIRMATION\]/gi) ?? []).length : 0;
+    return acc + Math.max(s.needs_confirmation_count ?? 0, markerCount);
+  }, 0);
   if (unconfirmedTotal > 0) {
     newFindings.push({
-      severity: 'warning',
+      severity: 'blocker',
       category: 'Evidence Grounding',
       title: `[${docLabel}] ${unconfirmedTotal} [NEEDS CONFIRMATION] marker(s) remain in draft sections`,
-      rationale: 'Unsupported statements or placeholder claims require human verification and cited evidence before customer submission.',
+      rationale: 'Unconfirmed statements or missing evidence placeholders must be resolved and cited prior to final approval and export.',
       sourceRef: 'AI Grounding Guardrail',
+    });
+  }
+
+  const ungroundedSections: string[] = [];
+  for (const s of sections) {
+    if (!s.current_version_id) continue;
+    const rawCites: Array<{ type?: string; id?: string }> =
+      typeof s.citations_json === 'string'
+        ? JSON.parse(s.citations_json || '[]')
+        : Array.isArray(s.citations_json)
+          ? (s.citations_json as Array<{ type?: string; id?: string }>)
+          : [];
+    const hasVerifiedCite = rawCites.some(
+      (c) =>
+        (c.type === 'source_file' && c.id && validSourceIds.has(c.id)) ||
+        (c.type === 'knowledge_asset' && c.id && validAssetIds.has(c.id))
+    );
+    const requiresCitation =
+      documentType === 'technical' ||
+      (s.model_provider !== null && s.model_provider !== 'human_edit' && s.model_provider !== 'demo_deterministic');
+    if (requiresCitation && !hasVerifiedCite) {
+      ungroundedSections.push(s.title);
+    }
+  }
+  if (ungroundedSections.length > 0) {
+    newFindings.push({
+      severity: 'blocker',
+      category: 'Mandatory Citations',
+      title: `[${docLabel}] ${ungroundedSections.length} section(s) lack verified source or approved knowledge citations`,
+      rationale: `Sections requiring source-grounded citations or verified evidence: ${ungroundedSections.join(', ')}`,
+      sourceRef: 'Grounded Citation Policy',
     });
   }
 

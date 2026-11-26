@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CreateBidSchema, type TemplateConfig } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { randomId, sha256Hex } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { applyTemplateToBidSections } from '@/server/services/template-analyzer';
@@ -10,19 +11,21 @@ export async function GET(request: NextRequest) {
   const auth = await requireApiAuth(request, 'bid:read');
   if (!auth.ok) return auth.response;
 
-  const db = await ensureDbReady();
-  const bids = await db.query(
-    `SELECT b.*, u.name AS owner_name,
-       (SELECT COUNT(*) FROM extracted_requirements r WHERE r.bid_id = b.id AND r.tenant_id = b.tenant_id) AS req_count,
-       (SELECT COUNT(*) FROM extracted_requirements r WHERE r.bid_id = b.id AND r.tenant_id = b.tenant_id AND r.mandatory = 1 AND r.review_status = 'unreviewed') AS unreviewed_mandatory_count
-     FROM bids b
-     LEFT JOIN users u ON u.id = b.owner_id
-     WHERE b.tenant_id = ?
-     ORDER BY b.updated_at DESC`,
-    [auth.session.tenantId]
-  );
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
+    const bids = await db.query(
+      `SELECT b.*, u.name AS owner_name,
+         (SELECT COUNT(*) FROM extracted_requirements r WHERE r.bid_id = b.id AND r.tenant_id = b.tenant_id) AS req_count,
+         (SELECT COUNT(*) FROM extracted_requirements r WHERE r.bid_id = b.id AND r.tenant_id = b.tenant_id AND r.mandatory = 1 AND r.review_status = 'unreviewed') AS unreviewed_mandatory_count
+       FROM bids b
+       LEFT JOIN users u ON u.id = b.owner_id
+       WHERE b.tenant_id = ?
+       ORDER BY b.updated_at DESC`,
+      [auth.session.tenantId]
+    );
 
-  return NextResponse.json({ bids });
+    return NextResponse.json({ bids });
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -33,7 +36,8 @@ export async function POST(request: NextRequest) {
   });
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -258,4 +262,5 @@ export async function POST(request: NextRequest) {
     auth.session.tenantId,
   ]);
   return NextResponse.json({ bid: created }, { status: 201 });
+  });
 }

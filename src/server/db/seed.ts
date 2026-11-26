@@ -8,6 +8,11 @@ import { recordAuditEvent } from '../services/audit';
 export const DEMO_PASSWORD = 'DemoBidForge!2026';
 
 export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
+  const cfg = getConfig();
+  if (cfg.nodeEnv === 'production' || !cfg.enableDemoMode) {
+    throw new Error('Synthetic demo seeding is disabled unless ENABLE_DEMO_MODE=true in non-production environments.');
+  }
+
   const existing = await db.queryOne<{ count: number }>(`SELECT COUNT(*) AS count FROM tenants`);
   if (existing && Number(existing.count) > 0) {
     await backfillDualDocDefaultsIfNeeded(db);
@@ -16,7 +21,6 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
 
   const now = new Date().toISOString();
   const demoPasswordHash = hashPassword(DEMO_PASSWORD);
-  const cfg = getConfig();
 
   // Tenant A (Primary Demo Workspace — Synthetic KSA IT & Consultancy)
   const tenantA = 'ten_demo_riyadh';
@@ -176,7 +180,7 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
       }),
       JSON.stringify({
         requireAllMandatoryAddressed: true,
-        requireZeroUnconfirmedClaimsForFinalExport: false,
+        requireZeroUnconfirmedClaimsForFinalExport: true,
         initialGuaranteeAdvisoryNote: 'Saudi GTPL describes 1%-2% initial guarantee with statutory exemptions; confirm exact tender applicability.',
       }),
       'Internal Configurable Sample (ZATCA / GTPL Reference — Not Legal Advice)',
@@ -233,15 +237,15 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
     },
     {
       id: 'ka_demo_sec',
-      title: 'Information Security & Privacy Engineering Practices',
+      title: 'Application Security & Governance Controls (Synthetic Draft)',
       category: 'Security',
-      tags: ['security', 'privacy', 'encryption', 'rbac', 'backup'],
-      status: 'approved',
+      tags: ['security', 'rbac', 'audit', 'tenant-isolation'],
+      status: 'draft',
       expiry: '2027-06-30',
       conflict: 'sec_sla_tier',
       content:
-        'Security Engineering Baseline: Role-based least-privilege access, TLS 1.3 in transit, AES-256 at rest, isolated tenant storage, and documented RPO <= 4h / RTO <= 8h restore testing. (Note: Does not imply formal certification without external audit.)',
-      provenance: 'Security Engineering Reference v1.4 (Synthetic Demo Fixture)',
+        'Synthetic Draft Security Summary: Application-layer RBAC, signed HTTP-only session cookies, tenant-scoped queries, and SHA-256 hash-chained audit logs are implemented in MVP. Infrastructure controls (encryption at rest, TLS termination, backup RPO/RTO, and formal certifications) depend on target customer hosting and require authorized engineering review before approval.',
+      provenance: 'Internal Engineering Notes v1.0 (Synthetic Draft — Pending Review)',
     },
     {
       id: 'ka_demo_expired',
@@ -1078,6 +1082,37 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
     await db.execute(
       `UPDATE extracted_requirements SET mapped_document_type = CASE WHEN category = 'Commercial' THEN 'commercial' ELSE 'technical' END WHERE bid_id = ?`,
       [bidA]
+    );
+  }
+
+  // Neutralize any legacy pre-existing seeded ka_demo_sec row carrying unverified AES-256/RPO claims
+  const legacySec = await db.queryOne<{ id: string; content: string }>(
+    `SELECT ka.id, av.content
+     FROM knowledge_assets ka
+     JOIN asset_versions av ON av.id = ka.current_version_id AND av.tenant_id = ka.tenant_id
+     WHERE ka.id = 'ka_demo_sec' AND ka.tenant_id = ?`,
+    [tenantA]
+  );
+  if (legacySec && legacySec.content.includes('AES-256')) {
+    await db.execute(
+      `UPDATE knowledge_assets
+       SET title = 'Application Security & Governance Controls (Synthetic Draft)',
+           lifecycle_status = 'draft',
+           updated_at = ?
+       WHERE id = 'ka_demo_sec' AND tenant_id = ?`,
+      [now, tenantA]
+    );
+    await db.execute(
+      `UPDATE asset_versions
+       SET content = ?,
+           source_provenance = 'Internal Engineering Notes v1.0 (Synthetic Draft — Pending Review)',
+           approved_by = NULL,
+           approved_at = NULL
+       WHERE id = 'kav_ka_demo_sec_1' AND tenant_id = ?`,
+      [
+        'Synthetic Draft Security Summary: Application-layer RBAC, signed HTTP-only session cookies, tenant-scoped queries, and SHA-256 hash-chained audit logs are implemented in MVP. Infrastructure controls (encryption at rest, TLS termination, backup RPO/RTO, and formal certifications) depend on target customer hosting and require authorized engineering review before approval.',
+        tenantA,
+      ]
     );
   }
 }

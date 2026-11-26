@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireApiAuth } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { verifyShortLivedFileToken } from '@/server/security/crypto';
 
 export async function GET(
@@ -20,15 +21,17 @@ export async function GET(
   }
 
   const db = await ensureDbReady();
-  const artifact = await db.queryOne<{
-    id: string;
-    document_type: string;
-    format: string;
-    storage_key: string;
-    is_draft_watermark: number | boolean;
-  }>(
-    `SELECT id, document_type, format, storage_key, is_draft_watermark FROM export_artifacts WHERE id = ? AND bid_id = ? AND tenant_id = ?`,
-    [exportId, bidId, auth.session.tenantId]
+  const artifact = await runWithTenantContext(auth.session.tenantId, () =>
+    db.queryOne<{
+      id: string;
+      document_type: string;
+      format: string;
+      storage_key: string;
+      is_draft_watermark: number | boolean;
+    }>(
+      `SELECT id, document_type, format, storage_key, is_draft_watermark FROM export_artifacts WHERE id = ? AND bid_id = ? AND tenant_id = ?`,
+      [exportId, bidId, auth.session.tenantId]
+    )
   );
 
   if (!artifact) {

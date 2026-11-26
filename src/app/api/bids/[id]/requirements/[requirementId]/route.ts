@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { UpdateRequirementSchema } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { recordAuditEvent } from '@/server/services/audit';
 import { snapshotAllDocumentsOnSharedChange } from '@/server/services/versioning';
 
@@ -13,7 +14,8 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id: bidId, requirementId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -113,4 +115,5 @@ export async function PATCH(
   );
 
   return NextResponse.json({ requirement: updated, snapshot });
+  });
 }

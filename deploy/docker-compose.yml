@@ -1,32 +1,45 @@
 # Reference Local Production-Like Stack (PostgreSQL + BidForge App)
 # Do NOT hard-code production secrets here; inject via Secrets Manager / runtime env.
+# Ensure a least-privilege non-owner runtime user (member of bidforge_runtime) is used for runtime traffic
+# while migrations are applied by the schema owner role.
 services:
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: bidforge
-      POSTGRES_USER: bidforge_app
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-replace-for-local-compose-only}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-bidforge_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Must inject DB owner password}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-bidforge_owner} -d bidforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   app:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       DB_DIALECT: postgres
-      DATABASE_URL: postgres://bidforge_app:${POSTGRES_PASSWORD:-replace-for-local-compose-only}@postgres:5432/bidforge
+      DATABASE_URL: ${DATABASE_URL:?Must inject least-privilege bidforge_runtime PostgreSQL URI}
       SESSION_SECRET: ${SESSION_SECRET:?Must inject 32+ byte secret}
       FILE_TOKEN_SECRET: ${FILE_TOKEN_SECRET:?Must inject 32+ byte secret}
+      STORAGE_ROOT: /app/storage
+      ARABIC_FONT_PATH: /usr/share/fonts/noto/NotoSansArabic-Regular.ttf
       ENABLE_DEMO_MODE: "false"
     ports:
       - "3000:3000"
+    volumes:
+      - bidforge_storage:/app/storage
 
 volumes:
   pgdata:
+  bidforge_storage:

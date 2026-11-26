@@ -1,334 +1,294 @@
 openapi: 3.1.0
 info:
   title: BidForge AI MVP API
-  version: 0.1.0
-  description: Multi-tenant governed proposal and tender drafting API. All tenant-scoped endpoints resolve tenantId strictly from verified session cookies.
+  version: 0.2.0
+  description: Multi-tenant governed proposal workspace API with separate Technical & Commercial proposal lifecycles. All tenant-scoped endpoints resolve tenantId strictly from verified session cookies and wrap Postgres execution in AsyncLocalStorage tenant context.
 servers:
   - url: http://localhost:3000
-    description: Local development / synthetic demo server
+    description: Local server (demo mode off by default unless ENABLE_DEMO_MODE=true)
 paths:
   /api/health:
     get:
-      summary: Service health and database dialect status
+      summary: Service health, DB dialect, and demoMode status
       responses:
-        '200':
-          description: Healthy
+        '200': { description: Healthy }
   /api/auth/login:
     post:
-      summary: Authenticate user and issue HTTP-only signed session cookie
+      summary: Authenticate user, enforce IP + per-account lockout throttling, and issue HTTP-only signed session cookie
       responses:
-        '200':
-          description: Authenticated
-        '401':
-          description: Invalid credentials
+        '200': { description: Authenticated }
+        '401': { description: Invalid credentials }
+        '429': { description: Rate limited or account temporarily locked }
   /api/auth/logout:
     post:
-      summary: Clear session cookie and log audit event
+      summary: Clear session cookie and record audit event
       responses:
-        '200':
-          description: Signed out
+        '200': { description: Signed out }
   /api/auth/me:
     get:
       summary: Current authenticated session context
       responses:
-        '200':
-          description: Session context
+        '200': { description: Session context }
   /api/bids:
     get:
       summary: List bids scoped to authenticated tenant
       responses:
-        '200':
-          description: Bid list
+        '200': { description: Bid list }
     post:
-      summary: Create new bid workspace with initial immutable version
+      summary: Create new bid workspace initializing both Technical and Commercial snapshots, templates, and sections
       responses:
-        '201':
-          description: Created
+        '201': { description: Created }
   /api/bids/{id}:
     get:
-      summary: Retrieve full bid workspace (versions, files, requirements, sections, estimate, approvals, findings, exportGate)
+      summary: Retrieve bid workspace including independent technicalExportGate and commercialExportGate
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Bid workspace detail
-        '404':
-          description: Not found in current tenant
+        '200': { description: Bid workspace detail }
+        '404': { description: Not found in current tenant }
+    patch:
+      summary: Assign company branding profile or Technical/Commercial template; invalidates affected approvals
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Updated and re-snapshotted }
   /api/bids/{id}/files:
     post:
-      summary: Upload allowlisted tender file (.pdf, .docx, .xlsx, .txt) with magic-byte and malware inspection
+      summary: Upload allowlisted tender file (.pdf, .docx, .xlsx, .txt) with magic-byte, macro, and streaming ZIP-bomb checks; supersedes same-name files and invalidates approvals
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '201':
-          description: Uploaded to private storage
-        '400':
-          description: Rejected by file guard
+        '201': { description: Uploaded to private STORAGE_ROOT }
+        '400': { description: Rejected by file guard }
   /api/bids/{id}/files/{fileId}/process:
     post:
-      summary: Parse uploaded file and run bounded requirement extraction
+      summary: Deterministically parse uploaded file and extract deduplicated requirements with English/Arabic signal support and injection scan; re-snapshots bid documents
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-        - name: fileId
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: fileId, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Extracted requirements
+        '200': { description: Extracted requirements }
   /api/bids/{id}/requirements:
     get:
       summary: List extracted requirements for bid
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Requirements list
+        '200': { description: Requirements list }
+  /api/bids/{id}/requirements/map:
+    post:
+      summary: Recompute requirement-to-document/section mappings and invalidate stale approvals
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Updated mappings and snapshots }
   /api/bids/{id}/requirements/{requirementId}:
     patch:
-      summary: Update requirement status, owner, or response; snapshots bid and invalidates stale approvals
+      summary: Update requirement status, owner, mapping, or response; snapshots bid and invalidates stale approvals
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-        - name: requirementId
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: requirementId, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Updated
+        '200': { description: Updated }
   /api/knowledge:
     get:
       summary: List tenant-scoped knowledge assets
       responses:
-        '200':
-          description: Asset list
+        '200': { description: Asset list }
     post:
       summary: Propose new knowledge asset in draft status
       responses:
-        '201':
-          description: Created
+        '201': { description: Created }
   /api/knowledge/{assetId}:
     patch:
-      summary: Transition lifecycle status or create new asset version (approval requires reviewer/admin role)
+      summary: Create new version or transition lifecycle status (editing content revokes prior approval until re-reviewed)
       parameters:
-        - name: assetId
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: assetId, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Updated
+        '200': { description: Updated }
+  /api/bids/{id}/knowledge-toggle:
+    post:
+      summary: Enable or disable a knowledge asset for a specific bid
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Toggled }
   /api/bids/{id}/draft-runs:
     post:
-      summary: Run bounded grounded drafting for selected or all sections
+      summary: Run scoped drafting (deterministic fallback default; opt-in external AI when configured) for Technical, Commercial, or all sections
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '201':
-          description: Draft sections generated
+        '201': { description: Draft sections generated }
   /api/runs/{runId}:
     get:
-      summary: Inspect AI run metadata and injection flags
+      summary: Inspect run metadata and injection flags
       parameters:
-        - name: runId
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: runId, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Run status
+        '200': { description: Run status }
+  /api/bids/{id}/sections:
+    post:
+      summary: Add custom section to Technical or Commercial proposal and invalidate approvals
+      responses:
+        '201': { description: Section added }
+    patch:
+      summary: Rename, reorder, toggle optionality/RTL on section and invalidate approvals
+      responses:
+        '200': { description: Section updated }
+    delete:
+      summary: Delete section (while at least one remains) and invalidate approvals
+      responses:
+        '200': { description: Section removed }
   /api/bids/{id}/sections/{sectionId}:
     patch:
-      summary: Save human edit to section and invalidate stale approvals
+      summary: Save human edit to section, recompute verified citations, and invalidate stale approvals
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-        - name: sectionId
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: sectionId, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Saved
+        '200': { description: Saved }
   /api/bids/{id}/sections/{sectionId}/regenerate:
     post:
       summary: Scoped single-section regeneration returning previous vs new content diff
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-        - name: sectionId
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: sectionId, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Regenerated
+        '200': { description: Regenerated }
+  /api/bids/{id}/preview:
+    get:
+      summary: Render formatted HTML preview for Technical or Commercial proposal (?documentType=technical|commercial)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: documentType, in: query, schema: { type: string, enum: [technical, commercial] } }
+      responses:
+        '200': { description: Sanitized formatted HTML preview }
   /api/bids/{id}/estimates:
     post:
-      summary: Calculate deterministic decimal.js estimate, margin, and VAT; save snapshot
+      summary: Calculate deterministic decimal.js estimate using server-trusted approved rate-card costs (ignores client unitCostRate/totals); save Commercial snapshot
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '201':
-          description: Saved
+        '201': { description: Saved }
   /api/bids/{id}/compliance:
     post:
-      summary: Evaluate configurable completeness and commercial compliance ruleset
+      summary: Evaluate deterministic completeness, grounding ([NEEDS CONFIRMATION] & mandatory citations), and commercial rules per documentType
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Findings summary
+        '200': { description: Findings summary }
   /api/bids/{id}/approvals:
     get:
-      summary: List approvals and current exportGate status
+      summary: List approvals and current Technical/Commercial exportGate states
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Approvals
+        '200': { description: Approvals }
     post:
-      summary: Record stage decision bound to exact bidVersionId and versionHash
+      summary: Record stage decision bound to documentType, bidVersionId, and versionHash; enforces separation of duties
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '201':
-          description: Recorded
-        '403':
-          description: Role not authorized for stage
-        '409':
-          description: Stale versionHash conflict
+        '201': { description: Recorded }
+        '403': { description: Role or separation-of-duties violation }
+        '409': { description: Stale versionHash conflict }
   /api/bids/{id}/exports:
     post:
-      summary: Server-gated PDF/DOCX export (final requires all approvals, 0 blockers, margin compliance/exception)
+      summary: Server-gated PDF/DOCX export per documentType; re-computes live contentHash and enforces blockers, approvals, and margin exceptions
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '201':
-          description: Export generated with short-lived signed downloadUrl
-        '403':
-          description: Export gate blocked
+        '201': { description: Export artifact created with signed downloadUrl }
+        '403': { description: Export gate blocked }
+  /api/bids/{id}/exports/{exportId}/download:
+    get:
+      summary: Download generated PDF/DOCX artifact using short-lived tenant-bound HMAC token
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: exportId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Binary PDF or DOCX download }
   /api/audit:
     get:
-      summary: Query tenant audit log and verify SHA-256 hash chain
+      summary: Query tenant audit log and verify canonical JSON SHA-256 hash chain
       responses:
-        '200':
-          description: Audit events and chain integrity status
+        '200': { description: Audit events and chain integrity status }
   /api/admin/rate-cards:
     get:
       summary: List tenant rate cards and versions
       responses:
-        '200':
-          description: Rate cards
+        '200': { description: Rate cards }
     patch:
       summary: Create new rate card version
       responses:
-        '201':
-          description: Created
+        '201': { description: Created }
   /api/admin/settings:
     get:
-      summary: View tenant provider, approval, retention, and ruleset settings
+      summary: View tenant provider, approval, retention metadata, and ruleset settings
       responses:
-        '200':
-          description: Settings
+        '200': { description: Settings }
     patch:
       summary: Update tenant governance settings with SSRF validation
       responses:
-        '200':
-          description: Updated
+        '200': { description: Updated }
   /api/admin/dsr:
     get:
-      summary: List privacy DSR & incident records
+      summary: List privacy DSR & incident tracking records (register only; manual operator execution)
       responses:
-        '200':
-          description: Records
+        '200': { description: Records }
     post:
-      summary: Log PDPL DSR export/delete or security incident
+      summary: Log PDPL DSR export/delete tracking record or security incident with legal-hold check
       responses:
-        '201':
-          description: Logged
+        '201': { description: Logged }
+  /api/admin/templates:
+    get:
+      summary: List tenant document templates (admins see drafts; bid owners see approved)
+      responses:
+        '200': { description: Templates }
+    post:
+      summary: Create proposal structure template for technical, commercial, or both scopes
+      responses:
+        '201': { description: Created }
+    patch:
+      summary: Update template version and invalidate stale approvals on referencing bids
+      responses:
+        '200': { description: Updated }
+  /api/admin/templates/analyze-docx:
+    post:
+      summary: Analyze uploaded reference DOCX headings, tables, appendices, and language conventions into reusable template draft
+      responses:
+        '200': { description: Analyzed template structure }
   /api/admin/company-profiles:
     get:
-      summary: List tenant company profiles (enabled profiles for bid owners, all for admins)
+      summary: List tenant company profiles
       responses:
-        '200':
-          description: Company profiles
+        '200': { description: Company profiles }
     post:
-      summary: Create new versioned company branding profile (admin only)
+      summary: Create new versioned company branding profile
       responses:
-        '201':
-          description: Created
+        '201': { description: Created }
     patch:
-      summary: Update company profile creating a new immutable profile version (does not mutate approved bid snapshots)
+      summary: Update company profile creating a new version; preserves already-frozen approved snapshots while updating un-frozen bids
       responses:
-        '200':
-          description: Updated
+        '200': { description: Updated }
   /api/admin/company-profiles/{id}/logo:
     get:
-      summary: Stream private tenant logo image
+      summary: Stream private tenant logo image with nosniff and sandboxed CSP headers
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Image bytes
+        '200': { description: Image bytes }
     post:
-      summary: Upload, validate, and sanitize PNG/JPEG/SVG company logo (remote URLs rejected)
+      summary: Upload, validate, and strictly sanitize PNG/JPEG/SVG logo (remote URLs, DTD, scripts, and active SVG features rejected)
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '201':
-          description: Uploaded
+        '201': { description: Uploaded }
   /api/bids/{id}/branding-preview:
     get:
       summary: Render non-final branded cover page and header/footer preview using selected profile
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200':
-          description: Resolved branding payload and sanitized preview HTML
+        '200': { description: Resolved branding payload and sanitized preview HTML }

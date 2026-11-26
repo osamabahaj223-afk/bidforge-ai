@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { TemplateConfig } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
+import { runWithTenantContext } from '@/server/db/tenant-context';
 import { recordAuditEvent } from '@/server/services/audit';
 import { evaluateExportGate } from '@/server/services/exporter';
 import {
@@ -22,15 +23,16 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  const db = await ensureDbReady();
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    const db = await ensureDbReady();
 
-  const bid = await db.queryOne(`SELECT * FROM bids WHERE id = ? AND tenant_id = ?`, [
-    bidId,
-    auth.session.tenantId,
-  ]);
-  if (!bid) {
-    return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
-  }
+    const bid = await db.queryOne(`SELECT * FROM bids WHERE id = ? AND tenant_id = ?`, [
+      bidId,
+      auth.session.tenantId,
+    ]);
+    if (!bid) {
+      return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
+    }
 
   // Evaluate both Technical and Commercial export gates so compliance findings are fresh
   const [technicalExportGate, commercialExportGate] = await Promise.all([
@@ -154,9 +156,10 @@ export async function GET(
     exportGate: technicalExportGate,
     technicalExportGate,
     commercialExportGate,
-    companyProfiles,
-    brandingSnapshot,
-    templates,
+      companyProfiles,
+      brandingSnapshot,
+      templates,
+    });
   });
 }
 
@@ -176,7 +179,8 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id: bidId } = await context.params;
-  let body: unknown;
+  return runWithTenantContext(auth.session.tenantId, async () => {
+    let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -323,4 +327,5 @@ export async function PATCH(
   }
 
   return NextResponse.json({ error: 'Specify companyProfileId or templateId' }, { status: 400 });
+  });
 }

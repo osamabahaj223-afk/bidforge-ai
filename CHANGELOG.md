@@ -1,13 +1,15 @@
 # Changelog
 
+## [0.2.0] - 2026-11-26
+### Security, Dual-Document & Release Hardening
+- **Demo Mode Default Off:** `ENABLE_DEMO_MODE` defaults to `false` across all environments and cannot run in `NODE_ENV=production`; `LoginClient` no longer embeds demo credentials unless explicitly running in local non-production demo mode.
+- **Auth Protections:** Added per-IP and per-account login throttling, temporary lockout after repeated failures, and failed/locked audit event logging.
+- **Separation of Duties & Export Fingerprint Re-Verification:** Blocked single users/authors/estimate-preparers from approving multiple or conflicting stages; updated `computeBidContentHash` to include full bid headers, mappings, draft content, templates, and branding hashes, verified live at export time; wired snapshot invalidation across requirement remapping, file processing, template updates, and pre-approval profile/logo edits.
+- **Knowledge Approval Revocation & Trusted Rate-Card Costing:** Editing knowledge asset content or provenance revokes prior approval until re-reviewed; estimator overrides client-supplied `unitCostRate` and totals from approved server `rate_versions`.
+- **Upload, Logo SVG, Prompt-Injection & AI Truthfulness:** Added streaming ZIP decompression byte caps and pre-decompression header checks; tightened SVG sanitization and sandboxed logo download CSP; tightened Next.js production CSP; added bilingual English/Arabic prompt-injection and requirement extraction patterns; logged extraction accurately as `deterministic_parser` and updated Gemini/OpenAI external opt-in schema checks plus final-export blockers on `[NEEDS CONFIRMATION]` and missing mandatory citations.
+- **PostgreSQL RLS, Canonical JSONB Audit & Docker Arabic PDF:** Added `migrations/postgres/0005_hardening_rls_and_roles.sql` (`FORCE ROW LEVEL SECURITY` across all tenant-owned tables + `bidforge_runtime`), `AsyncLocalStorage` tenant context in `PostgresAdapter`, canonical JSON SHA-256 hashing (`canonicalJsonStringify`) for JSONB compatibility, updated `deploy/Dockerfile` (dev/prod build split, `font-noto-arabic`, non-root writable `/app/storage`), `.dockerignore`, persistent `bidforge_storage` volume in `deploy/docker-compose.yml`, and cover/header/footer Arabic RTL PDF support.
+- **Documentation & Seed Cleanup:** Removed unverified `AES-256`/`TLS 1.3`/`RPO/RTO` claims from seeded `approved` assets (`ka_demo_sec` marked `draft`), and reconciled docs to accurately distinguish implemented controls from post-MVP items (OIDC SSO, ClamAV daemon, automated retention/DSR workers, pgvector).
+
 ## [0.1.0] - 2026-11-26
 ### Added
-- Multi-tenant authentication, RBAC (7 roles), CSRF Origin checks, sliding-window rate limits, and security headers.
-- Dual database layer: PostgreSQL production schema with RLS (`migrations/postgres/0001_init.sql`) and `node:sqlite` local demo/test adapter.
-- Secure tender upload & multi-format parser (`.pdf`, `.docx`, `.xlsx`, `.txt`) with magic-byte checks, ZIP-bomb bounds, malware heuristics, and bounded OCR adapter.
-- Requirement extraction with page/section citations, origin badges, response matrix, and stale tracking on re-upload.
-- Versioned knowledge library (`draft`/`review`/`approved`/`retired`), conflict surfacing, per-bid disable toggle, and prompt-injection defense.
-- Grounded section drafting with `[NEEDS CONFIRMATION]` markers, scoped regeneration diff view, and English LTR / Arabic RTL-ready layout.
-- Deterministic `decimal.js` SAR estimator, configurable VAT/rulesets marked `Pending Authorized Review`, version-bound 4-stage approvals with automatic invalidation, and server-gated PDF/DOCX export.
-- Tamper-evident SHA-256 hash-chained audit trail, DSR register, full launch documentation, and automated unit/integration/security/E2E test suite.
-- Versioned Company Profiles (`CompanyProfile`, `CompanyProfileVersion`, `BrandAsset`, `DocumentTemplate`, `BidBrandingSnapshot`) with PNG/JPEG/SVG logo sanitization, hidden-by-default registration/tax identifiers, live branding preview, and frozen branding snapshots on approved exports.
+- Initial BidForge AI MVP with separate Technical & Commercial Proposal workspace, DOCX template analysis, rich Markdown-free formatting, Arabic RTL support, `decimal.js` estimator, SHA-256 audit chain, and company branding snapshots.

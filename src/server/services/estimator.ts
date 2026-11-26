@@ -49,21 +49,37 @@ export interface ComputedEstimateResult {
  * Gross margin = (Net Selling Price - Delivery Cost) / Net Selling Price * 100
  * Markup       = (Net Selling Price - Delivery Cost) / Delivery Cost * 100
  */
+function parsePositiveDecimal(raw: string, fieldName: string, lineId: string): Decimal {
+  try {
+    const val = new Decimal(raw);
+    if (!val.isFinite()) {
+      throw new Error(`${fieldName} must be finite (line ${lineId})`);
+    }
+    return val;
+  } catch {
+    throw new Error(`Invalid decimal value for ${fieldName} (line ${lineId})`);
+  }
+}
+
 export function calculateEstimate(params: {
   lineItems: EstimateLineInput[];
   overallDiscountPct: string;
   taxProfile: TaxProfileInput;
   marginFloorPct: string;
 }): ComputedEstimateResult {
+  if (!params.lineItems || params.lineItems.length === 0) {
+    throw new Error('At least one estimate line item is required');
+  }
+
   let subtotal = new Decimal(0);
   let lineDiscountSum = new Decimal(0);
   let deliveryCost = new Decimal(0);
 
   const computedLines: ComputedEstimateLine[] = params.lineItems.map((item) => {
-    const qty = new Decimal(item.quantity);
-    const sellRate = new Decimal(item.unitSellRate);
-    const costRate = new Decimal(item.unitCostRate);
-    const lineDiscPct = new Decimal(item.discountPct || '0');
+    const qty = parsePositiveDecimal(item.quantity, 'quantity', item.id);
+    const sellRate = parsePositiveDecimal(item.unitSellRate, 'unitSellRate', item.id);
+    const costRate = parsePositiveDecimal(item.unitCostRate, 'unitCostRate', item.id);
+    const lineDiscPct = parsePositiveDecimal(item.discountPct || '0', 'discountPct', item.id);
 
     if (qty.isNegative() || sellRate.isNegative() || costRate.isNegative()) {
       throw new Error(`Negative quantities or rates are not permitted (line ${item.id})`);
@@ -83,6 +99,7 @@ export function calculateEstimate(params: {
 
     return {
       ...item,
+      unitCostRate: costRate.toFixed(2),
       grossSell: grossSell.toFixed(2),
       lineDiscount: lineDiscount.toFixed(2),
       netSell: netSell.toFixed(2),
@@ -91,7 +108,7 @@ export function calculateEstimate(params: {
   });
 
   const overallDiscPct = new Decimal(params.overallDiscountPct || '0');
-  if (overallDiscPct.isNegative() || overallDiscPct.greaterThan(100)) {
+  if (!overallDiscPct.isFinite() || overallDiscPct.isNegative() || overallDiscPct.greaterThan(100)) {
     throw new Error('Overall discount must be between 0% and 100%');
   }
 
@@ -103,13 +120,19 @@ export function calculateEstimate(params: {
   const vatRate = params.taxProfile.vatEnabled
     ? new Decimal(params.taxProfile.vatRatePct || '0')
     : new Decimal(0);
+  if (!vatRate.isFinite() || vatRate.isNegative() || vatRate.greaterThan(100)) {
+    throw new Error('Tax VAT rate must be between 0% and 100%');
+  }
   const taxAmount = taxableAmount.mul(vatRate).div(100).toDecimalPlaces(2);
   const totalPrice = taxableAmount.plus(taxAmount).toDecimalPlaces(2);
 
-  // Gross margin is computed on pre-tax net selling price vs delivery cost
+  // Gross margin is computed on pre-tax net selling price vs server-trusted delivery cost.
+  // When taxableAmount is zero but deliveryCost > 0 (e.g., 100% discount), margin is -100% and strictly below floor.
   const grossProfit = taxableAmount.minus(deliveryCost);
   const grossMarginPct = taxableAmount.isZero()
-    ? new Decimal(0)
+    ? deliveryCost.greaterThan(0)
+      ? new Decimal(-100)
+      : new Decimal(0)
     : grossProfit.div(taxableAmount).mul(100);
 
   const markupPct = deliveryCost.isZero()
