@@ -170,6 +170,9 @@ jobs:
             -d '{"format":"pdf","mode":"draft","documentType":"technical"}')
           DOWNLOAD_URL=$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.downloadUrl);" "$EXPORT_JSON")
           curl -sf -b cookies.txt "http://127.0.0.1:3000${DOWNLOAD_URL}" -o artifacts/Arabic_Proposal.pdf
+          docker cp scripts/generate_arabic_pdf.mjs bidforge_test:/tmp/generate_arabic_pdf.mjs
+          docker exec bidforge_test node /tmp/generate_arabic_pdf.mjs
+          docker cp bidforge_test:/tmp/arabic_smoke.pdf artifacts/Arabic_Smoke.pdf
           docker rm -f bidforge_test
       - name: Inspect PDF
         run: |
