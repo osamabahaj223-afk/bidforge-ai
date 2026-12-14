@@ -7,6 +7,7 @@ import { scanAndFrameUntrustedText } from '../security/injection';
 import { recordAuditEvent } from './audit';
 import { enforceGrounding, extractCitations } from './grounding';
 import { callChatCompletion, normalizeProviderType, resolveLlmTarget } from './llm';
+import { riyadhDate } from './saudi-submission';
 import type { ParsedPage } from './parser';
 import {
   computeRequirementSectionMappings,
@@ -303,7 +304,7 @@ export async function retrievePermittedKnowledge(params: {
   runId?: string;
 }): Promise<RetrievedAssetCandidate[]> {
   const { db, tenantId, bidId, queryTerms, runId } = params;
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = riyadhDate(new Date())!;
 
   const rows = await db.query<{
     id: string;

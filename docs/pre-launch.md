@@ -23,3 +23,4 @@ The launch-check skill reads this file.
 | P-016 | Licence scan and SBOM generated at release | legal | production | Engineering | open |
 | P-017 | Tax profile, margin floor and exception authority signed off (Q-010) | content | production | Finance | open |
 | P-018 | PostgreSQL with Row-Level Security tested in CI | security | UAT | Engineering | closed: CI runs the full suite on PostgreSQL 16 (passed on `1deadf4`) |
+| P-019 | Legal review of the Gulf country rules (bonds, validity, envelopes, local content) for each country sold to (Q-021, Q-022) | legal | production | Legal | open |

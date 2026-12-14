@@ -17,7 +17,7 @@ const ASSET_CITATION = /\[(ka_[A-Za-z0-9_-]+)\]/g;
 const SOURCE_CITATION = /\[Source:\s*([A-Za-z0-9_-]+)[^\]]*\]/g;
 const REQUIREMENT_CODE = /\bREQ-\d{3,}\b/;
 const PRICING_PATTERN =
-  /(?:\b(?:SAR|USD|EUR|AED)\s?\d|\d[\d,.]*\s?(?:SAR|USD|EUR|AED)\b|[$€£]\s?\d|ريال|ر\.س)/i;
+  /(?:\b(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)\s?\d|\d[\d,.]*\s?(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)\b|[$€£]\s?\d|ريال|درهم|دينار|ر\.\s?[سقع]|د\.\s?[إكب])/i;
 
 export interface GroundingContext {
   accessibleAssetIds: ReadonlySet<string>;

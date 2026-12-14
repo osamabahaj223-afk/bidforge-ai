@@ -59,6 +59,10 @@ erDiagram
 
   TENANTS ||--o{ AUDIT_EVENTS : chains
   TENANTS ||--o{ INCIDENTS_DSR : tracks
+
+  BIDS ||--o| BID_SUBMISSION_PROFILES : "tender country and envelope facts"
+  BIDS ||--o{ BID_AGENT_RUNS : reviewed_by_agent
+  BID_AGENT_RUNS ||--o{ BID_AGENT_STEPS : proposes
 ```
 
 Notes:
@@ -74,3 +78,5 @@ Notes:
   `draft_versions.citations_json`.
 - JSON columns are `JSONB` on PostgreSQL and `TEXT` on SQLite; the adapter returns both as JSON text.
 - No vector or embedding tables exist.
+- **`bid_agent_runs` / `bid_agent_steps`** (migration `0012`): one row per agent step with its proposed
+  output, the person's decision (`accepted` or `skipped`), note and time. `UNIQUE(run_id, step_key)`.

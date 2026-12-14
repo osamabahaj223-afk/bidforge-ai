@@ -22,6 +22,7 @@ interface Payload {
   profile: ProfileView;
   readiness: ReadinessResult;
   today: string;
+  pricesRedacted?: boolean;
 }
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
@@ -62,7 +63,8 @@ const PROFILE_FLAGS: Array<{ key: keyof SubmissionProfile; label: string; hint: 
   { key: 'includesSupplyItems', label: 'The offer includes supplied products', hint: 'Adds the national products share item.' },
 ];
 
-function money(value: string | null): string {
+function money(value: string | null, hidden = false): string {
+  if (hidden) return 'hidden for your role';
   if (!value) return '—';
   const [whole, frac] = value.split('.');
   return `SAR ${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${frac ? `.${frac}` : ''}`;
@@ -80,12 +82,12 @@ function ArabicTitle({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ItemEditor({
+export function ItemEditor({
   item,
   canEdit,
   onSave,
 }: {
-  item: EvaluatedItem;
+  item: Pick<EvaluatedItem, 'state'>;
   canEdit: boolean;
   onSave: (next: EvaluatedItem['state']) => Promise<string | null>;
 }) {
@@ -380,6 +382,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
   }
 
   const r = data.readiness;
+  const hidden = data.pricesRedacted === true;
   const generalIssues = r.issues.filter((i) => !i.itemKey);
   const blockers = r.counts.blockers;
 
@@ -422,10 +425,10 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
         <div className="rounded-lg border border-line p-3">
           <div className="text-xs text-slate-500">Guarantees{r.sector === 'private' ? ' (if the RFP asks)' : ''}</div>
           <div className="text-sm text-slate-900">
-            Initial: {r.guarantees.initialRequired ? `${money(r.guarantees.initialAmountSar)} (${r.guarantees.initialPct}%)` : 'not required'}
+            Initial: {r.guarantees.initialRequired ? `${money(r.guarantees.initialAmountSar, hidden)} (${r.guarantees.initialPct}%)` : 'not required'}
           </div>
           <div className="text-sm text-slate-900">
-            Final: {money(r.guarantees.finalAmountSar)} ({r.guarantees.finalPct}%)
+            Final: {money(r.guarantees.finalAmountSar, hidden)} ({r.guarantees.finalPct}%)
           </div>
           {r.keyDates.initialGuaranteeMinExpiryDisplay && (
             <div className="text-xs text-slate-500">Initial guarantee valid to at least {r.keyDates.initialGuaranteeMinExpiryDisplay}</div>
@@ -492,7 +495,8 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
               label="Offer value including VAT (SAR)"
               inputMode="decimal"
               value={profileDraft.offerValueSar ?? ''}
-              disabled={!canEdit}
+              disabled={!canEdit || hidden}
+              hint={hidden ? 'Hidden for your role. Someone who can see prices enters it.' : undefined}
               onChange={(e) => setProfileDraft({ ...profileDraft, offerValueSar: e.target.value || null })}
             />
             <TextField

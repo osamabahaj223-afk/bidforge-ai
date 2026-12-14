@@ -157,3 +157,21 @@ No new findings.
 | Agent push rule | Pass | `.agents/rules/coding-and-verification.md` rule 6 no longer allows pushing to `master` or release branches without the owner |
 
 No new findings.
+
+## Focused review: Gulf envelopes, bid agent and assistant fixes (PR 6, 2026-12-14)
+
+Scope: `src/lib/gulf-tender/`, `src/lib/bid-agent/`, `src/server/services/{gulf-envelopes,bid-agent,leakage-guard,grounding,saudi-submission}.ts`, `src/app/api/bids/[id]/{envelopes,agent,assistant,submission-readiness}/`, `src/app/api/admin/users/route.ts`, migration `0012` (SQLite and PostgreSQL), the new panels.
+
+| Check | Status | Evidence |
+|---|---|---|
+| Authentication and permission on every handler | Pass | GET needs `bid:read`; PUT, PATCH and every agent start or decision need `bid:write`; agent routes are rate limited. Tests: a technical reviewer gets 403 on envelope writes and agent decisions |
+| Tenant isolation | Pass | Every query filters on `tenant_id`; bids and runs are looked up in the caller's tenant first (404 otherwise). The two new tables have `tenant_isolation_*` policies and grants to the restricted role. Tests ran on SQLite and on PostgreSQL 16 with RLS enforced (135 passed) |
+| Input validation | Pass | Zod: known countries, documents and steps only, real dates, amounts 0 to 1e15, percentages 0 to 100, validity 1 to 730 days, text caps. Test: invalid input returns 400 |
+| Bounded AI (AGENTS.md 3.1) | Pass | The agent proposes; a person accepts or skips each step; a step is claimed with a conditional update so it cannot be decided twice (409). Only ticked tender facts are applied, with the value the agent proposed. No export, rate card, send or outbound tool. A model may only reword clarification questions; its text is framed as untrusted on the way in and rejected unless it keeps the same questions and codes with no links or amounts |
+| Money (D-004, D-007) | Pass | Bond amounts with decimal.js, rounded up per currency; never through a model. Roles that may not see prices get no offer value, estimated value, bond amount or amount-quoting messages, in the envelope, agent and Saudi screens, and their saves keep stored prices. Prices are not written to audit metadata |
+| Tender Assistant | Pass | Knowledge text is framed; a model answer is kept only if `enforceGrounding` finds no unknown citation and no price. External providers still need consent (`resolveLlmTarget`). Tests: unknown citation and a price both fall back |
+| Account takeover across workspaces | Pass (fixed) | A workspace admin gets 409 when deactivating, resetting or unlocking an account with a membership elsewhere. Test included |
+| Audit | Pass | `bid.envelope_settings_updated`, `bid.submission_item_updated`, `ai.bid_agent_*` events on the hash chain |
+| Injection and output encoding | Pass | Parameterised queries only; text rendered by React |
+
+No new open findings. The overall result stays FAIL for the owner decisions listed above.
