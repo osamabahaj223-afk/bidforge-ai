@@ -72,12 +72,12 @@ DROP POLICY IF EXISTS tenant_isolation_memberships ON memberships;
 CREATE POLICY tenant_isolation_memberships ON memberships
   FOR SELECT
   USING (
-    (NULLIF(current_setting(''app.current_tenant_id'', true), '''') IS NOT NULL AND tenant_id = current_setting(''app.current_tenant_id'', true))
+    (NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id = current_setting('app.current_tenant_id', true))
     OR
-    (NULLIF(current_setting(''app.login_user_id'', true), '''') IS NOT NULL AND user_id = current_setting(''app.login_user_id'', true))
+    (NULLIF(current_setting('app.login_user_id', true), '') IS NOT NULL AND user_id = current_setting('app.login_user_id', true))
   );
 DROP POLICY IF EXISTS tenant_write_memberships ON memberships;
 CREATE POLICY tenant_write_memberships ON memberships
   FOR ALL
-  USING (NULLIF(current_setting(''app.current_tenant_id'', true), '''') IS NOT NULL AND tenant_id = current_setting(''app.current_tenant_id'', true))
-  WITH CHECK (NULLIF(current_setting(''app.current_tenant_id'', true), '''') IS NOT NULL AND tenant_id = current_setting(''app.current_tenant_id'', true));
+  USING (NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id = current_setting('app.current_tenant_id', true))
+  WITH CHECK (NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id = current_setting('app.current_tenant_id', true));
