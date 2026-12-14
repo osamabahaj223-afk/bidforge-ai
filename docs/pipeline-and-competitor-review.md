@@ -77,7 +77,7 @@ Approved by the owner on 2026-12-14 (D-009) and added at the repo root. Built on
 ```markdown
 # BidForge AI
 
-Bid and tender workspace for KSA-based IT, engineering and consulting firms: reads tender files, builds the requirement matrix, drafts sourced proposal sections, prices the BOQ, checks Saudi submission documents, routes approvals and exports.
+Bid and tender workspace for KSA-based IT, engineering and consulting firms: reads tender files, builds the requirement matrix, drafts sourced proposal sections, prices the BOQ, checks Saudi and Gulf submission documents in separate technical and commercial envelopes, runs a step-by-step bid agent that a person reviews, routes approvals and exports.
 
 ## Architecture
 - Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, Zod 4, decimal.js.

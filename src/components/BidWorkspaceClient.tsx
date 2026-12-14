@@ -4,13 +4,14 @@ import React from 'react';
 import type { SessionContext } from '@/lib/types';
 import { BidTrackingPanel } from './bid/BidTrackingPanel';
 import { ContractRiskAndEpcPanel } from './bid/ContractRiskAndEpcPanel';
+import { BidAgentPanel } from './bid/BidAgentPanel';
 import { DraftingTab } from './bid/DraftingTab';
+import { EnvelopeOverview, EnvelopePanel } from './bid/EnvelopePanel';
 import { EstimateTab } from './bid/EstimateTab';
 import { IntakeTab } from './bid/IntakeTab';
 import { PreviewDialog } from './bid/PreviewDialog';
 import { RequirementsTab } from './bid/RequirementsTab';
 import { ReviewTab } from './bid/ReviewTab';
-import { SubmissionReadinessPanel } from './bid/SubmissionReadinessPanel';
 import { TenderAssistantPanel } from './bid/TenderAssistantPanel';
 import { NextActionBar, StepPanel, WorkflowStepper, WorkspaceHeader } from './bid/WorkspaceHeader';
 import type { KnowledgeAsset, WorkspaceData } from './bid/types';
@@ -48,6 +49,7 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
       <StepPanel ws={ws} stepKey="overview">
         <div className="space-y-6">
           <IntakeTab ws={ws} mode="overview" />
+          <BidAgentPanel bidId={ws.bid.id} canRun={ws.can.editBid} />
           <BidTrackingPanel bidId={ws.bid.id} canEdit={ws.can.editBid} />
         </div>
       </StepPanel>
@@ -61,10 +63,16 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
         <EstimateTab ws={ws} />
       </StepPanel>
       <StepPanel ws={ws} stepKey="technical">
-        <DraftingTab ws={ws} />
+        <div className="space-y-6">
+          <EnvelopePanel bidId={ws.bid.id} envelope="technical" canEdit={ws.can.editBid} />
+          <DraftingTab ws={ws} />
+        </div>
       </StepPanel>
       <StepPanel ws={ws} stepKey="commercial">
-        <DraftingTab ws={ws} />
+        <div className="space-y-6">
+          <EnvelopePanel bidId={ws.bid.id} envelope="commercial" canEdit={ws.can.editBid} />
+          <DraftingTab ws={ws} />
+        </div>
       </StepPanel>
       <StepPanel ws={ws} stepKey="epc">
         <div className="space-y-6">
@@ -74,7 +82,7 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
       </StepPanel>
       <StepPanel ws={ws} stepKey="review">
         <div className="space-y-6">
-          <SubmissionReadinessPanel bidId={ws.bid.id} canEdit={ws.can.editBid} />
+          <EnvelopeOverview bidId={ws.bid.id} canEdit={ws.can.editBid} />
           <ReviewTab ws={ws} />
         </div>
       </StepPanel>

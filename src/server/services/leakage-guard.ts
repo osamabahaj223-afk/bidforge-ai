@@ -14,6 +14,12 @@ export interface PriceLeakageReport {
   findings: PriceLeakageFinding[];
 }
 
+const CURRENCY_CODES = 'SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP';
+// Arabic names and abbreviations: ريال / ر.س / ر.ق / ر.ع, درهم / د.إ, دينار / د.ك / د.ب.
+// The abbreviations need their dot, so words such as رسالة are not read as currency.
+const ARABIC_CURRENCY = '(?:ريال|درهم|دينار|ر\\.\\s*[سقع]|د\\.\\s*[إاكب])';
+const AMOUNT = '[\\d٠-٩,٬]+(?:[.٫][\\d٠-٩]{1,3})?';
+
 const LEAKAGE_PATTERNS: Array<{
   category: PriceLeakageFinding['category'];
   regex: RegExp;
@@ -21,7 +27,16 @@ const LEAKAGE_PATTERNS: Array<{
 }> = [
   {
     category: 'currency_amount',
-    regex: /\b(?:SAR|USD|EUR|AED|GBP|ر\.?\s*س|ريال)\s*[\d,]+(?:\.\d{1,2})?|\b[\d,]+(?:\.\d{1,2})?\s*(?:SAR|USD|EUR|AED|GBP|ريال)\b|(?:\$|€|£)\s*[\d,]+(?:\.\d{1,2})?/gi,
+    // Gulf currencies (SAR, AED, QAR, KWD, OMR, BHD) by code, Arabic name and Arabic abbreviation,
+    // plus the major currencies. Kuwaiti, Omani and Bahraini amounts use three decimals.
+    regex: new RegExp(
+      [
+        `(?:\\b(?:${CURRENCY_CODES})|${ARABIC_CURRENCY})\\s*${AMOUNT}`,
+        `(?<![\\w٠-٩.])${AMOUNT}\\s*(?:(?:${CURRENCY_CODES})\\b|${ARABIC_CURRENCY})`,
+        `(?:\\$|€|£)\\s*${AMOUNT}`,
+      ].join('|'),
+      'gi'
+    ),
     reason: 'Monetary currency figure detected in Technical Proposal content.',
   },
   {

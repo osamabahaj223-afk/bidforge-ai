@@ -125,6 +125,26 @@ export async function PATCH(request: NextRequest) {
   );
   if (!target) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
+  // Status, password and lockout live on the global user account. A workspace admin may change
+  // them only for accounts that belong to this workspace alone; otherwise the change would reach
+  // into other workspaces the admin does not manage.
+  const touchesAccount = d.isActive !== undefined || Boolean(d.resetPassword) || Boolean(d.unlock);
+  if (touchesAccount) {
+    const elsewhere = await root.queryOne<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM memberships WHERE user_id = ? AND tenant_id <> ?`,
+      [d.userId, auth.session.tenantId]
+    );
+    if (Number(elsewhere?.count ?? 0) > 0) {
+      return NextResponse.json(
+        {
+          error:
+            'This account also belongs to another workspace, so its sign-in status, password and lockout can only be changed by a platform operator. You can still change its role here.',
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   const removesAdmin =
     target.role === 'admin' && Boolean(target.is_active) && ((d.role && d.role !== 'admin') || d.isActive === false);
   if (removesAdmin) {

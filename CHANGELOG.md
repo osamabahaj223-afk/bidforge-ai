@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+- Technical and commercial envelopes for Gulf tenders: pick the tender country (Saudi Arabia, UAE federal,
+  Dubai, Qatar, Kuwait, Oman or Bahrain) and each of the Technical and Commercial steps shows its own
+  documents, checks and readiness. Bid bond amount (rounded up in the local currency), how long it must run,
+  offer validity, price leaks, unpriced lines and expiring documents are checked. Every rule names its source
+  (`docs/gulf-market-research.md`). Migration `0012`.
+- Bid agent: six steps (tender facts, requirement coverage, technical envelope, commercial envelope,
+  clarification questions, submission plan). Each step waits for a person to accept or skip it, every
+  decision is audited, and it only changes the tender facts the person ticks.
+
+### Fixed
+- The technical price leak check now finds QAR, KWD, OMR, BHD, AED and Arabic currency names and digits.
+- The Tender Assistant uses an approved local model, frames knowledge text, and keeps a model answer only
+  when it cites real evidence and carries no price.
+- A workspace admin can no longer deactivate, reset or unlock an account that belongs to another workspace.
+- Document expiry in the assistant and knowledge retrieval uses the Riyadh date, not UTC.
+- The Saudi submission screen hides the offer value and guarantee amounts from roles that may not see prices.
+- The Tender Assistant shows an error when a question fails.
+
 ### Security
 - CI scans every commit for passwords, keys and tokens with gitleaks (pinned, redacted output). A scan of
   the full history found none. AI agents may now push without asking only to feature branches.

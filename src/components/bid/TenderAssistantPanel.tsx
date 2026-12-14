@@ -15,11 +15,13 @@ export function TenderAssistantPanel({ bidId }: { bidId: string }) {
   const [mode, setMode] = useState<string | null>(null);
   const [citations, setCitations] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function ask(e: React.FormEvent) {
     e.preventDefault();
     if (!question.trim()) return;
     setBusy(true);
+    setError(null);
     try {
       const res = await fetch(`/api/bids/${bidId}/assistant`, {
         method: 'POST',
@@ -31,7 +33,15 @@ export function TenderAssistantPanel({ bidId }: { bidId: string }) {
         setAnswer(json.answer);
         setMode(json.mode);
         setCitations(json.citations ?? []);
+      } else {
+        const json = await res.json().catch(() => null);
+        setError(
+          (json && typeof json.error === 'string' && json.error) ||
+            (lang === 'ar' ? 'تعذر الحصول على إجابة. حاول مرة أخرى.' : 'The assistant could not answer. Please try again.')
+        );
       }
+    } catch {
+      setError(lang === 'ar' ? 'تعذر الاتصال بالخادم. حاول مرة أخرى.' : 'Could not reach the server. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -47,7 +57,7 @@ export function TenderAssistantPanel({ bidId }: { bidId: string }) {
             ? 'اطرح أسئلة حول مستندات المناقصة وجدول الكميات والمعرفة المعتمدة مع إظهار الاستشهادات دائماً.'
             : 'Ask questions about uploaded tender documents, BOQ items, and approved company knowledge. Citations are always shown.'
         }
-        actions={mode ? <Badge tone="neutral">{mode}</Badge> : undefined}
+        actions={mode ? <Badge tone="neutral">{modeLabel(mode, lang)}</Badge> : undefined}
       />
 
       <form onSubmit={ask} className="flex items-center gap-2">
@@ -68,6 +78,12 @@ export function TenderAssistantPanel({ bidId }: { bidId: string }) {
         </Button>
       </form>
 
+      {error && (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
+
       {answer && (
         <div className="rounded-lg border border-line bg-slate-50 p-3 text-xs space-y-2 whitespace-pre-wrap">
           <p className="text-slate-800">{answer}</p>
@@ -82,4 +98,10 @@ export function TenderAssistantPanel({ bidId }: { bidId: string }) {
       )}
     </Card>
   );
+}
+
+function modeLabel(mode: string, lang: string): string {
+  if (mode === 'llm') return lang === 'ar' ? 'صاغها نموذج الذكاء الاصطناعي' : 'Worded by the AI model';
+  if (mode === 'deterministic_grounded') return lang === 'ar' ? 'مطابقة مباشرة للأدلة' : 'Direct evidence match';
+  return mode;
 }

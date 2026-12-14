@@ -1,6 +1,7 @@
 import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { requirementByKey } from '@/lib/saudi-tender/catalogue';
+import { gulfDocumentByKey } from '@/lib/gulf-tender/countries';
 import { suggestRegime } from '@/lib/saudi-tender/dates';
 import {
   DEFAULT_PROFILE,
@@ -163,7 +164,7 @@ export async function loadChecklistItems(db: DatabaseAdapter, tenantId: string, 
     [tenantId, bidId]
   );
   return rows
-    .filter((r) => requirementByKey(r.item_key))
+    .filter((r) => requirementByKey(r.item_key) || gulfDocumentByKey(r.item_key))
     .map((r) => ({
       itemKey: r.item_key,
       status: r.status as ItemStatus,
@@ -206,6 +207,21 @@ export interface SubmissionReadinessPayload {
   profile: StoredProfile;
   readiness: ReadinessResult;
   today: string;
+  /** True when the offer value and guarantee amounts were removed for a role that may not see prices. */
+  pricesRedacted?: boolean;
+}
+
+/** Removes the offer value and guarantee amounts for roles that may not see prices. */
+export function redactSubmissionPrices(payload: SubmissionReadinessPayload): SubmissionReadinessPayload {
+  return {
+    ...payload,
+    profile: { ...payload.profile, offerValueSar: null },
+    readiness: {
+      ...payload.readiness,
+      guarantees: { ...payload.readiness.guarantees, initialAmountSar: null, finalAmountSar: null },
+    },
+    pricesRedacted: true,
+  };
 }
 
 /** Loads everything for one bid and evaluates it. The caller must have checked the bid belongs to the tenant. */

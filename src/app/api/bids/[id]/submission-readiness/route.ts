@@ -3,9 +3,11 @@ import { z } from 'zod';
 import Decimal from 'decimal.js';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
+import { canSeePrices } from '@/server/auth/price-visibility';
 import { recordAuditEvent } from '@/server/services/audit';
 import {
   buildSubmissionReadiness,
+  redactSubmissionPrices,
   loadChecklistItems,
   saveChecklistItem,
   saveSubmissionProfile,
@@ -97,7 +99,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const bid = await findBid(db, auth.session.tenantId, bidId);
   if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
 
-  return NextResponse.json(await buildSubmissionReadiness(db, auth.session.tenantId, bid));
+  const payload = await buildSubmissionReadiness(db, auth.session.tenantId, bid);
+  return NextResponse.json(canSeePrices(auth.session.role) ? payload : redactSubmissionPrices(payload));
 }
 
 /** Saves the tender profile (sector, law, dates, offer value and the facts that decide which documents apply). */
@@ -113,7 +116,12 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid submission profile', details: parsed.error.flatten() }, { status: 400 });
   }
-  const { notes, ...profile } = parsed.data;
+  const { notes, ...submitted } = parsed.data;
+  const seesPrices = canSeePrices(auth.session.role);
+  // A role that may not see prices cannot read the offer value, so it keeps the saved one.
+  const profile = seesPrices
+    ? submitted
+    : { ...submitted, offerValueSar: (await buildSubmissionReadiness(db, auth.session.tenantId, bid)).profile.offerValueSar };
 
   await saveSubmissionProfile(db, {
     tenantId: auth.session.tenantId,
@@ -131,7 +139,8 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     metadata: { sector: profile.sector, regime: profile.regime, openingDate: profile.openingDate },
   });
 
-  return NextResponse.json(await buildSubmissionReadiness(db, auth.session.tenantId, bid));
+  const payload = await buildSubmissionReadiness(db, auth.session.tenantId, bid);
+  return NextResponse.json(seesPrices ? payload : redactSubmissionPrices(payload));
 }
 
 /** Updates one checklist item: its status, reference number, dates and notes. */
@@ -164,5 +173,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     },
   });
 
-  return NextResponse.json(await buildSubmissionReadiness(db, auth.session.tenantId, bid));
+  const payload = await buildSubmissionReadiness(db, auth.session.tenantId, bid);
+  return NextResponse.json(canSeePrices(auth.session.role) ? payload : redactSubmissionPrices(payload));
 }

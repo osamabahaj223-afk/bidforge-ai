@@ -7,6 +7,8 @@ import { recordAuditEvent } from '@/server/services/audit';
 import { rankKnowledgeHybrid, tokenizeBilingual } from '@/server/services/hybrid-retrieval';
 import { callChatCompletion, normalizeProviderType, resolveLlmTarget } from '@/server/services/llm';
 import { getTenantProviderPolicy } from '@/server/services/orchestrator';
+import { enforceGrounding } from '@/server/services/grounding';
+import { riyadhDate } from '@/server/services/saudi-submission';
 
 const AssistantQuerySchema = z.object({
   question: z.string().trim().min(3).max(2000),
@@ -41,7 +43,7 @@ export async function POST(
   const question = parsed.data.question;
   const qTokens = new Set(tokenizeBilingual(question));
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = riyadhDate(new Date())!;
   const canSeeInternalCosts =
     hasPermission(auth.session.role, 'estimate:write') ||
     hasPermission(auth.session.role, 'approve:commercial') ||
@@ -174,17 +176,35 @@ export async function POST(
   let answer = '';
   let mode: 'llm' | 'deterministic_grounded' = 'deterministic_grounded';
 
-  if (policy.allowExternalInference && !policy.killSwitch && target.kind !== 'none') {
+  // resolveLlmTarget already refuses external providers without consent, so a
+  // local model can answer even when external inference is switched off.
+  if (!policy.killSwitch && target.kind !== 'none') {
+    const framedKnowledge = scanAndFrameUntrustedText(
+      rankedKnowledge.map((k) => `[${k.id}] ${k.title}: ${k.content.slice(0, 300)}`).join('\n'),
+      'tender_assistant_knowledge'
+    );
     const llmRes = await callChatCompletion({
       target,
       maxTokens: 600,
       system:
         'You are a read-only Tender Assistant. Answer strictly using the provided tender excerpts and approved knowledge. Include citations. Never invent prices, certifications, or facts; state [NEEDS CONFIRMATION] if evidence is missing.',
-      user: `Tender: ${bid.title} (${bid.customer_name})\nQuestion: ${question}\n\nEvidence:\n${framedContext.sanitizedText}\n\nApproved Knowledge:\n${rankedKnowledge.map((k) => `[${k.id}] ${k.title}: ${k.content.slice(0, 300)}`).join('\n')}`,
+      user: `Tender: ${bid.title} (${bid.customer_name})\nQuestion: ${question}\n\nEvidence:\n${framedContext.sanitizedText}\n\nApproved Knowledge:\n${framedKnowledge.sanitizedText}`,
     });
     if (llmRes.ok && llmRes.text.trim()) {
-      answer = llmRes.text.trim();
-      mode = 'llm';
+      // The model's answer must only cite evidence it was given and must not
+      // carry prices; otherwise fall back to the deterministic answer.
+      const grounded = enforceGrounding(llmRes.text.trim(), {
+        accessibleAssetIds: new Set(rankedKnowledge.map((k) => k.id)),
+        accessibleSourceFileIds: new Set([
+          ...matchingReqs.map((r) => r.source_file_id),
+          ...sources.map((sf) => sf.id),
+        ]),
+        allowPricing: false,
+      });
+      if (grounded.ok) {
+        answer = grounded.content;
+        mode = 'llm';
+      }
     }
   }
 
