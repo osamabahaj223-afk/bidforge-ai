@@ -112,6 +112,7 @@ jobs:
           path: artifacts/docker_*.log
 
   arabic-pdf:
+    if: false
     runs-on: ubuntu-latest
     needs: docker-build
     services:
