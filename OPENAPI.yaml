@@ -1495,6 +1495,31 @@ paths:
       responses:
         '200': { description: Decision recorded }
 
+  /api/bids/{id}/submission-readiness:
+    get:
+      tags: [SubmissionReadiness]
+      summary: Saudi pre-submission checklist, document validity checks, guarantee amounts and key dates
+      x-permission: bid:read
+      responses:
+        '200': { description: Profile, evaluated checklist and standard terms }
+        '404': { description: Bid not found in this tenant }
+    put:
+      tags: [SubmissionReadiness]
+      summary: Save the tender profile (buyer sector, law, announcement and opening dates, offer value, applicable items)
+      x-permission: bid:write
+      responses:
+        '200': { description: Updated readiness }
+        '400': { description: Invalid profile }
+        '404': { description: Bid not found in this tenant }
+    patch:
+      tags: [SubmissionReadiness]
+      summary: Update one checklist item (status, reference number, issue and expiry dates, notes)
+      x-permission: bid:write
+      responses:
+        '200': { description: Updated readiness }
+        '400': { description: Unknown item or invalid dates }
+        '404': { description: Bid not found in this tenant }
+
   /api/bids/{id}/scenarios:
     get:
       tags: [Commercial]
