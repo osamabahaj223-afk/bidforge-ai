@@ -6,15 +6,15 @@ type Size = 'sm' | 'md';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    'bg-brand-600 text-white shadow-card hover:bg-brand-700 active:bg-brand-800 disabled:bg-slate-300 disabled:text-white disabled:shadow-none',
+    'accent-fill shadow-card hover:shadow-glow hover:brightness-110 active:brightness-95 disabled:bg-none disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:hover:brightness-100',
   secondary:
-    'bg-surface text-slate-800 border border-line-strong shadow-card hover:bg-slate-50 hover:border-slate-400 active:bg-slate-100 disabled:text-slate-400 disabled:bg-slate-50 disabled:border-line disabled:shadow-none',
+    'bg-surface-raised text-slate-800 border border-line-strong shadow-card hover:border-brand-400 hover:text-slate-900 active:bg-slate-100 disabled:text-slate-400 disabled:bg-slate-50 disabled:border-line disabled:shadow-none',
   ghost:
-    'text-slate-700 hover:bg-slate-200/60 active:bg-slate-200 disabled:text-slate-400 disabled:hover:bg-transparent',
+    'text-slate-700 hover:bg-slate-200/60 hover:text-slate-900 active:bg-slate-200 disabled:text-slate-400 disabled:hover:bg-transparent',
   danger:
-    'bg-red-700 text-white shadow-card hover:bg-red-800 active:bg-red-900 disabled:bg-slate-300 disabled:text-white disabled:shadow-none',
+    'bg-danger text-on-danger shadow-card hover:brightness-110 active:brightness-95 disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:hover:brightness-100',
   success:
-    'bg-emerald-700 text-white shadow-card hover:bg-emerald-800 active:bg-emerald-900 disabled:bg-slate-300 disabled:text-white disabled:shadow-none',
+    'bg-success text-on-success shadow-card hover:brightness-110 active:brightness-95 disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:hover:brightness-100',
   link: 'text-brand-700 underline underline-offset-2 hover:text-brand-900 disabled:text-slate-400 disabled:no-underline',
 };
 
@@ -66,7 +66,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       aria-busy={loading || undefined}
       className={cx(
         'inline-flex items-center justify-center font-semibold whitespace-nowrap select-none',
-        'transition-[background-color,border-color,color,transform,box-shadow] duration-150',
+        'transition-[background-color,border-color,color,transform,box-shadow,filter] duration-150',
         isLink
           ? 'gap-1 text-[13px]'
           : cx(

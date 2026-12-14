@@ -4,10 +4,10 @@ import React, { useId } from 'react';
 import { cx } from './cx';
 
 export const controlClass =
-  'block w-full rounded-control border border-line-strong bg-surface px-3 text-sm text-slate-900 shadow-card ' +
+  'block w-full rounded-control border border-line-strong bg-slate-50 px-3 text-sm text-slate-900 shadow-card ' +
   'placeholder:text-slate-400 transition-[border-color,box-shadow] duration-150 ' +
-  'hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25 ' +
-  'disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ' +
+  'hover:border-brand-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20 ' +
+  'disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed ' +
   'aria-[invalid=true]:border-red-600 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-600/20';
 
 interface FieldChrome {

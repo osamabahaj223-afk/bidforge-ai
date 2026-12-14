@@ -82,7 +82,7 @@ export function Tabs<K extends string>({
             className={cx(
               'relative inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium whitespace-nowrap rounded-t-md transition-colors',
               active
-                ? 'text-brand-800 after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-brand-600'
+                ? 'text-brand-800 after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-linear-to-r after:from-accent after:to-accent-2 after:shadow-glow'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
             )}
           >
@@ -145,7 +145,7 @@ export function Segmented<K extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cx('inline-flex p-0.5 rounded-lg bg-slate-200/70 border border-line', className)}
+      className={cx('inline-flex p-0.5 rounded-lg bg-slate-100 border border-line', className)}
     >
       {options.map((opt) => {
         const active = opt.key === value;
@@ -165,7 +165,7 @@ export function Segmented<K extends string>({
             className={cx(
               'inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150',
               size === 'sm' ? 'h-7 px-2.5 text-[13px]' : 'h-8 px-3.5 text-sm',
-              active ? 'bg-surface text-slate-900 shadow-card' : 'text-slate-600 hover:text-slate-900'
+              active ? 'bg-surface-raised text-slate-900 shadow-card ring-1 ring-inset ring-line-strong' : 'text-slate-600 hover:text-slate-900'
             )}
           >
             {opt.icon}

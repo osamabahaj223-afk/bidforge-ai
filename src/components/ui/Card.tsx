@@ -16,7 +16,7 @@ export function Card({
   const Component = Tag as React.ElementType;
   return (
     <Component
-      className={cx('bg-surface rounded-card border border-line shadow-card', padded && 'p-5 sm:p-6', className)}
+      className={cx('edge-lit bg-surface rounded-card border border-line shadow-card', padded && 'p-5 sm:p-6', className)}
       {...rest}
     >
       {children}
@@ -43,7 +43,7 @@ export function CardHeader({
     <div className={cx('flex flex-wrap items-start justify-between gap-x-4 gap-y-3', className)}>
       <div className="flex items-start gap-3 min-w-0">
         {icon && (
-          <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand-50 text-brand-700">
+          <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200">
             {icon}
           </span>
         )}

@@ -22,8 +22,9 @@ export default function GlobalError({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#f4f6f9',
-          color: '#0f172a',
+          background: '#05090d',
+          color: '#ebeff4',
+          colorScheme: 'dark',
           fontFamily: '"Segoe UI", system-ui, -apple-system, Tahoma, Arial, sans-serif',
           padding: '1.5rem',
         }}
@@ -31,12 +32,12 @@ export default function GlobalError({
         <main role="alert" style={{ maxWidth: '28rem', textAlign: 'center' }}>
           <title>Something went wrong · BidForge AI</title>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 600, margin: 0 }}>BidForge AI failed to load</h1>
-          <p style={{ fontSize: '0.875rem', color: '#475569', lineHeight: 1.6, marginTop: '0.75rem' }}>
+          <p style={{ fontSize: '0.875rem', color: '#a6b2c1', lineHeight: 1.6, marginTop: '0.75rem' }}>
             Something went wrong on our side. Your saved work is not affected. Try again, and if it keeps
             happening give your administrator the reference below.
           </p>
           {error.digest && (
-            <p style={{ fontFamily: 'ui-monospace, Consolas, monospace', fontSize: '0.75rem', color: '#334155' }}>
+            <p style={{ fontFamily: 'ui-monospace, Consolas, monospace', fontSize: '0.75rem', color: '#92a0b2' }}>
               Reference: {error.digest}
             </p>
           )}
@@ -47,10 +48,10 @@ export default function GlobalError({
               marginTop: '1.5rem',
               height: '2.5rem',
               padding: '0 1rem',
-              borderRadius: '0.5rem',
+              borderRadius: '0.625rem',
               border: 0,
-              background: '#33599a',
-              color: '#ffffff',
+              background: 'linear-gradient(120deg, #6ab0ff, #43e3d2)',
+              color: '#03101a',
               fontSize: '0.875rem',
               fontWeight: 600,
               cursor: 'pointer',

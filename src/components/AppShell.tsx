@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, Building2, ChevronDown, FlaskConical, Languages, LogOut, Moon, Settings2, ShieldCheck, Sun } from 'lucide-react';
 import { ARABIC_UI_ENABLED, I18nProvider, useI18n } from '@/lib/i18n';
+import { DEFAULT_THEME, applyTheme, resolveTheme, type Theme } from '@/lib/theme';
 import type { SessionContext } from '@/lib/types';
 import { BrandMark } from './ui/BrandMark';
 import { ToastProvider } from './ui/Toast';
@@ -45,10 +46,21 @@ function AppShellInner({
   const pathname = usePathname();
   const router = useRouter();
   const { lang, dir, t, toggleLanguage } = useI18n();
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  // The server already rendered the saved theme on <html>; read it back so the toggle matches.
+  useEffect(() => {
+    setTheme(resolveTheme(document.documentElement.dataset.theme));
+  }, []);
+
+  function toggleTheme() {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    setTheme(next);
+  }
 
   useEffect(() => {
     const needsSetup =
@@ -94,13 +106,20 @@ function AppShellInner({
     { href: '/account', label: t.nav.security, icon: ShieldCheck },
   ];
 
+  const navItems = [
+    { href: '/dashboard', label: t.nav.dashboard },
+    { href: '/tenders', label: t.nav.tenders },
+  ];
+  const chip =
+    'inline-flex items-center justify-center h-8 rounded-lg border border-line-strong bg-surface-raised/80 text-xs font-medium text-slate-700 transition-colors hover:border-brand-400 hover:text-slate-900';
+
   return (
     <ToastProvider>
-      <div className={cx('min-h-dvh flex flex-col transition-colors', dark ? 'bg-[#09090B] text-[#FAFAFA]' : 'bg-canvas text-slate-900')}>
+      <div className="min-h-dvh flex flex-col">
         {session.isDemoTenant && (
-          <div className={cx('border-b px-4 py-1.5 text-xs', dark ? 'bg-amber-950/40 border-amber-900/60 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-950')}>
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
             <p className="max-w-7xl mx-auto flex items-center justify-center gap-2 text-center">
-              <FlaskConical className="w-3.5 h-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+              <FlaskConical className="w-3.5 h-3.5 shrink-0 text-amber-600" aria-hidden="true" />
               <span>
                 <strong className="font-semibold">Demo workspace.</strong> Fictional sample data. Nothing here is
                 legal advice or a compliance certification.
@@ -109,31 +128,33 @@ function AppShellInner({
           </div>
         )}
 
-        <header className={cx('sticky top-0 z-30 backdrop-blur border-b', dark ? 'bg-[#09090B]/95 border-[#27272A]' : 'bg-surface/95 border-line')}>
+        <header className="sticky top-0 z-30 border-b border-line bg-canvas/75 backdrop-blur-xl backdrop-saturate-150">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-            <Link href="/dashboard" className="flex items-center gap-3 shrink-0 rounded-md">
-              <BrandMark />
-              <div className="flex flex-col leading-tight">
-                <span className={cx('font-display font-semibold tracking-tight text-base', dark ? 'text-[#FAFAFA]' : 'text-slate-900')}>
-                  BidForge
-                </span>
-                <span className={cx('text-[11px]', dark ? 'text-[#A1A1AA]' : 'text-slate-500')}>
-                  {t.nav.brandSubtitle}
-                </span>
-              </div>
-            </Link>
+            <div className="flex items-center min-w-0">
+              <Link href="/dashboard" className="flex items-center gap-3 shrink-0 rounded-md">
+                <BrandMark />
+                <div className="flex flex-col leading-tight">
+                  <span className="font-display font-semibold tracking-tight text-base text-slate-900">
+                    BidForge <span className="text-brand-700">AI</span>
+                  </span>
+                  <span className="text-[11px] text-slate-500">{t.nav.brandSubtitle}</span>
+                </div>
+              </Link>
+
+            </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
-              <span className={cx('hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border', dark ? 'bg-[#141417] border-[#27272A] text-[#A1A1AA]' : 'bg-slate-100 border-line text-slate-700')}>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" aria-hidden="true" />
+              <span className="hidden md:inline-flex items-center gap-2 h-8 px-3 rounded-full text-xs border border-line bg-surface/60 text-slate-600">
+                <span className="pulse-dot w-1.5 h-1.5 rounded-full bg-emerald-500 text-emerald-500" aria-hidden="true" />
                 <span>{humanize(session.role)}</span>
               </span>
 
               <button
                 type="button"
-                onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-                aria-label="Toggle dark or light theme"
-                className={cx('inline-flex items-center justify-center w-8 h-8 rounded-md border text-xs transition-colors', dark ? 'border-[#27272A] bg-[#141417] text-[#A1A1AA] hover:text-[#FAFAFA]' : 'border-line-strong bg-surface text-slate-700 hover:bg-slate-50')}
+                onClick={toggleTheme}
+                aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+                aria-pressed={dark}
+                className={cx(chip, 'w-8')}
               >
                 {dark ? <Sun className="w-3.5 h-3.5" aria-hidden="true" /> : <Moon className="w-3.5 h-3.5" aria-hidden="true" />}
               </button>
@@ -143,9 +164,9 @@ function AppShellInner({
                   type="button"
                   onClick={() => void toggleLanguage()}
                   aria-pressed={rtl}
-                  className={cx('inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-xs font-medium transition-colors', dark ? 'border-[#27272A] bg-[#141417] text-[#FAFAFA] hover:border-[#3F3F46]' : 'border-line-strong bg-surface text-slate-700 hover:bg-slate-50')}
+                  className={cx(chip, 'gap-1.5 px-2.5')}
                 >
-                  <Languages className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
+                  <Languages className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
                   <span>{t.nav.switchLanguage}</span>
                 </button>
               )}
@@ -155,35 +176,32 @@ function AppShellInner({
                   type="button"
                   onClick={() => setMenuOpen((o) => !o)}
                   aria-expanded={menuOpen}
-                  className={cx('inline-flex items-center gap-2 h-8 px-2.5 rounded-md border text-xs font-medium transition-colors', dark ? 'border-[#27272A] bg-[#141417] text-[#FAFAFA] hover:border-[#3F3F46]' : 'border-line-strong bg-surface text-slate-700 hover:bg-slate-50')}
+                  aria-haspopup="menu"
+                  className={cx(chip, 'gap-2 px-2.5 text-slate-900')}
                 >
-                  <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-[#10B981]/20 text-[#10B981] text-[10px] font-semibold">
+                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-md accent-fill text-[10px] font-semibold">
                     {initials(session.name)}
                   </span>
                   <span className="hidden sm:inline max-w-[9rem] truncate">{session.name.replace(/\s*\(.*?\)\s*/g, ' ').trim()}</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA]" aria-hidden="true" />
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                 </button>
 
                 {menuOpen && (
                   <div
-                    className={cx('absolute end-0 mt-2 w-56 rounded-lg border shadow-xl py-1.5 z-40', dark ? 'bg-[#141417] border-[#27272A] text-[#FAFAFA]' : 'bg-surface border-line text-slate-900')}
+                    className="absolute end-0 mt-2 w-60 rounded-xl border border-line-strong bg-surface-raised/95 backdrop-blur-xl shadow-pop py-1.5 z-40 text-slate-900 animate-fade-in"
                     onMouseLeave={() => setMenuOpen(false)}
                   >
-                    <Link
-                      href="/dashboard"
-                      onClick={() => setMenuOpen(false)}
-                      className={cx('flex items-center gap-2.5 px-3 py-2 text-xs', dark ? 'hover:bg-[#27272A]/60' : 'hover:bg-slate-100')}
-                    >
-                      <span>{t.nav.dashboard}</span>
-                    </Link>
-                    <Link
-                      href="/tenders"
-                      onClick={() => setMenuOpen(false)}
-                      className={cx('flex items-center gap-2.5 px-3 py-2 text-xs', dark ? 'hover:bg-[#27272A]/60' : 'hover:bg-slate-100')}
-                    >
-                      <span>{t.nav.tenders}</span>
-                    </Link>
-                    <div className={cx('my-1 border-t', dark ? 'border-[#27272A]' : 'border-line')} />
+                    {navItems.map((n) => (
+                      <Link
+                        key={n.href}
+                        href={n.href}
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-100"
+                      >
+                        <span>{n.label}</span>
+                      </Link>
+                    ))}
+                    <div className="my-1 border-t border-line" />
                     {utilityItems.map((u) => {
                       const Icon = u.icon;
                       return (
@@ -191,14 +209,14 @@ function AppShellInner({
                           key={u.href}
                           href={u.href}
                           onClick={() => setMenuOpen(false)}
-                          className={cx('flex items-center gap-2.5 px-3 py-2 text-xs', dark ? 'hover:bg-[#27272A]/60' : 'hover:bg-slate-100')}
+                          className="flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-100"
                         >
-                          <Icon className="w-3.5 h-3.5 text-[#A1A1AA]" aria-hidden="true" />
+                          <Icon className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                           <span>{u.label}</span>
                         </Link>
                       );
                     })}
-                    <div className={cx('my-1 border-t', dark ? 'border-[#27272A]' : 'border-line')} />
+                    <div className="my-1 border-t border-line" />
                     <button
                       type="button"
                       onClick={() => {
@@ -206,7 +224,7 @@ function AppShellInner({
                         void handleLogout();
                       }}
                       disabled={signingOut}
-                      className={cx('w-full flex items-center gap-2.5 px-3 py-2 text-xs text-start', dark ? 'text-red-400 hover:bg-[#27272A]/60' : 'text-red-700 hover:bg-slate-100')}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-start text-red-700 hover:bg-slate-100"
                     >
                       <LogOut className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" />
                       <span>{signingOut ? t.nav.signingOut : t.nav.signOut}</span>
@@ -219,20 +237,23 @@ function AppShellInner({
         </header>
 
         {signOutError && (
-          <div role="alert" className="bg-red-950/60 border-b border-red-900 px-4 py-2 text-sm text-red-200 text-center">
+          <div role="alert" className="bg-red-50 border-b border-red-200 px-4 py-2 text-sm text-red-800 text-center">
             {signOutError}
           </div>
         )}
 
-        <main id="main-content" className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-12">
+        <main id="main-content" className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-16 rise-in">
           {children}
         </main>
 
-        <footer className={cx('border-t', dark ? 'border-[#27272A] bg-[#09090B]' : 'border-line bg-surface/60')}>
-          <p className={cx('max-w-7xl mx-auto px-4 sm:px-6 py-4 text-xs', dark ? 'text-[#A1A1AA]' : 'text-slate-500')}>
-            Drafts, estimates and checks are prepared for human review. Tax, legal and procurement defaults require
-            authorized review before use.
-          </p>
+        <footer className="border-t border-line bg-canvas/60">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">
+              Drafts, estimates and checks are prepared for human review. Tax, legal and procurement defaults require
+              authorized review before use.
+            </p>
+            <span className="eyebrow text-slate-500">BidForge AI</span>
+          </div>
         </footer>
       </div>
     </ToastProvider>

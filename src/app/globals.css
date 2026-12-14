@@ -2,9 +2,20 @@
 
 /*
  * BidForge design tokens (Tailwind v4 @theme).
- * One neutral family (cool slate), one accent (ink navy "brand"), and three semantic
- * colours (emerald / amber / red) reserved for status. Fonts are system stacks only:
- * the CSP forbids remote fonts and the product must render Arabic without downloads.
+ *
+ * Two themes share one set of token names. The light values below are the defaults; the
+ * dark "night" theme (the default for signed-in screens) redefines the same tokens under
+ * [data-theme="dark"], so every utility such as bg-surface, text-slate-600 or border-line
+ * follows the theme without per-component dark: variants.
+ *
+ * - One neutral family (cool slate), one accent family ("brand": electric blue into cyan)
+ *   and three semantic colours (emerald / amber / red) reserved for status.
+ * - Fill tokens (accent, danger, success) pair a fill with an "on-" text colour that keeps
+ *   4.5:1 contrast in both themes.
+ * - Fonts are system stacks only: the CSP forbids remote fonts and the product must render
+ *   Arabic without downloads.
+ * - Proposal content (customer-facing documents) always renders on light "paper": wrap it
+ *   in .theme-paper.
  */
 @theme {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
@@ -13,32 +24,46 @@
     "Helvetica Neue", "Noto Sans", "Noto Sans Arabic", "Segoe UI Arabic", "Geeza Pro", Tahoma, Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
 
-  --color-brand-50: #f1f5fb;
-  --color-brand-100: #e1eaf6;
-  --color-brand-200: #c5d6ee;
-  --color-brand-300: #9bb8e0;
-  --color-brand-400: #6a93cd;
-  --color-brand-500: #4673b6;
-  --color-brand-600: #33599a;
-  --color-brand-700: #2a487e;
-  --color-brand-800: #263e68;
-  --color-brand-900: #233657;
-  --color-brand-950: #172339;
+  --color-brand-50: #eff5ff;
+  --color-brand-100: #dce8fe;
+  --color-brand-200: #bfd5fd;
+  --color-brand-300: #93b8f9;
+  --color-brand-400: #5f91f2;
+  --color-brand-500: #3a6fe6;
+  --color-brand-600: #2456d1;
+  --color-brand-700: #1d45ad;
+  --color-brand-800: #1c3b8a;
+  --color-brand-900: #1c346e;
+  --color-brand-950: #121f43;
 
-  --color-canvas: #f4f6f9;
+  --color-canvas: #f3f6fa;
   --color-surface: #ffffff;
-  --color-line: #dfe4ec;
-  --color-line-strong: #c7cfdb;
+  --color-surface-raised: #ffffff;
+  --color-line: #dfe5ee;
+  --color-line-strong: #c6cfdc;
 
-  --radius-control: 0.5rem;
-  --radius-card: 0.875rem;
+  /* Filled controls and their text. */
+  --color-accent: #2456d1;
+  --color-accent-2: #1a6fc0;
+  --color-on-accent: #ffffff;
+  --color-danger: #b91c1c;
+  --color-on-danger: #ffffff;
+  --color-success: #047857;
+  --color-on-success: #ffffff;
+  /* Decorative glow (never carries meaning on its own). */
+  --color-glow: #3a6fe6;
 
-  --shadow-card: 0 1px 2px rgb(23 35 57 / 0.06), 0 1px 1px rgb(23 35 57 / 0.03);
-  --shadow-raised: 0 6px 16px -6px rgb(23 35 57 / 0.16), 0 2px 4px rgb(23 35 57 / 0.05);
-  --shadow-pop: 0 24px 48px -12px rgb(23 35 57 / 0.32), 0 4px 10px rgb(23 35 57 / 0.08);
+  --radius-control: 0.625rem;
+  --radius-card: 1rem;
+
+  --shadow-card: 0 1px 2px rgb(18 31 67 / 0.06), 0 1px 1px rgb(18 31 67 / 0.03);
+  --shadow-raised: 0 8px 20px -8px rgb(18 31 67 / 0.18), 0 2px 4px rgb(18 31 67 / 0.05);
+  --shadow-pop: 0 28px 56px -16px rgb(18 31 67 / 0.34), 0 4px 10px rgb(18 31 67 / 0.08);
+  --shadow-glow: 0 0 0 1px rgb(58 111 230 / 0.25), 0 8px 28px -10px rgb(58 111 230 / 0.45);
 
   --animate-toast-in: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-fade-in: fade-in 180ms ease-out;
+  --animate-rise-in: rise-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
   @keyframes toast-in {
     from {
@@ -58,6 +83,155 @@
       opacity: 1;
     }
   }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/*
+ * Night theme. Neutral, brand and status scales are re-mapped so that the low steps (50-200)
+ * are dark tints for backgrounds and the high steps (600-950) are light enough for text on
+ * them: a component written as "bg-emerald-50 text-emerald-800" reads correctly in both themes.
+ */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-canvas: #05090d;
+  --color-surface: #0a1117;
+  --color-surface-raised: #0f171f;
+  --color-line: #18222d;
+  --color-line-strong: #344352;
+
+  --color-slate-50: #0e151c;
+  --color-slate-100: #131c25;
+  --color-slate-200: #1b2632;
+  --color-slate-300: #2b3745;
+  --color-slate-400: #7d8ca0;
+  --color-slate-500: #92a0b2;
+  --color-slate-600: #a6b2c1;
+  --color-slate-700: #bec8d3;
+  --color-slate-800: #d6dde5;
+  --color-slate-900: #ebeff4;
+  --color-slate-950: #f6f8fa;
+
+  --color-brand-50: #0a1a2b;
+  --color-brand-100: #0d2238;
+  --color-brand-200: #173b61;
+  --color-brand-300: #215693;
+  --color-brand-400: #3d83e8;
+  --color-brand-500: #5aa2ff;
+  --color-brand-600: #78b3ff;
+  --color-brand-700: #93c3ff;
+  --color-brand-800: #afd3ff;
+  --color-brand-900: #cbe3ff;
+  --color-brand-950: #e6f1ff;
+
+  --color-emerald-50: #071a13;
+  --color-emerald-100: #0a2219;
+  --color-emerald-200: #0f3b2b;
+  --color-emerald-300: #14563f;
+  --color-emerald-400: #1f8a63;
+  --color-emerald-500: #2fc28a;
+  --color-emerald-600: #4ade9f;
+  --color-emerald-700: #6ee7b4;
+  --color-emerald-800: #98f0cb;
+  --color-emerald-900: #c2f7e0;
+  --color-emerald-950: #e6fcf2;
+
+  --color-amber-50: #1c1406;
+  --color-amber-100: #261b08;
+  --color-amber-200: #4a3510;
+  --color-amber-300: #6e4d14;
+  --color-amber-400: #a87317;
+  --color-amber-500: #e6a020;
+  --color-amber-600: #f5b53d;
+  --color-amber-700: #f8c766;
+  --color-amber-800: #fad58a;
+  --color-amber-900: #fce3ae;
+  --color-amber-950: #fef3d6;
+
+  --color-red-50: #1f0b0d;
+  --color-red-100: #2a0f12;
+  --color-red-200: #4d1a1f;
+  --color-red-300: #73252c;
+  --color-red-400: #e0646d;
+  --color-red-500: #ef5a65;
+  --color-red-600: #f77a83;
+  --color-red-700: #fa9ba2;
+  --color-red-800: #fcb8bd;
+  --color-red-900: #fdd3d6;
+  --color-red-950: #feecee;
+
+  --color-accent: #6ab0ff;
+  --color-accent-2: #43e3d2;
+  --color-on-accent: #03101a;
+  --color-danger: #f77a83;
+  --color-on-danger: #1a0508;
+  --color-success: #4ade9f;
+  --color-on-success: #03150d;
+  --color-glow: #5aa2ff;
+
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 1px 2px rgb(0 0 0 / 0.5);
+  --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 12px 28px -12px rgb(0 0 0 / 0.8);
+  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 32px 64px -16px rgb(0 0 0 / 0.85),
+    0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-glow: 0 0 0 1px rgb(90 162 255 / 0.35), 0 10px 36px -12px rgb(90 162 255 / 0.55);
+}
+
+/*
+ * Light "paper" for customer-facing proposal content, even inside the night theme. Custom
+ * properties declared on the element beat the inherited dark ones.
+ */
+.theme-paper {
+  color-scheme: light;
+  color: #0f172a;
+  background-color: #ffffff;
+  --color-canvas: #f3f6fa;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-line: #dfe5ee;
+  --color-line-strong: #c6cfdc;
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+  --color-brand-50: #eff5ff;
+  --color-brand-100: #dce8fe;
+  --color-brand-200: #bfd5fd;
+  --color-brand-300: #93b8f9;
+  --color-brand-400: #5f91f2;
+  --color-brand-500: #3a6fe6;
+  --color-brand-600: #2456d1;
+  --color-brand-700: #1d45ad;
+  --color-brand-800: #1c3b8a;
+  --color-brand-900: #1c346e;
+  --color-brand-950: #121f43;
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-amber-50: #fffbeb;
+  --color-amber-200: #fde68a;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-red-50: #fef2f2;
+  --color-red-200: #fecaca;
+  --color-red-700: #b91c1c;
+  --color-red-800: #991b1b;
 }
 
 @layer base {
@@ -72,6 +246,31 @@
     font-family: var(--font-sans);
     line-height: 1.5;
     font-feature-settings: "cv05", "ss01";
+    /* A soft accent glow at the top and a faint engineering grid that fades out downwards. */
+    background-image:
+      radial-gradient(ellipse 70% 45% at 50% -8%, color-mix(in oklab, var(--color-glow) 14%, transparent), transparent 70%),
+      linear-gradient(to right, color-mix(in oklab, var(--color-slate-400) 9%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--color-slate-400) 9%, transparent) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      56px 56px,
+      56px 56px;
+    background-repeat: no-repeat, repeat, repeat;
+    background-attachment: fixed;
+  }
+
+  [data-theme="dark"] body {
+    background-image:
+      radial-gradient(ellipse 70% 45% at 50% -8%, color-mix(in oklab, var(--color-glow) 16%, transparent), transparent 70%),
+      radial-gradient(ellipse 40% 30% at 100% 0%, color-mix(in oklab, var(--color-accent-2) 7%, transparent), transparent 70%),
+      linear-gradient(to right, rgb(255 255 255 / 0.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.028) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      100% 100%,
+      56px 56px,
+      56px 56px;
+    background-repeat: no-repeat, no-repeat, repeat, repeat;
   }
 
   h1,
@@ -90,6 +289,7 @@
     outline: 2px solid var(--color-brand-600);
     outline-offset: 2px;
     border-radius: 4px;
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-glow) 18%, transparent);
   }
 
   button,
@@ -109,9 +309,14 @@
     color: var(--color-brand-950);
   }
 
+  /* Thin, theme-aware scrollbars. */
+  * {
+    scrollbar-color: var(--color-slate-300) transparent;
+  }
+
   dialog::backdrop {
-    background: rgb(23 35 57 / 0.55);
-    backdrop-filter: blur(2px);
+    background: rgb(5 9 13 / 0.6);
+    backdrop-filter: blur(6px);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -142,6 +347,108 @@
   .skip-link:focus {
     inset-inline-start: 1rem;
     top: 1rem;
+  }
+
+  /* Small mono label above a heading, e.g. "01 · Workspace". */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-brand-700);
+  }
+  :lang(ar) .eyebrow,
+  [dir="rtl"] .eyebrow {
+    /* Arabic has no letter case and must not be letter-spaced. */
+    letter-spacing: 0;
+    text-transform: none;
+    font-family: var(--font-sans);
+  }
+
+  /* Display headings with a quiet light-to-accent sheen. Falls back to the text colour. */
+  .text-sheen {
+    color: var(--color-slate-900);
+  }
+  @supports (background-clip: text) or (-webkit-background-clip: text) {
+    .text-sheen {
+      background-image: linear-gradient(
+        100deg,
+        var(--color-slate-950) 0%,
+        var(--color-slate-900) 45%,
+        var(--color-brand-700) 100%
+      );
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+
+  /* Accent fill used by primary actions: electric blue into cyan, with an outer glow on hover. */
+  .accent-fill {
+    background-image: linear-gradient(120deg, var(--color-accent), var(--color-accent-2));
+    color: var(--color-on-accent);
+  }
+
+  /* Hairline card edge that lights up toward the top, like a lit panel. */
+  .edge-lit {
+    position: relative;
+    isolation: isolate;
+  }
+  .edge-lit::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--color-glow) 45%, transparent),
+      transparent 55%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms ease-out;
+    z-index: -1;
+  }
+  .edge-lit:hover::before,
+  .edge-lit:focus-within::before {
+    opacity: 1;
+  }
+
+  /* Live status pulse for "working" indicators. Decorative. */
+  .pulse-dot {
+    position: relative;
+  }
+  .pulse-dot::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 9999px;
+    background: currentColor;
+    opacity: 0.35;
+    animation: pulse-ring 1.8s ease-out infinite;
+  }
+  @keyframes pulse-ring {
+    from {
+      transform: scale(0.6);
+      opacity: 0.45;
+    }
+    to {
+      transform: scale(1.8);
+      opacity: 0;
+    }
+  }
+
+  /* Staggered entrance for page sections. */
+  .rise-in {
+    animation: var(--animate-rise-in);
   }
 
   /* Numeric data aligns in columns. */

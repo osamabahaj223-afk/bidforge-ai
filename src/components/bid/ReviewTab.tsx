@@ -226,7 +226,7 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
                   <span
                     className={cx(
                       'mt-0.5 inline-flex items-center justify-center w-6 h-6 rounded-full shrink-0',
-                      approved ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
+                      approved ? 'bg-success text-on-success' : 'bg-slate-100 text-slate-400'
                     )}
                   >
                     {approved ? (

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+- New look across the app: a night theme by default (near-black background, faint grid, electric blue to
+  cyan accent), lit card edges, numbered home tiles, small mono labels above page titles and calm
+  entrance motion that switches off for people who ask for reduced motion. The sun and moon button keeps
+  a light theme, remembered per browser. Proposal content (previews, framed sections) always shows on
+  white paper. Every screen uses the same colour tokens, so the home page and header no longer differ
+  from the bid workspace.
+
 ### Added
 - Technical and commercial envelopes for Gulf tenders: pick the tender country (Saudi Arabia, UAE federal,
   Dubai, Qatar, Kuwait, Oman or Bahrain) and each of the Technical and Commercial steps shows its own
