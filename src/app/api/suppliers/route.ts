@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       parsed.data.contactName,
       parsed.data.contactEmail,
       parsed.data.rating,
-      parsed.data.approvedVendor ? 1 : 0,
+      parsed.data.approvedVendor,
       parsed.data.notes,
       now,
     ]

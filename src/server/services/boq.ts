@@ -267,7 +267,7 @@ export async function validateBoqRevision(
     await db.execute(
       `INSERT INTO boq_validations (id, tenant_id, bid_id, revision_id, boq_item_id, issue_type, severity, message, resolved, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, tenantId, bidId, revisionId, f.boqItemId, f.issueType, f.severity, f.message, 0, now]
+      [id, tenantId, bidId, revisionId, f.boqItemId, f.issueType, f.severity, f.message, false, now]
     );
     saved.push({ id, ...f, resolved: false });
   }
@@ -374,7 +374,7 @@ export async function persistExtractedBoqAndObligations(params: {
         ob.description,
         ob.sourceLocation,
         ob.citationQuote,
-        ob.mandatory ? 1 : 0,
+        Boolean(ob.mandatory),
         'needs_review',
         now,
       ]

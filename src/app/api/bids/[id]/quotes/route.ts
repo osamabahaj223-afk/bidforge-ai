@@ -96,7 +96,7 @@ export async function POST(
        id, tenant_id, bid_id, supplier_id, boq_item_id, quote_reference, currency,
        quantity, unit_price, total_price, lead_time_days, validity_date, compliant,
        selected_for_pricing, notes, created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       auth.session.tenantId,
@@ -110,7 +110,8 @@ export async function POST(
       totalPrice,
       parsed.data.leadTimeDays,
       parsed.data.validityDate ?? null,
-      parsed.data.compliant ? 1 : 0,
+      parsed.data.compliant,
+      false,
       parsed.data.notes,
       now,
     ]
@@ -162,13 +163,13 @@ export async function PATCH(
 
   if (quote.boq_item_id) {
     await db.execute(
-      `UPDATE supplier_quotes SET selected_for_pricing = 0 WHERE tenant_id = ? AND bid_id = ? AND boq_item_id = ?`,
-      [auth.session.tenantId, bidId, quote.boq_item_id]
+      `UPDATE supplier_quotes SET selected_for_pricing = ? WHERE tenant_id = ? AND bid_id = ? AND boq_item_id = ?`,
+      [false, auth.session.tenantId, bidId, quote.boq_item_id]
     );
   }
   await db.execute(
-    `UPDATE supplier_quotes SET selected_for_pricing = 1 WHERE id = ? AND tenant_id = ?`,
-    [quote.id, auth.session.tenantId]
+    `UPDATE supplier_quotes SET selected_for_pricing = ? WHERE id = ? AND tenant_id = ?`,
+    [true, quote.id, auth.session.tenantId]
   );
 
   if (parsed.data.applyToBoqItem && quote.boq_item_id) {

@@ -140,13 +140,13 @@ describe('Security: TOTP MFA for Privileged Roles, Recovery Codes & First-Login 
 
     await ctx.db.execute(
       `INSERT INTO tenants (id, name, slug, jurisdiction, default_currency, is_demo, created_at)
-       VALUES (?, ?, ?, 'KSA', 'SAR', 0, ?)`,
-      [tenantId, 'Production Pilot Tenant', `pilot-${Date.now()}`, now]
+       VALUES (?, ?, ?, 'KSA', 'SAR', ?, ?)`,
+      [tenantId, 'Production Pilot Tenant', `pilot-${Date.now()}`, false, now]
     );
     await ctx.db.execute(
       `INSERT INTO users (id, email, name, password_hash, mfa_enabled, must_change_password, is_active, created_at)
-       VALUES (?, ?, ?, ?, 0, 0, 1, ?)`,
-      [adminId, 'pilot.admin@company.example', 'Pilot Admin', hashPassword(initialPassword), now]
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [adminId, 'pilot.admin@company.example', 'Pilot Admin', hashPassword(initialPassword), false, false, true, now]
     );
     await ctx.db.execute(
       `INSERT INTO memberships (id, tenant_id, user_id, role, created_at) VALUES (?, ?, ?, 'admin', ?)`,

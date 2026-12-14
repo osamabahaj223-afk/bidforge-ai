@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
         parsed.data.defaultTaxPct,
         JSON.stringify(parsed.data.contractModels),
         JSON.stringify(parsed.data.checklistItems),
-        parsed.data.active ? 1 : 0,
+        parsed.data.active,
         id,
         auth.session.tenantId,
       ]
@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
         parsed.data.defaultTaxPct,
         JSON.stringify(parsed.data.contractModels),
         JSON.stringify(parsed.data.checklistItems),
-        parsed.data.active ? 1 : 0,
+        parsed.data.active,
         new Date().toISOString(),
       ]
     );
