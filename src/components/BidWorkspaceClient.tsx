@@ -9,6 +9,7 @@ import { IntakeTab } from './bid/IntakeTab';
 import { PreviewDialog } from './bid/PreviewDialog';
 import { RequirementsTab } from './bid/RequirementsTab';
 import { ReviewTab } from './bid/ReviewTab';
+import { SubmissionReadinessPanel } from './bid/SubmissionReadinessPanel';
 import { TenderAssistantPanel } from './bid/TenderAssistantPanel';
 import { NextActionBar, StepPanel, WorkflowStepper, WorkspaceHeader } from './bid/WorkspaceHeader';
 import type { KnowledgeAsset, WorkspaceData } from './bid/types';
@@ -68,7 +69,10 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
         </div>
       </StepPanel>
       <StepPanel ws={ws} stepKey="review">
-        <ReviewTab ws={ws} />
+        <div className="space-y-6">
+          <SubmissionReadinessPanel bidId={ws.bid.id} canEdit={ws.can.editBid} />
+          <ReviewTab ws={ws} />
+        </div>
       </StepPanel>
 
       <PreviewDialog ws={ws} />

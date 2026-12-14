@@ -52,6 +52,15 @@
 - Reading approvals or a bid no longer writes compliance findings.
 
 ### Added
+- Saudi submission readiness (review step, `/api/bids/{id}/submission-readiness`, migration `0010`): a
+  pre-submission checklist of the company documents, guarantees, bid files and local content items Saudi
+  buyers ask for, built from the Government Tenders and Procurement Law (M/128, 1440H), its Implementing
+  Regulations (1441H) and the Local Content Preference Regulations. Checks each document's expiry against the
+  bid opening date (Saudization certificate: 90 days from issue; initial guarantee: 90 days after opening),
+  calculates initial and final guarantee amounts with `decimal.js`, shows Gregorian and Umm al-Qura Hijri
+  dates, points to the pages of the tender pack that ask for each document, and lists the standard terms of
+  the 1440H law and of the new 1448H law (M/76). Terms that could not be confirmed from an official source,
+  and all 1448H terms, are marked "Requires authorized review". See `docs/saudi-tender-requirements.md`.
 - `npm run tenant:create` (`scripts/create-tenant.ts`): creates a real workspace and its first admin when demo mode is off.
 - Model-drafted technical sections through a local or external OpenAI-compatible endpoint, behind a
   grounding guardrail (`src/server/services/llm.ts`, `grounding.ts`). Commercial sections never use a model.
