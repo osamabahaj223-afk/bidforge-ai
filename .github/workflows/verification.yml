@@ -7,6 +7,7 @@ on:
       - 'src/**'
       - 'deploy/**'
       - 'migrations/**'
+      - 'scripts/**'
       - '.github/workflows/verification.yml'
 
 jobs:
@@ -22,47 +23,65 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U postgres -d bidforge_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
     env:
       DB_DIALECT: postgres
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bidforge_test
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/bidforge_test
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Install dependencies
         run: npm ci
-      - name: Run PostgreSQL migrations and seed
+      - name: Run PostgreSQL migrations and synthetic demo seed
+        env:
+          ENABLE_DEMO_MODE: 'true'
         run: |
           npm run db:migrate
           npm run db:seed
-      - name: Verify PostgreSQL version, RLS, roles, and audit chain
+      - name: Verify PostgreSQL version, RLS, roles, cross-tenant denial, and audit chain
         run: |
           mkdir -p artifacts
-          psql -h localhost -U postgres -d bidforge_test -c "SELECT version();" | tee artifacts/postgres_verification.log
-          psql -h localhost -U postgres -d bidforge_test -c "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'bidforge_runtime';" | tee -a artifacts/postgres_verification.log
-          psql -h localhost -U postgres -d bidforge_test -c "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname;" | tee -a artifacts/postgres_verification.log
-          psql -h localhost -U postgres -d bidforge_test -c "
-            SET ROLE bidforge_runtime;
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT version();" | tee artifacts/postgres_verification.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'bidforge_runtime';" | tee -a artifacts/postgres_verification.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname;" | tee -a artifacts/postgres_verification.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "
+            BEGIN;
+            SET LOCAL ROLE bidforge_runtime;
             SELECT count(*) AS rows_without_tenant FROM bids;
-            SELECT set_config('app.current_tenant_id', 'tenant_demo_najd', true);
-            SELECT count(*) AS rows_for_najd FROM bids;
-            SELECT set_config('app.current_tenant_id', 'tenant_other', true);
+            SELECT set_config('app.current_tenant_id', 'ten_demo_riyadh', true);
+            SELECT count(*) AS rows_for_riyadh FROM bids;
+            SELECT set_config('app.current_tenant_id', 'ten_other', true);
             SELECT count(*) AS rows_for_other FROM bids;
+            COMMIT;
           " | tee -a artifacts/postgres_verification.log
-          psql -h localhost -U postgres -d bidforge_test -c "SELECT count(*) AS audit_events_count, max(created_at) AS latest_audit FROM audit_events;" | tee -a artifacts/postgres_verification.log
+          psql "$DATABASE_URL" -c "
+            BEGIN;
+            SET LOCAL ROLE bidforge_runtime;
+            SELECT set_config('app.current_tenant_id', 'ten_demo_riyadh', true);
+            INSERT INTO bids (id, tenant_id, title, customer_name, opportunity_code, deadline, owner_id, created_at, updated_at)
+            VALUES ('bid_rls_violation', 'ten_demo_jeddah', 'Should Fail', 'Other', 'X', NOW(), 'usr_owner_a', NOW(), NOW());
+            COMMIT;
+          " 2>&1 | tee -a artifacts/postgres_verification.log | grep -q "violates row-level security policy"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT count(*) AS audit_events_count, max(created_at) AS latest_audit FROM audit_events;" | tee -a artifacts/postgres_verification.log
+      - name: Save logs
+        if: always()
+        run: |
+          mkdir -p artifacts
+          touch artifacts/postgres_verification.log
       - name: Upload PostgreSQL verification logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: postgres-verification
           path: artifacts/postgres_verification.log
+          if-no-files-found: warn
 
   docker-build:
     runs-on: ubuntu-latest
@@ -105,7 +124,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U postgres -d bidforge_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -117,23 +136,27 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - name: Install dependencies and migrate/seed Postgres
+          node-version: '22'
+      - name: Install dependencies, migrate Postgres, and bootstrap isolated non-demo Arabic test tenant
         run: |
           npm ci
           npm run db:migrate
-          npm run db:seed
+          CI_TEST_PASSWORD=$(openssl rand -hex 16)
+          echo "CI_TEST_PASSWORD=${CI_TEST_PASSWORD}" >> "$GITHUB_ENV"
+          npx tsx scripts/ci-bootstrap-arabic-pdf.ts
       - name: Build Docker image
         run: docker build -t bidforge:latest -f deploy/Dockerfile .
-      - name: Run container and test Arabic PDF export
+      - name: Run production container and export Arabic PDF
         run: |
           mkdir -p artifacts
+          SESSION_SECRET=$(openssl rand -hex 32)
+          FILE_TOKEN_SECRET=$(openssl rand -hex 32)
           docker run -d --name bidforge_test --network host \
             -e NODE_ENV=production \
             -e DB_DIALECT=postgres \
             -e DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/bidforge_test \
-            -e SESSION_SECRET=ci-test-session-secret-at-least-32-chars \
-            -e FILE_TOKEN_SECRET=ci-test-file-token-secret-at-least-32-chars \
+            -e SESSION_SECRET="${SESSION_SECRET}" \
+            -e FILE_TOKEN_SECRET="${FILE_TOKEN_SECRET}" \
             bidforge:latest
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:3000/login > /dev/null; then break; fi
@@ -141,8 +164,8 @@ jobs:
           done
           curl -sf -c cookies.txt -X POST http://127.0.0.1:3000/api/auth/login \
             -H 'Content-Type: application/json' \
-            -d '{"email":"admin@najd-demo.example","password":"DemoPassword!2026"}' > /dev/null
-          EXPORT_JSON=$(curl -sf -b cookies.txt -X POST http://127.0.0.1:3000/api/bids/bid_demo_riyadh_01/exports \
+            -d "{\"email\":\"ci-arabic@synthetic.local\",\"password\":\"${CI_TEST_PASSWORD}\"}" > /dev/null
+          EXPORT_JSON=$(curl -sf -b cookies.txt -X POST http://127.0.0.1:3000/api/bids/bid_ci_arabic_01/exports \
             -H 'Content-Type: application/json' \
             -d '{"format":"pdf","mode":"draft","documentType":"technical"}')
           DOWNLOAD_URL=$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.downloadUrl);" "$EXPORT_JSON")
