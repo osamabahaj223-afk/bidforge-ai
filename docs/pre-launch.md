@@ -15,7 +15,7 @@ The launch-check skill reads this file.
 | P-008 | Uptime monitoring, error tracking and alerting | ops | production | Ops | open |
 | P-009 | Deploy step in CI and a rehearsed rollback on staging | ops | UAT | Engineering | open |
 | P-010 | Branch protection on `master` with required CI checks | security | UAT | Founder | open |
-| P-011 | Secret scan over the git history and in CI (Q-008) | security | production | Engineering | open |
+| P-011 | Secret scan over the git history and in CI (Q-008) | security | production | Engineering | closed: gitleaks found no leaks in any commit on 2026-12-14; CI scans every commit |
 | P-012 | Arabic PDF output checked inside the Linux container | content | UAT | Engineering | open |
 | P-013 | OCR provider for scanned tenders (Q-002) | infra | production | Engineering | open |
 | P-014 | Password reset path: email service, SSO or admin-only (Q-015) | security | production | Founder | open |

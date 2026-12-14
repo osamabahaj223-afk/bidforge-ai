@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Security
+- CI scans every commit for passwords, keys and tokens with gitleaks (pinned, redacted output). A scan of
+  the full history found none. AI agents may now push without asking only to feature branches.
 - PostgreSQL Row-Level Security now covers every tenant-owned table, with `WITH CHECK`, and is actually
   enforced: the application connects as a restricted role and sets the tenant context on every statement
   (migration `0005_security_hardening`). Previously RLS covered only some tables and was bypassed.

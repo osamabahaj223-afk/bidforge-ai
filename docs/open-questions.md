@@ -11,9 +11,6 @@ Write each open item on its own line starting with `- [ ]` (the session-start ho
 - [ ] Q-003 Which identity provider (Microsoft Entra ID or Okta, OIDC) comes first for enterprise SSO? | blocks: enterprise customers | raised: 2026-12-13
 - [ ] Q-004 Where do the ClamAV ICAP scanner and the encrypted object storage run in the chosen deployment? | blocks: production uploads, security review #26, #29 | raised: 2026-12-13
 - [ ] Q-005 Who gives the Saudi legal and privacy review (PDPL, NCA) before external customers are onboarded? | blocks: production launch, security review #7 | raised: 2026-12-13
-- [ ] Q-006 Approve the project CLAUDE.md proposed in `docs/pipeline-and-competitor-review.md` (pipeline 4.2 kickoff Step 4.3)? | blocks: nothing; keeps sessions consistent | raised: 2026-12-14
-- [ ] Q-007 `.agents/rules/coding-and-verification.md` rule 6 tells agents to commit and push without asking, which conflicts with the pipeline's sign-off rule and release gate. Keep it, limit it to feature branches, or remove it? | blocks: pipeline compliance | raised: 2026-12-14
-- [ ] Q-008 Add a secret scan (for example gitleaks) to CI and run it once over the git history? It is a new tool, so it needs approval | blocks: security review #42 | raised: 2026-12-14
 - [ ] Q-009 Who supplies the Terms and Conditions and Privacy Policy text, and the contacts left as `[OWNER TO PROVIDE]`? | blocks: production launch, security review #1, #2 | raised: 2026-12-13
 - [ ] Q-010 Who signs off the tax profile (ZATCA VAT applicability), the margin floor policy and who may approve exceptions? (SOW section 3, item 4) | blocks: commercial export for real customers | raised: 2026-12-14
 - [ ] Q-011 Who owns Arabic translation quality, and which legal and commercial proposal templates are approved? (SOW section 3, item 5) | blocks: Arabic exports for real customers | raised: 2026-12-14
@@ -30,3 +27,6 @@ Write each open item on its own line starting with `- [ ]` (the session-start ho
 ## Resolved
 
 - [x] Should the project become a git repository, and where is it hosted? Answer: GitHub, `osamabahaj223-afk/bidforge-ai`, with CI on GitHub Actions. Recorded in `.claude/kickoff.md`.
+- [x] Q-006 Approve the proposed project CLAUDE.md? Answer: approved by the owner on 2026-12-14; added at the repo root. Recorded as D-009.
+- [x] Q-007 Keep, limit or remove the auto-push rule in `.agents/rules/coding-and-verification.md`? Answer: feature branches only (owner, 2026-12-14). Recorded as D-010.
+- [x] Q-008 Add a secret scan to CI and run it over the git history? Answer: approved by the owner on 2026-12-14. gitleaks v8.30.1 found no leaks in any commit; CI now scans every commit. Recorded as D-011.

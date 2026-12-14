@@ -1,5 +1,5 @@
 reviewed: 2026-12-14
-commit: 8329bfc
+commit: 3d03c02
 result: FAIL
 
 # Security review: BidForge AI (v1.1)
@@ -7,6 +7,7 @@ result: FAIL
 Result FAIL: High items that need the owner's decision are still open (#1, #2, #5, #7 legal and residency, #59 if external inference is enabled). The pipeline allows only PASS or FAIL; the earlier value `CONDITIONAL_PASS_LOCAL_SQLITE` is not one of them.
 
 Update 2026-12-14 (pipeline 4.2.0):
+- Owner decisions applied in commit `3d03c02`: secret scan in CI (#42 now Pass), project CLAUDE.md, auto-push limited to feature branches.
 - Rows re-checked: #42, #48, #74 (git and GitHub now exist; CI ran and passed on commit `1deadf4`, including PostgreSQL tests with Row-Level Security). The top 5 risks are refreshed because #17 and #18 now pass.
 - Focused review of the key dates and bid results change (commit `{C}`): see the section at the end.
 - All other rows carry over from the 2026-12-13 review and were not re-run.
@@ -75,7 +76,7 @@ Evidence base: code read in full for `src/server`, `src/app/api`, migrations and
 | 39 | 2 Logging | No secrets in logs | Pass | - | Audit metadata carries IDs and flags only; temporary passwords are returned once and never stored or logged | - |
 | 40 | 2 Logging | Alerts on anomalies | Fail | Medium | No monitoring or alerting | Decide tooling at deployment |
 | 41 | 2 Logging | Tamper-resistant audit trail | Pass | - | Hash chain with canonical JSON, serialised per tenant; app role cannot UPDATE/DELETE `audit_events`; `npm run audit:verify`; tested on both databases | - |
-| 42 | 3 Secrets | No secrets in repo | Partial | Low | Manual grep: `.env.example` has placeholders only; `compose.yaml` has throwaway local-only passwords and says so. The repo is now under git, but no secret scanner has run over its history and CI has no secret-scan step | Owner decides on gitleaks in CI (`docs/open-questions.md` Q-008) |
+| 42 | 3 Secrets | No secrets in repo | Pass | - | gitleaks v8.30.1 over every commit on 2026-12-14: no leaks. CI job `secrets` repeats the scan on every push and pull request. `.env.example` has placeholders only; `compose.yaml` has throwaway local-only passwords and says so | - |
 | 43 | 3 Secrets | No secrets in client bundle; third-party calls server-side | Pass | - | Model calls happen only in `src/server/services/llm.ts`; no `NEXT_PUBLIC_` secrets | - |
 | 44 | 3 Secrets | `.env` not served | Pass | - | `.dockerignore` excludes `.env*`; standalone image contains no env files | - |
 | 45 | 3 Supply chain | Dependencies scanned | Partial | Low | `npm audit --omit=dev`: 0 vulnerabilities (zod upgraded to 4.6.7; postcss and uuid overridden). `npm audit` (dev): 3 advisories in the vitest test runner (2 critical, 1 moderate); it is not in the runtime image | Upgrade vitest to 5.x (breaking) |
@@ -113,7 +114,7 @@ Evidence base: code read in full for `src/server`, `src/app/api`, migrations and
 ## Top 5 risks to fix first
 
 1. **No Terms, Privacy Policy or residency decision** (#1, #2, #5, #7). Real customer data cannot be accepted until the owner supplies the text and chooses the region.
-2. **No secret scanning over the git history** (#42). The repo is now on GitHub; one leaked key would stay in history.
+2. **No browser tests for login, approval and export** (#73). Screens were walked by script, forms not exercised.
 3. **Malware detection is heuristic only** (#26). Tender files come from outside the organisation.
 4. **Rate limits and lockout counters are per process** (#36). They stop working as intended with more than one instance.
 5. **No monitoring, alerting, automated backup or encryption at rest** (#29, #40, #65). These are deployment decisions that have not been made.
@@ -125,7 +126,7 @@ Evidence base: code read in full for `src/server`, `src/app/api`, migrations and
 3. Who supplies the Terms & Conditions and Privacy Policy text, and the contact details the documents leave as `[OWNER TO PROVIDE]`?
 4. Hosting: provider, region, backup location, secrets manager, TLS termination.
 5. May scanners be run as throwaway containers (no host install): gitleaks, semgrep, trivy (filesystem, config, image), OWASP ZAP baseline against the local stack? They were not run in this review.
-6. Closed: the repo is on GitHub and CI runs. Still open: branch protection on `master`, and whether to add a secret scan step (Q-008).
+6. Closed: the repo is on GitHub, CI runs and scans for secrets. Still open: branch protection on `master`.
 7. Password reset by email needs an email service: which one, or SSO instead?
 8. If an external model provider will ever be used: which provider, region and contract terms?
 9. Upgrade the test runner (vitest 3 → 5, breaking) to clear the three dev-only advisories now, or defer?
@@ -143,5 +144,16 @@ Scope: `src/app/api/bids/[id]/tracking/route.ts`, `src/server/services/bid-track
 | Sensitive data | Pass | Our price and the winning price are hidden from roles that cannot see BOQ costs (same rule as BOQ internal costs), and a save by such a role keeps the stored prices. Prices are not written to audit metadata. Tests cover both |
 | Audit | Pass | `bid.key_dates_updated` and `bid.outcome_recorded` events on the hash chain |
 | Output encoding | Pass | Text is rendered by React; no HTML injection paths |
+
+No new findings.
+
+## Focused review: CI secret scan and agent push rule (commit `3d03c02`, 2026-12-14)
+
+| Check | Status | Evidence |
+|---|---|---|
+| CI permissions | Pass | Workflow keeps `contents: read`; the new job needs no secrets or tokens |
+| Supply chain | Pass | gitleaks pinned to v8.30.1 and installed from the Go module proxy (checksummed) |
+| Log exposure | Pass | `--redact` keeps any finding's value out of the build log |
+| Agent push rule | Pass | `.agents/rules/coding-and-verification.md` rule 6 no longer allows pushing to `master` or release branches without the owner |
 
 No new findings.

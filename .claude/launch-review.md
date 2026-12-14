@@ -1,5 +1,5 @@
 reviewed: 2026-12-14
-commit: 8329bfc
+commit: 3d03c02
 result: FAIL
 
 # Launch check: BidForge AI (v1.1)

@@ -1,10 +1,10 @@
 reviewed: 2026-12-14
-commit: 8329bfc
+commit: 3d03c02
 pipeline-version: 4.2.0
 
 # Project Kickoff: BidForge AI (v1.1)
 
-First kickoff: 2026-12-13 with an older pipeline (claude-pipeline-v2). Updated to pipeline 4.2.0 on 2026-12-14: Step 1 facts that changed (git and GitHub), and Step 4 setup (registers in `docs/`, spec-qa of `SOW.md`). The project CLAUDE.md is proposed in `docs/pipeline-and-competitor-review.md` and waits for approval (`docs/open-questions.md` Q-006). Earlier decisions are kept.
+First kickoff: 2026-12-13 with an older pipeline (claude-pipeline-v2). Updated to pipeline 4.2.0 on 2026-12-14: Step 1 facts that changed (git and GitHub), and Step 4 setup (registers in `docs/`, spec-qa of `SOW.md`). The project `CLAUDE.md` was approved and added (D-009). Earlier decisions are kept.
 
 ## Project profile
 

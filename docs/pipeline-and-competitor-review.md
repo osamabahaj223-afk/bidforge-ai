@@ -7,14 +7,14 @@ Reviewed 2026-12-14 against Jawad pipeline 4.2.0, on `master` at `1deadf4` plus 
 | Pipeline item | Before this change | Now | Where |
 |---|---|---|---|
 | Kickoff record with `reviewed`, `commit` and `pipeline-version` in the first five lines | Partly: written by hand with an older pipeline; no commit hash or version, so the hooks treat kickoff as outdated | Followed. Header added, profile updated for git and GitHub | `.claude/kickoff.md` |
-| Open questions register with `- [ ]` lines | Missing in `docs/`; a table in `project-docs/` the hooks cannot count | Followed. 20 open items, including the spec-qa findings | `docs/open-questions.md` |
+| Open questions register with `- [ ]` lines | Missing in `docs/`; a table in `project-docs/` the hooks cannot count | Followed. Open items, including the spec-qa findings; answered items moved to Resolved | `docs/open-questions.md` |
 | Decisions log with locked decisions | In another folder and format | Followed. Earlier decisions kept as locked | `docs/decisions.md` |
 | Pre-launch register | A status summary, not a list of items | Followed. 18 items with area, need and owner | `docs/pre-launch.md` |
-| Project CLAUDE.md | Missing (`AGENTS.md` and `.agents/rules/` cover part of it) | Proposed below; waits for approval (Q-006) | Section 4 |
+| Project CLAUDE.md | Missing (`AGENTS.md` and `.agents/rules/` cover part of it) | Followed. Approved and added | `CLAUDE.md` |
 | Spec-qa on the scope document | Not run | Run on `SOW.md`; findings below and in open questions | Section 3 |
 | Security review header `result: PASS` or `FAIL` with a commit hash | Not followed: `CONDITIONAL_PASS_LOCAL_SQLITE` and no hash, so the release gate always blocks; several rows out of date | Followed. Honest `FAIL` (High items wait on owner decisions); stale rows updated; focused review of the new feature added | `.claude/security-review.md` |
 | Launch check header | Same problem (`CONDITIONAL_PASS_LOCAL_DEMO`) | Followed. Honest `FAIL` (hosting, backups, legal, monitoring open) | `.claude/launch-review.md` |
-| Release gate on push to `master`, tags and deploys | Enforced only where the hooks are installed. `.agents/rules/coding-and-verification.md` rule 6 tells agents to push without asking | Unchanged. The conflict needs the owner's decision (Q-007) | `.agents/rules/` |
+| Release gate on push to `master`, tags and deploys | Enforced only where the hooks are installed. `.agents/rules/coding-and-verification.md` rule 6 told agents to push without asking | Followed. Rule 6 now allows pushing without asking only to feature branches; `master`, tags, merges and deploys need the owner (D-010) | `.agents/rules/` |
 | Changes go through review and sign-off | Followed: pull requests with CI | Followed | GitHub |
 | Run in Docker | Followed: `compose.yaml` with a `tools` service; CI builds the image | Followed | `README.md` |
 | Never guess; honest claims | Mostly. SOW-03 claims a malware scan adapter that is not wired (Q-014) | Flagged | `SOW.md` |
@@ -70,9 +70,9 @@ The document was not edited. Each finding is an open question until the owner de
 | Whole document | Calendar not stated; screens show Gregorian and Hijri | Dates not specified | Q-016 |
 | Section 3, items 4 and 5 | Tax and margin sign-off and Arabic template ownership were not in the open questions register | Open items not tracked | Q-010, Q-011 |
 
-## 4. Proposed project CLAUDE.md (waits for approval, Q-006)
+## 4. Project CLAUDE.md
 
-Built only from the repo. It would sit at the repo root and point to the existing rules instead of repeating them.
+Approved by the owner on 2026-12-14 (D-009) and added at the repo root. Built only from the repo; it points to the existing rules instead of repeating them. The text below matches the file.
 
 ```markdown
 # BidForge AI
