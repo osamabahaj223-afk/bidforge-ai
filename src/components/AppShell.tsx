@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, Building2, ChevronDown, FlaskConical, Languages, LogOut, Moon, Settings2, ShieldCheck, Sun } from 'lucide-react';
-import { I18nProvider, useI18n } from '@/lib/i18n';
+import { ARABIC_UI_ENABLED, I18nProvider, useI18n } from '@/lib/i18n';
 import type { SessionContext } from '@/lib/types';
 import { BrandMark } from './ui/BrandMark';
 import { ToastProvider } from './ui/Toast';
@@ -138,15 +138,17 @@ function AppShellInner({
                 {dark ? <Sun className="w-3.5 h-3.5" aria-hidden="true" /> : <Moon className="w-3.5 h-3.5" aria-hidden="true" />}
               </button>
 
-              <button
-                type="button"
-                onClick={() => void toggleLanguage()}
-                aria-pressed={rtl}
-                className={cx('inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-xs font-medium transition-colors', dark ? 'border-[#27272A] bg-[#141417] text-[#FAFAFA] hover:border-[#3F3F46]' : 'border-line-strong bg-surface text-slate-700 hover:bg-slate-50')}
-              >
-                <Languages className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
-                <span>{t.nav.switchLanguage}</span>
-              </button>
+              {ARABIC_UI_ENABLED && (
+                <button
+                  type="button"
+                  onClick={() => void toggleLanguage()}
+                  aria-pressed={rtl}
+                  className={cx('inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-xs font-medium transition-colors', dark ? 'border-[#27272A] bg-[#141417] text-[#FAFAFA] hover:border-[#3F3F46]' : 'border-line-strong bg-surface text-slate-700 hover:bg-slate-50')}
+                >
+                  <Languages className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
+                  <span>{t.nav.switchLanguage}</span>
+                </button>
+              )}
 
               <div className="relative">
                 <button

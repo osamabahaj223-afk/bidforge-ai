@@ -82,13 +82,19 @@ jobs:
           push: false
           load: true
           tags: bidforge-ai:ci
-      - name: Verify non-root runtime, writable storage, and Arabic PDF generation
+      - name: Verify non-root runtime and writable storage
         run: |
-          mkdir -p artifacts
           docker run --rm --entrypoint sh bidforge-ai:ci -c '
             set -e
             test "$(id -u)" = "1001"
             touch /data/storage/ci-write.tmp && rm /data/storage/ci-write.tmp
+          '
+      - name: Verify Arabic PDF generation (disabled for English-only mode)
+        if: false
+        run: |
+          mkdir -p artifacts
+          docker run --rm --entrypoint sh bidforge-ai:ci -c '
+            set -e
             test -f /app/assets/fonts/DejaVuSans.ttf
             node -e "
               const fs = require(\"fs\");
@@ -109,7 +115,7 @@ jobs:
             "
           ' | tee artifacts/arabic_pdf_smoke.log
       - name: Upload Docker Arabic PDF smoke log
-        if: always()
+        if: false
         uses: actions/upload-artifact@v4
         with:
           name: docker-arabic-pdf-smoke

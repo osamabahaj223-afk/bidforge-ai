@@ -19,6 +19,8 @@ const I18nContext = createContext<I18nContextValue>({
   toggleLanguage: async () => {},
 });
 
+export const ARABIC_UI_ENABLED = process.env.NEXT_PUBLIC_ENABLE_ARABIC === 'true';
+
 export function I18nProvider({
   initialLanguage = 'en',
   children,
@@ -26,7 +28,7 @@ export function I18nProvider({
   initialLanguage?: AppLanguage;
   children: React.ReactNode;
 }) {
-  const [lang, setLang] = useState<AppLanguage>(initialLanguage);
+  const [lang, setLang] = useState<AppLanguage>(ARABIC_UI_ENABLED ? initialLanguage : 'en');
 
   useEffect(() => {
     const dir = lang === 'ar' ? 'rtl' : 'ltr';

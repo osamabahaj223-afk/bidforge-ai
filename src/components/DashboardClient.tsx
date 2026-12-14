@@ -18,7 +18,7 @@ import {
   Sparkles,
   Table2,
 } from 'lucide-react';
-import { useI18n } from '@/lib/i18n';
+import { ARABIC_UI_ENABLED, useI18n } from '@/lib/i18n';
 import type { SessionContext } from '@/lib/types';
 import type { DashboardKpis } from '@/server/services/dashboard-kpis';
 import { Alert } from './ui/Alert';
@@ -323,14 +323,16 @@ export function DashboardClient({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void toggleLanguage()}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#27272A] bg-[#141417] text-xs font-medium text-[#FAFAFA] hover:border-[#3F3F46]"
-          >
-            <Languages className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
-            <span>{t.nav.switchLanguage}</span>
-          </button>
+          {ARABIC_UI_ENABLED && (
+            <button
+              type="button"
+              onClick={() => void toggleLanguage()}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#27272A] bg-[#141417] text-xs font-medium text-[#FAFAFA] hover:border-[#3F3F46]"
+            >
+              <Languages className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
+              <span>{t.nav.switchLanguage}</span>
+            </button>
+          )}
           {canCreate && (
             <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
               {t.dashboard.newTender}
