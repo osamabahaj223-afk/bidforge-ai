@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ARABIC_UI_ENABLED, useI18n } from '@/lib/i18n';
 import type { SessionContext } from '@/lib/types';
+import { KEY_DATE_LABELS } from '@/lib/bid-tracking';
 import type { DashboardKpis } from '@/server/services/dashboard-kpis';
 import { Alert } from './ui/Alert';
 import { Badge, StatusPill } from './ui/Badge';
@@ -452,6 +453,47 @@ export function DashboardClient({
               />
             </dl>
           </Card>
+
+          {kpis && (
+            <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+              <Card padded={false}>
+                <dl className="grid grid-cols-3 gap-px bg-line rounded-card overflow-hidden h-full">
+                  <Stat label={t.dashboard.overdueDeadlines} value={kpis.overdueDeadlines} tone="warn" />
+                  <Stat
+                    label={t.dashboard.winRate}
+                    value={kpis.winLoss.winRatePct === null ? '-' : `${kpis.winLoss.winRatePct}%`}
+                    tone="good"
+                    hint={`${kpis.winLoss.won}/${kpis.winLoss.decided} · ${t.dashboard.winRateHint}`}
+                  />
+                  <Stat label={t.dashboard.awaitingResult} value={kpis.winLoss.awaitingResult} />
+                </dl>
+              </Card>
+              <Card>
+                <h2 className="text-sm font-semibold text-slate-900">{t.dashboard.keyDatesTitle}</h2>
+                {kpis.upcomingKeyDates.length === 0 ? (
+                  <p className="mt-2 text-sm text-slate-600">{t.dashboard.noKeyDates}</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-line">
+                    {kpis.upcomingKeyDates.map((d) => (
+                      <li key={`${d.bidId}-${d.kind}-${d.date}`} className="flex items-center justify-between gap-3 py-2">
+                        <Link href={`/bids/${d.bidId}`} className="min-w-0 text-sm text-slate-900 hover:underline">
+                          <span className="font-medium">{KEY_DATE_LABELS[d.kind].en}</span>
+                          <span className="text-slate-600"> · {d.bidTitle}</span>
+                        </Link>
+                        <Badge tone={d.urgency === 'overdue' || d.urgency === 'today' ? 'danger' : d.urgency === 'soon' ? 'warning' : 'neutral'}>
+                          {d.urgency === 'overdue'
+                            ? `${Math.abs(d.daysLeft ?? 0)}d late`
+                            : d.urgency === 'today'
+                              ? 'Today'
+                              : `${d.date}`}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          )}
 
       <Card padded={false} className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-line">

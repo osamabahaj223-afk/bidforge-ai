@@ -66,6 +66,24 @@ jobs:
       - name: Dependency audit (production dependencies, High and above)
         run: npm audit --omit=dev --audit-level=high
 
+  secrets:
+    name: Secret scan (gitleaks, full git history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Install gitleaks (pinned)
+        run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
+      - name: Scan every commit for passwords, keys and tokens
+        # --redact keeps any finding's value out of the log; the job fails if anything is found.
+        run: "$(go env GOPATH)/bin/gitleaks git --redact --no-banner --log-opts=\"--all\" ."
+
   image:
     name: Container image builds
     runs-on: ubuntu-latest

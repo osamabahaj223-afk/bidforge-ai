@@ -1,20 +1,28 @@
 import Decimal from 'decimal.js';
 import type { DatabaseAdapter } from '../db/adapter';
+import { getTenantTracking, type UpcomingDate } from './bid-tracking';
+import type { WinLossSummary } from '@/lib/bid-tracking';
 
 export interface DashboardKpis {
   activeTenders: number;
+  /** Open bids whose deadline is today or within the next 14 days (overdue ones are counted separately). */
   upcomingDeadlines14d: number;
+  overdueDeadlines: number;
   avgCompletionPct: number;
   highRiskTenders: number;
   estimatedTotalValue: string;
   currency: string;
+  winLoss: WinLossSummary;
+  /** Open key dates (enquiries, site visits, openings) that are overdue or due in the next 14 days. */
+  upcomingKeyDates: UpcomingDate[];
 }
 
 export async function getTenantDashboardKpis(
   db: DatabaseAdapter,
-  tenantId: string
+  tenantId: string,
+  now: Date = new Date()
 ): Promise<DashboardKpis> {
-  const [bids, secRows, riskRows, estRows] = await Promise.all([
+  const [bids, secRows, riskRows, estRows, tracking] = await Promise.all([
     db.query<{ id: string; status: string; deadline: string; currency: string }>(
       `SELECT id, status, deadline, currency FROM bids WHERE tenant_id = ?`,
       [tenantId]
@@ -45,16 +53,21 @@ export async function getTenantDashboardKpis(
          )`,
       [tenantId]
     ),
+    getTenantTracking(db, tenantId, { now }),
   ]);
 
   const doneStatuses = new Set(['approved', 'exported', 'archived']);
   const active = bids.filter((b) => !doneStatuses.has(b.status));
-  const now = Date.now();
+  const nowMs = now.getTime();
   const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
-  const upcomingDeadlines14d = active.filter((b) => {
+  let upcomingDeadlines14d = 0;
+  let overdueDeadlines = 0;
+  for (const b of active) {
     const ts = Date.parse(b.deadline);
-    return Number.isFinite(ts) && ts - now <= fourteenDaysMs;
-  }).length;
+    if (!Number.isFinite(ts)) continue;
+    if (ts < nowMs) overdueDeadlines += 1;
+    else if (ts - nowMs <= fourteenDaysMs) upcomingDeadlines14d += 1;
+  }
 
   const totalSec = Number(secRows[0]?.total_sections ?? 0);
   const draftedSec = Number(secRows[0]?.drafted_sections ?? 0);
@@ -75,9 +88,12 @@ export async function getTenantDashboardKpis(
   return {
     activeTenders: active.length,
     upcomingDeadlines14d,
+    overdueDeadlines,
     avgCompletionPct,
     highRiskTenders: riskRows.length,
     estimatedTotalValue: estimatedSum.toFixed(2),
     currency: bids[0]?.currency || 'SAR',
+    winLoss: tracking.winLoss,
+    upcomingKeyDates: tracking.upcoming,
   };
 }
