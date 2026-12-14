@@ -5,13 +5,14 @@ node_modules/
 coverage/
 
 # Local data: databases, uploads, exports
-data/
-storage/
-uploads/
-exports/
-tmp/
-temp/
-ui-storage/
+/data/
+/storage/
+/uploads/
+/exports/
+!src/app/api/bids/[id]/exports/
+/tmp/
+/temp/
+/ui-storage/
 *.sqlite
 *.sqlite-*
 *.db
