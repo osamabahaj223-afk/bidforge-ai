@@ -64,7 +64,7 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
         <div className="min-w-0 max-w-3xl">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 dir="auto" className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h1 dir="auto" className="text-2xl sm:text-3xl font-semibold tracking-tight text-sheen">
               {bid.title}
             </h1>
             <StatusPill status={bid.status} />
@@ -135,7 +135,7 @@ export function NextActionBar({ ws }: { ws: BidWorkspace }) {
         <span
           className={cx(
             'mt-0.5 shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-full',
-            next.done ? 'bg-emerald-600 text-white' : 'bg-brand-600 text-white'
+            next.done ? 'bg-success text-on-success' : 'accent-fill shadow-glow'
           )}
         >
           {next.done ? (
@@ -168,7 +168,7 @@ export function NextActionBar({ ws }: { ws: BidWorkspace }) {
 function StepGlyph({ index, state, active }: { index: number; state: StepInfo['state']; active: boolean }) {
   if (state === 'done') {
     return (
-      <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-600 text-white shrink-0">
+      <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-success text-on-success shrink-0">
         <Check className="w-4 h-4" aria-hidden="true" strokeWidth={3} />
       </span>
     );
@@ -184,7 +184,7 @@ function StepGlyph({ index, state, active }: { index: number; state: StepInfo['s
     <span
       className={cx(
         'inline-flex items-center justify-center w-7 h-7 rounded-full text-[13px] font-semibold nums shrink-0 ring-1 ring-inset',
-        active ? 'bg-brand-600 text-white ring-brand-600' : 'bg-surface text-slate-600 ring-line-strong'
+        active ? 'accent-fill ring-transparent shadow-glow' : 'bg-surface text-slate-600 ring-line-strong'
       )}
     >
       {index + 1}
@@ -262,7 +262,7 @@ export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
                 <span className="sr-only">, {STATE_TEXT[s.state]}</span>
               </span>
             </span>
-            {active && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-600" />}
+            {active && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-linear-to-r from-accent to-accent-2 shadow-glow" />}
           </button>
         );
       })}

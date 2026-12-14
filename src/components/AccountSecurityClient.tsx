@@ -110,7 +110,8 @@ export function AccountSecurityClient({ session }: { session: SessionContext }) 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Account security</h1>
+        <p className="eyebrow">Account</p>
+        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">Account security</h1>
         <p className="mt-1 text-sm text-slate-600">
           Manage your password and multi-factor authentication ({session.email}).
         </p>
@@ -230,7 +231,7 @@ export function AccountSecurityClient({ session }: { session: SessionContext }) 
             </p>
             <div className="grid grid-cols-2 gap-1.5 font-mono text-xs text-slate-900">
               {recoveryCodes.map((c) => (
-                <div key={c} className="bg-white border border-amber-200 rounded px-2 py-1">
+                <div key={c} className="bg-surface border border-amber-200 rounded px-2 py-1">
                   {c}
                 </div>
               ))}

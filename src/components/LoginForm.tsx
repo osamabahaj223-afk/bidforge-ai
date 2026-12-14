@@ -165,41 +165,54 @@ export function LoginForm({
   const tenants = Array.from(new Set(demoAccounts.map((a) => a.tenant)));
 
   return (
-    <main id="main-content" className="min-h-dvh bg-canvas grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      {/* Product statement */}
-      <section className="relative hidden lg:flex flex-col justify-between bg-brand-950 text-white px-12 xl:px-16 py-12 overflow-hidden">
+    <main id="main-content" className="min-h-dvh grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {/* Product statement: always shown in the night theme. */}
+      <section
+        data-theme="dark"
+        className="relative hidden lg:flex flex-col justify-between bg-canvas text-slate-900 px-12 xl:px-16 py-12 overflow-hidden border-e border-line"
+      >
         <div
           aria-hidden="true"
-          className="absolute inset-0 opacity-[0.07] bg-[radial-gradient(circle_at_1px_1px,#ffffff_1px,transparent_0)] bg-[length:22px_22px]"
+          className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.04)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_80%_70%_at_30%_40%,#000_40%,transparent_100%)]"
         />
         <div
           aria-hidden="true"
-          className="absolute -top-40 -end-40 w-[34rem] h-[34rem] rounded-full bg-brand-600/30 blur-3xl"
+          className="absolute -top-48 -start-32 w-[36rem] h-[36rem] rounded-full bg-brand-500/20 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -bottom-56 -end-40 w-[30rem] h-[30rem] rounded-full bg-accent-2/10 blur-3xl"
         />
         <div className="relative flex items-center gap-3">
           <BrandMark className="w-9 h-9" />
-          <span className="font-display text-lg font-semibold tracking-tight">BidForge AI</span>
+          <span className="font-display text-lg font-semibold tracking-tight">
+            BidForge <span className="text-brand-700">AI</span>
+          </span>
         </div>
 
         <div className="relative max-w-lg">
-          <h1 className="text-[2.5rem] leading-[1.1] font-semibold tracking-tight">
+          <p className="eyebrow">Tender workspace · KSA &amp; Gulf</p>
+          <h1 className="mt-4 text-[2.75rem] leading-[1.05] font-semibold tracking-tight text-sheen">
             A sourced first draft, ready for your experts to review.
           </h1>
-          <p className="mt-5 text-base text-brand-100/90 leading-relaxed">
+          <p className="mt-5 text-base text-slate-600 leading-relaxed">
             Tender documents and approved company knowledge go in. A technical and a commercial proposal come
             out, each claim linked to its source and each release signed off by a named reviewer.
           </p>
-          <ul className="mt-10 space-y-6">
-            {POINTS.map((p) => {
+          <ul className="mt-10 divide-y divide-line border-y border-line">
+            {POINTS.map((p, idx) => {
               const Icon = p.icon;
               return (
-                <li key={p.title} className="flex gap-4">
-                  <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white/10 ring-1 ring-inset ring-white/15">
+                <li key={p.title} className="flex gap-4 py-5">
+                  <span className="w-6 pt-2 shrink-0 font-mono text-[11px] text-slate-500 nums" aria-hidden="true">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-xl border border-line-strong bg-surface text-brand-700 shadow-card">
                     <Icon className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div>
-                    <p className="text-sm font-semibold">{p.title}</p>
-                    <p className="mt-1 text-sm text-brand-100/80 leading-relaxed">{p.body}</p>
+                    <p className="text-sm font-semibold text-slate-900">{p.title}</p>
+                    <p className="mt-1 text-sm text-slate-600 leading-relaxed">{p.body}</p>
                   </div>
                 </li>
               );
@@ -207,7 +220,7 @@ export function LoginForm({
           </ul>
         </div>
 
-        <p className="relative text-xs text-brand-200/70 max-w-md">
+        <p className="relative text-xs text-slate-500 max-w-md">
           BidForge prepares drafts. People decide: no bid is submitted, priced or exported without the required
           human approvals.
         </p>
@@ -215,13 +228,16 @@ export function LoginForm({
 
       {/* Sign-in */}
       <section className="flex flex-col justify-center px-5 sm:px-10 py-10 lg:py-12">
-        <div className="w-full max-w-md mx-auto">
+        <div className="w-full max-w-md mx-auto rise-in">
           <div className="flex items-center gap-2.5 lg:hidden mb-8">
             <BrandMark className="w-8 h-8" />
-            <span className="font-display text-lg font-semibold tracking-tight text-slate-900">BidForge AI</span>
+            <span className="font-display text-lg font-semibold tracking-tight text-slate-900">
+              BidForge <span className="text-brand-700">AI</span>
+            </span>
           </div>
 
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Sign in to your workspace</h2>
+          <p className="eyebrow">Secure sign-in</p>
+          <h2 className="mt-2 text-3xl font-semibold tracking-tight text-sheen">Sign in to your workspace</h2>
           <p className="mt-2 text-sm text-slate-600">Use the work email your administrator registered.</p>
 
           {error && (
@@ -309,7 +325,7 @@ export function LoginForm({
           {demoAccounts.length > 0 && (
             <div className="mt-10 rounded-card border border-amber-200 bg-amber-50/60 p-4 sm:p-5">
               <div className="flex items-center gap-2 text-amber-950">
-                <FlaskConical className="w-4 h-4 text-amber-700" aria-hidden="true" />
+                <FlaskConical className="w-4 h-4 text-amber-600" aria-hidden="true" />
                 <h3 className="text-sm font-semibold">Demo personas</h3>
               </div>
               <p className="mt-1.5 text-[13px] text-amber-950/80">
@@ -331,7 +347,7 @@ export function LoginForm({
                               disabled={busy}
                               aria-busy={pending === acc.email || undefined}
                               onClick={() => handlePersona(acc)}
-                              className="w-full text-start rounded-lg border border-amber-200 bg-surface px-3 py-2 shadow-card transition-[border-color,box-shadow,transform] duration-150 hover:border-brand-400 hover:shadow-raised active:translate-y-px disabled:opacity-60"
+                              className="w-full text-start rounded-lg border border-amber-200 bg-surface px-3 py-2 shadow-card transition-[border-color,box-shadow,transform] duration-150 hover:border-brand-400 hover:shadow-glow active:translate-y-px disabled:opacity-60"
                             >
                               <span className="block text-[13px] font-semibold text-slate-900">
                                 {humanize(acc.role)}

@@ -36,7 +36,7 @@ export function PreviewDialog({ ws }: { ws: BidWorkspace }) {
       {preview && (
         <div
           aria-busy={ws.busy || undefined}
-          className={`proposal-preview transition-opacity ${ws.busy ? 'opacity-50' : ''}`}
+          className={`proposal-preview theme-paper transition-opacity ${ws.busy ? 'opacity-50' : ''}`}
           // The HTML is escaped and assembled on the server (see /api/bids/[id]/preview).
           dangerouslySetInnerHTML={{ __html: preview.html }}
         />

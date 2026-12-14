@@ -79,7 +79,7 @@ export function RichSectionView({
     <div
       className={
         framed
-          ? 'bg-surface border border-line rounded-lg px-5 py-6 sm:px-8 space-y-3.5 text-[15px] text-slate-800 min-w-0 break-words'
+          ? 'theme-paper bg-surface border border-line rounded-lg px-5 py-6 sm:px-8 space-y-3.5 text-[15px] text-slate-800 min-w-0 break-words shadow-raised'
           : 'space-y-3.5 text-[15px] text-slate-800 min-w-0 break-words'
       }
     >
