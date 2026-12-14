@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { SessionContext } from '@/lib/types';
+import { BidTrackingPanel } from './bid/BidTrackingPanel';
 import { ContractRiskAndEpcPanel } from './bid/ContractRiskAndEpcPanel';
 import { DraftingTab } from './bid/DraftingTab';
 import { EstimateTab } from './bid/EstimateTab';
@@ -45,7 +46,10 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
       <WorkflowStepper ws={ws} />
 
       <StepPanel ws={ws} stepKey="overview">
-        <IntakeTab ws={ws} mode="overview" />
+        <div className="space-y-6">
+          <IntakeTab ws={ws} mode="overview" />
+          <BidTrackingPanel bidId={ws.bid.id} canEdit={ws.can.editBid} />
+        </div>
       </StepPanel>
       <StepPanel ws={ws} stepKey="intake">
         <IntakeTab ws={ws} mode="documents" />

@@ -32,6 +32,8 @@
 - Dependencies: `zod` upgraded to 4.x; `postcss` and `uuid` pinned to patched versions.
 
 ### Fixed
+- The dashboard's "Deadlines (14d)" count included deadlines that had already passed. Overdue deadlines
+  are now counted separately.
 - **The PostgreSQL path did not work.** Several statements compared boolean columns to `1`/`0`, which
   only SQLite accepts, and nothing was tested on PostgreSQL. The full test suite now runs on both
   databases (`npm run test:postgres`), with result types normalised so behaviour is identical.
@@ -52,6 +54,13 @@
 - Reading approvals or a bid no longer writes compliance findings.
 
 ### Added
+- Bid key dates and results (overview step, `/api/bids/{id}/tracking`, migration `0011`): each bid keeps
+  the tender's key dates (last day for enquiries, site visit, pre-bid meeting, submission, envelope
+  opening, expected award) with Hijri dates and overdue or due-soon flags, and records the result once the
+  buyer decides: won, lost, cancelled, withdrawn or no bid, award date, our price, the winning bidder and
+  price, loss reasons and lessons. Prices are hidden from roles that cannot see BOQ costs, kept out of the
+  audit log, and a reviewer's save cannot clear them. The dashboard's tenders view adds win rate, bids
+  awaiting a result, overdue deadlines and key dates due in the next 14 days.
 - Saudi submission readiness (review step, `/api/bids/{id}/submission-readiness`, migration `0010`): a
   pre-submission checklist of the company documents, guarantees, bid files and local content items Saudi
   buyers ask for, built from the Government Tenders and Procurement Law (M/128, 1440H), its Implementing
