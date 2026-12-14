@@ -1,0 +1,22 @@
+# Keep secrets, local data and host build output out of the image build context.
+.git
+.gitignore
+node_modules
+.next
+data
+storage
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.zip
+*.pptx
+*.tsbuildinfo
+.claude
+.vscode
+docs/screenshots
+tests
+coverage
+compose.yaml
+deploy/docker-compose.yml

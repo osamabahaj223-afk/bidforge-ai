@@ -1,0 +1,782 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowRight,
+  Calculator,
+  CalendarClock,
+  ClipboardCheck,
+  Folder,
+  FolderPlus,
+  HardHat,
+  Languages,
+  Plus,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Table2,
+} from 'lucide-react';
+import { useI18n } from '@/lib/i18n';
+import type { SessionContext } from '@/lib/types';
+import type { DashboardKpis } from '@/server/services/dashboard-kpis';
+import { Alert } from './ui/Alert';
+import { Badge, StatusPill } from './ui/Badge';
+import { Button } from './ui/Button';
+import { Card } from './ui/Card';
+import { Dialog } from './ui/Dialog';
+import { EmptyState } from './ui/EmptyState';
+import { SelectField, TextAreaField, TextField } from './ui/FormField';
+import { Segmented } from './ui/Tabs';
+import { apiErrorText, cx, daysUntil, formatDate, readJson } from './ui/cx';
+
+export interface BidRow {
+  id: string;
+  title: string;
+  customer_name: string;
+  opportunity_code: string;
+  jurisdiction: string;
+  deadline: string;
+  response_language: string;
+  currency: string;
+  bid_type: string;
+  confidentiality: string;
+  status: string;
+  owner_name: string | null;
+  req_count: number;
+  unreviewed_mandatory_count: number;
+  is_demo: number | boolean;
+}
+
+type Filter = 'all' | 'open' | 'done';
+
+const DONE_STATUSES = new Set(['approved', 'exported', 'archived']);
+
+function defaultDeadline(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  return d.toISOString().slice(0, 10);
+}
+
+function DeadlineCell({ deadline, done }: { deadline: string; done: boolean }) {
+  const days = daysUntil(deadline);
+  let note: React.ReactNode = null;
+  if (!done && days !== null) {
+    if (days < 0) note = <span className="text-red-700 font-medium">Passed {Math.abs(days)} d ago</span>;
+    else if (days === 0) note = <span className="text-red-700 font-medium">Due today</span>;
+    else if (days <= 7) note = <span className="text-amber-800 font-medium">{days} d left</span>;
+    else note = <span className="text-slate-500">{days} d left</span>;
+  }
+  return (
+    <div className="nums">
+      <div className="text-sm text-slate-800">{formatDate(deadline)}</div>
+      {note && <div className="text-xs mt-0.5">{note}</div>}
+    </div>
+  );
+}
+
+function Stat({ label, value, tone = 'default', hint }: { label: string; value: number | string; tone?: 'default' | 'warn' | 'good'; hint?: string }) {
+  const numVal = typeof value === 'number' ? value : Number(String(value).replace(/[^0-9.-]/g, '')) || 0;
+  return (
+    <div className="bg-surface px-5 py-4 sm:px-6">
+      <dt className="text-[13px] text-slate-600">{label}</dt>
+      <dd
+        className={cx(
+          'mt-1 text-[1.75rem] leading-none font-semibold tracking-tight nums',
+          tone === 'warn' && numVal > 0 ? 'text-amber-700' : tone === 'good' && numVal > 0 ? 'text-emerald-700' : 'text-slate-900'
+        )}
+      >
+        {value}
+      </dd>
+      {hint && <dd className="mt-1.5 text-xs text-slate-500">{hint}</dd>}
+    </div>
+  );
+}
+
+export function DashboardClient({
+  session,
+  initialBids,
+  companyProfiles = [],
+  templates = [],
+  kpis,
+  mode = 'dashboard',
+}: {
+  session: SessionContext;
+  initialBids: BidRow[];
+  companyProfiles?: Array<{ id: string; profile_name: string; display_name: string }>;
+  templates?: Array<{ id: string; name: string; industry: string; language_mode: string; document_scope?: string }>;
+  kpis?: DashboardKpis;
+  mode?: 'dashboard' | 'tenders';
+}) {
+  const { t, toggleLanguage } = useI18n();
+  const router = useRouter();
+  const [bids, setBids] = useState<BidRow[]>(initialBids);
+  const [showTendersList, setShowTendersList] = useState(mode === 'tenders');
+  const [selectedTenderId, setSelectedTenderId] = useState(initialBids[0]?.id ?? '');
+  const [assistantPrompt, setAssistantPrompt] = useState('');
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const [assistantAnswer, setAssistantAnswer] = useState<string | null>(null);
+  const [assistantCitations, setAssistantCitations] = useState<string[]>([]);
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+
+  const [title, setTitle] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [opportunityCode, setOpportunityCode] = useState('');
+  const [deadline, setDeadline] = useState('');
+  const [responseLanguage, setResponseLanguage] = useState<'en' | 'ar' | 'bilingual'>('bilingual');
+  const [bidType, setBidType] = useState('IT_SI');
+  const [companyProfileId, setCompanyProfileId] = useState(companyProfiles[0]?.id ?? '');
+  const techTemplates = templates.filter((t) => t.document_scope !== 'commercial');
+  const commTemplates = templates.filter((t) => t.document_scope !== 'technical');
+  const [technicalTemplateId, setTechnicalTemplateId] = useState(techTemplates[0]?.id ?? templates[0]?.id ?? '');
+  const [commercialTemplateId, setCommercialTemplateId] = useState(commTemplates[0]?.id ?? templates[0]?.id ?? '');
+  const [crmNotes, setCrmNotes] = useState('');
+
+  const canCreate = session.role === 'admin' || session.role === 'bid_owner';
+
+  const stats = useMemo(() => {
+    const open = bids.filter((b) => !DONE_STATUSES.has(b.status));
+    return {
+      open: open.length,
+      dueSoon: open.filter((b) => {
+        const d = daysUntil(b.deadline);
+        return d !== null && d <= 14;
+      }).length,
+      unreviewed: bids.reduce((acc, b) => acc + Number(b.unreviewed_mandatory_count || 0), 0),
+      done: bids.filter((b) => b.status === 'approved' || b.status === 'exported').length,
+    };
+  }, [bids]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return bids.filter((b) => {
+      const done = DONE_STATUSES.has(b.status);
+      if (filter === 'open' && done) return false;
+      if (filter === 'done' && !done) return false;
+      if (!q) return true;
+      return [b.title, b.customer_name, b.opportunity_code].some((v) => String(v ?? '').toLowerCase().includes(q));
+    });
+  }, [bids, query, filter]);
+
+  function openCreate() {
+    setError(null);
+    setFieldErrors({});
+    if (!deadline) setDeadline(defaultDeadline());
+    setShowCreate(true);
+  }
+
+  function validate(): Record<string, string> {
+    const errs: Record<string, string> = {};
+    if (title.trim().length < 3) errs.title = 'Enter a title of at least 3 characters.';
+    if (customerName.trim().length < 2) errs.customerName = 'Enter the customer or issuing entity.';
+    if (opportunityCode.trim().length < 2) errs.opportunityCode = 'Enter the opportunity or RFP reference.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline)) errs.deadline = 'Choose the submission deadline.';
+    else if (deadline < new Date().toISOString().slice(0, 10)) errs.deadline = 'The deadline is in the past. Choose a future date.';
+    return errs;
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const errs = validate();
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+    setCreating(true);
+    try {
+      const res = await fetch('/api/bids', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          customerName,
+          opportunityCode,
+          jurisdiction: 'KSA',
+          deadline: `${deadline}T14:00:00+03:00`,
+          responseLanguage,
+          currency: 'SAR',
+          bidType,
+          confidentiality: 'confidential',
+          companyProfileId: companyProfileId || null,
+          technicalTemplateId: technicalTemplateId || null,
+          commercialTemplateId: commercialTemplateId || null,
+          crmNotes,
+        }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) {
+        setError(apiErrorText(data, 'We couldn’t create the bid. Check the details and try again.'));
+        return;
+      }
+      const created = data.bid as BidRow;
+      setBids((prev) => [
+        { ...created, owner_name: session.name, req_count: 0, unreviewed_mandatory_count: 0 },
+        ...prev,
+      ]);
+      setShowCreate(false);
+      setTitle('');
+      setCustomerName('');
+      setOpportunityCode('');
+      setCrmNotes('');
+      router.push(`/bids/${created.id}`);
+    } catch {
+      setError('We couldn’t reach the server. Check your connection and try again.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleAssistantAsk(e: React.FormEvent) {
+    e.preventDefault();
+    const targetBidId = selectedTenderId || bids[0]?.id;
+    if (!targetBidId || !assistantPrompt.trim()) return;
+    setAssistantBusy(true);
+    try {
+      const res = await fetch(`/api/bids/${targetBidId}/assistant`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: assistantPrompt.trim() }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setAssistantAnswer(json.answer);
+        setAssistantCitations(json.citations ?? []);
+      }
+    } finally {
+      setAssistantBusy(false);
+    }
+  }
+
+  function openBidTab(hash: string) {
+    const targetBidId = selectedTenderId || bids[0]?.id;
+    if (targetBidId) {
+      router.push(`/bids/${targetBidId}#${hash}`);
+    } else if (canCreate) {
+      openCreate();
+    }
+  }
+
+  const launcherTiles = [
+    {
+      key: 'tenders',
+      title: t.dashboard.tiles.tendersTitle,
+      subtitle: t.dashboard.tiles.tendersSub,
+      badge: `${kpis ? kpis.activeTenders : stats.open}`,
+      icon: Folder,
+      onClick: () => setShowTendersList(true),
+    },
+    {
+      key: 'boq',
+      title: t.dashboard.tiles.boqTitle,
+      subtitle: t.dashboard.tiles.boqSub,
+      badge: `${bids.length}`,
+      icon: Table2,
+      onClick: () => openBidTab('estimate'),
+    },
+    {
+      key: 'technical',
+      title: t.dashboard.tiles.techTitle,
+      subtitle: t.dashboard.tiles.techSub,
+      badge: stats.unreviewed > 0 ? `${stats.unreviewed}` : `${kpis?.avgCompletionPct ?? 0}%`,
+      icon: ClipboardCheck,
+      onClick: () => openBidTab('technical'),
+    },
+    {
+      key: 'commercial',
+      title: t.dashboard.tiles.commTitle,
+      subtitle: t.dashboard.tiles.commSub,
+      badge: kpis ? `${kpis.estimatedTotalValue} ${kpis.currency}` : 'SAR',
+      icon: Calculator,
+      onClick: () => openBidTab('commercial'),
+    },
+    {
+      key: 'epc',
+      title: t.dashboard.tiles.epcTitle,
+      subtitle: t.dashboard.tiles.epcSub,
+      badge: kpis && kpis.highRiskTenders > 0 ? `${kpis.highRiskTenders} risk` : 'EPC',
+      icon: HardHat,
+      onClick: () => openBidTab('epc'),
+    },
+    {
+      key: 'compliance',
+      title: t.dashboard.tiles.compTitle,
+      subtitle: t.dashboard.tiles.compSub,
+      badge: 'KSA / ISO',
+      icon: ShieldCheck,
+      onClick: () => router.push('/compliance'),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Dashboard Sub-Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#27272A]/60 pb-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">{mode === 'tenders' ? t.nav.tenders : t.dashboard.title}</h1>
+          <p dir="auto" className="mt-1 text-xs text-[#A1A1AA]">
+            {t.dashboard.subtitle} · {session.tenantName}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void toggleLanguage()}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#27272A] bg-[#141417] text-xs font-medium text-[#FAFAFA] hover:border-[#3F3F46]"
+          >
+            <Languages className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
+            <span>{t.nav.switchLanguage}</span>
+          </button>
+          {canCreate && (
+            <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
+              {t.dashboard.newTender}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Main 2x3 Module Launcher Grid */}
+      {mode === 'dashboard' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {launcherTiles.map((tile) => {
+            const Icon = tile.icon;
+            return (
+              <button
+                key={tile.key}
+                type="button"
+                onClick={tile.onClick}
+                className="group flex items-center justify-between gap-4 rounded-xl border border-[#27272A] bg-[#141417] p-5 text-start transition-colors hover:border-[#10B981]/60 hover:bg-[#18181B]"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <span className="inline-flex items-center justify-center w-11 h-11 rounded-lg border border-[#27272A] bg-[#09090B] text-[#10B981] shrink-0 group-hover:border-[#10B981]/50">
+                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-semibold text-[#FAFAFA] truncate">{tile.title}</h2>
+                    <p className="text-xs text-[#A1A1AA] mt-0.5 truncate">{tile.subtitle}</p>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-full border border-[#27272A] bg-[#09090B] px-2.5 py-1 text-xs font-medium text-[#10B981] nums">
+                  {tile.badge}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Anchored AI Tender Assistant Card */}
+      {mode === 'dashboard' && (
+        <div className="rounded-xl border border-[#27272A] bg-[#141417] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#10B981]/15 text-[#10B981]">
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold text-[#FAFAFA]">{t.dashboard.assistantTitle}</h2>
+                <p className="text-xs text-[#A1A1AA]">{t.dashboard.assistantSub}</p>
+              </div>
+            </div>
+            {bids.length > 0 && (
+              <select
+                value={selectedTenderId}
+                onChange={(e) => setSelectedTenderId(e.target.value)}
+                aria-label="Select tender for AI assistant"
+                className="h-8 rounded-lg border border-[#27272A] bg-[#09090B] px-2.5 text-xs text-[#FAFAFA] max-w-xs"
+              >
+                {bids.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.opportunity_code} — {b.title}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <form onSubmit={handleAssistantAsk} className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[240px]">
+              <Sparkles className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#10B981]" aria-hidden="true" />
+              <input
+                type="text"
+                value={assistantPrompt}
+                onChange={(e) => setAssistantPrompt(e.target.value)}
+                placeholder={t.dashboard.assistantPlaceholder}
+                className="w-full h-10 rounded-lg border border-[#27272A] bg-[#09090B] ps-9 pe-3 text-xs text-[#FAFAFA] placeholder:text-[#A1A1AA] focus:border-[#10B981] focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={assistantBusy || !assistantPrompt.trim() || bids.length === 0}
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-[#10B981] text-[#09090B] text-xs font-semibold hover:bg-[#059669] disabled:opacity-50"
+            >
+              <span>{assistantBusy ? '…' : t.dashboard.assistantAsk}</span>
+            </button>
+          </form>
+
+          {assistantAnswer && (
+            <div className="rounded-lg border border-[#27272A] bg-[#09090B] p-3.5 text-xs text-[#FAFAFA] space-y-2 whitespace-pre-wrap">
+              <p>{assistantAnswer}</p>
+              {assistantCitations.length > 0 && (
+                <div className="pt-2 border-t border-[#27272A] flex flex-wrap gap-1.5">
+                  {assistantCitations.map((c, idx) => (
+                    <span key={idx} className="rounded border border-[#27272A] bg-[#141417] px-2 py-0.5 text-[11px] text-[#10B981]">
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tenders & Opportunities Table (shown on /tenders or when My Tenders is clicked) */}
+      {showTendersList && (
+        <div className="space-y-4">
+          <Card padded={false}>
+            <dl className="grid grid-cols-2 lg:grid-cols-5 gap-px bg-line rounded-card overflow-hidden">
+              <Stat label={t.dashboard.activeTenders} value={kpis ? kpis.activeTenders : stats.open} />
+              <Stat label={t.dashboard.upcomingDeadlines} value={kpis ? kpis.upcomingDeadlines14d : stats.dueSoon} tone="warn" />
+              <Stat label={t.dashboard.avgCompletion} value={`${kpis ? kpis.avgCompletionPct : 0}%`} tone="good" />
+              <Stat label={t.dashboard.highRiskTenders} value={kpis ? kpis.highRiskTenders : 0} tone="warn" />
+              <Stat
+                label={t.dashboard.estimatedPipeline}
+                value={kpis ? `${kpis.estimatedTotalValue} ${kpis.currency}` : `${stats.done}`}
+              />
+            </dl>
+          </Card>
+
+      <Card padded={false} className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-line">
+          <Segmented<Filter>
+            label="Filter bids by progress"
+            size="sm"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { key: 'all', label: `All (${bids.length})` },
+              { key: 'open', label: 'In progress' },
+              { key: 'done', label: 'Approved' },
+            ]}
+          />
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search title, customer or reference"
+              aria-label="Search bids"
+              className="block w-full h-9 rounded-control border border-line-strong bg-surface ps-9 pe-3 text-sm placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25"
+            />
+          </div>
+        </div>
+
+        {bids.length === 0 ? (
+          <div className="p-5">
+            <EmptyState
+              icon={<FolderPlus className="w-5 h-5" aria-hidden="true" />}
+              title="No bids yet"
+              description={
+                canCreate
+                  ? 'Create a bid, upload the tender pack, and BidForge will extract the requirements and prepare a sourced first draft.'
+                  : 'Bids appear here once a bid owner or administrator creates one for this workspace.'
+              }
+              action={
+                canCreate ? (
+                  <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
+                    Create your first bid
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="p-5">
+            <EmptyState
+              compact
+              icon={<Search className="w-5 h-5" aria-hidden="true" />}
+              title="No bids match"
+              description="Try a different search term or clear the filter."
+              action={
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setQuery('');
+                    setFilter('all');
+                  }}
+                >
+                  Clear search and filter
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            {/* Table from md up */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-start">
+                <caption className="sr-only">Bids in this workspace</caption>
+                <thead>
+                  <tr className="text-xs font-medium text-slate-500 border-b border-line">
+                    <th scope="col" className="py-2.5 px-5 text-start font-medium">
+                      Bid
+                    </th>
+                    <th scope="col" className="py-2.5 px-4 text-start font-medium">
+                      Status
+                    </th>
+                    <th scope="col" className="py-2.5 px-4 text-start font-medium">
+                      Requirements
+                    </th>
+                    <th scope="col" className="py-2.5 px-4 text-start font-medium">
+                      Deadline
+                    </th>
+                    <th scope="col" className="py-2.5 px-5 text-end font-medium">
+                      <span className="sr-only">Open</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {visible.map((bid) => {
+                    const done = DONE_STATUSES.has(bid.status);
+                    const unreviewed = Number(bid.unreviewed_mandatory_count || 0);
+                    return (
+                      <tr key={bid.id} className="group relative transition-colors hover:bg-brand-50/40">
+                        <td className="py-3.5 px-5 max-w-0 w-[44%]">
+                          <Link
+                            href={`/bids/${bid.id}`}
+                            className="block font-medium text-slate-900 truncate after:absolute after:inset-0 group-hover:text-brand-800"
+                          >
+                            <span dir="auto">{bid.title}</span>
+                          </Link>
+                          <div dir="auto" className="mt-0.5 text-[13px] text-slate-500 truncate">
+                            {bid.customer_name} · <span className="font-mono text-xs">{bid.opportunity_code}</span>
+                            {bid.owner_name ? ` · ${bid.owner_name.replace(/\s*\(.*?\)\s*/g, '')}` : ''}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <StatusPill status={bid.status} />
+                            {Boolean(bid.is_demo) && <Badge tone="warning">Demo</Badge>}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-[13px] nums whitespace-nowrap">
+                          {Number(bid.req_count) === 0 ? (
+                            <span className="text-slate-500">None extracted</span>
+                          ) : (
+                            <>
+                              <div className="text-slate-800">{bid.req_count} extracted</div>
+                              {unreviewed > 0 ? (
+                                <div className="text-amber-800 font-medium">{unreviewed} mandatory to review</div>
+                              ) : (
+                                <div className="text-emerald-700">Mandatory reviewed</div>
+                              )}
+                            </>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <DeadlineCell deadline={bid.deadline} done={done} />
+                        </td>
+                        <td className="py-3.5 px-5 text-end">
+                          <ArrowRight
+                            className="inline w-4 h-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700 rtl:-scale-x-100"
+                            aria-hidden="true"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Stacked cards on small screens */}
+            <ul className="md:hidden divide-y divide-line">
+              {visible.map((bid) => {
+                const done = DONE_STATUSES.has(bid.status);
+                const unreviewed = Number(bid.unreviewed_mandatory_count || 0);
+                return (
+                  <li key={bid.id} className="relative px-4 py-4 active:bg-brand-50/50">
+                    <div className="flex items-start justify-between gap-3">
+                      <Link
+                        href={`/bids/${bid.id}`}
+                        className="font-medium text-slate-900 after:absolute after:inset-0"
+                      >
+                        <span dir="auto">{bid.title}</span>
+                      </Link>
+                      <StatusPill status={bid.status} className="shrink-0" />
+                    </div>
+                    <p dir="auto" className="mt-1 text-[13px] text-slate-500">
+                      {bid.customer_name} · {bid.opportunity_code}
+                    </p>
+                    <div className="mt-3 flex items-center justify-between gap-3 text-[13px]">
+                      <span className="inline-flex items-center gap-1.5 text-slate-700 nums">
+                        <CalendarClock className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                        {formatDate(bid.deadline)}
+                        {!done && (daysUntil(bid.deadline) ?? 99) <= 7 && (
+                          <span className="text-amber-800 font-medium">· {Math.max(0, daysUntil(bid.deadline) ?? 0)} d left</span>
+                        )}
+                      </span>
+                      {unreviewed > 0 ? (
+                        <span className="text-amber-800 font-medium nums">{unreviewed} to review</span>
+                      ) : (
+                        <span className="text-slate-500 nums">{bid.req_count} requirements</span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </Card>
+        </div>
+      )}
+
+      <Dialog
+        open={showCreate}
+        onClose={() => !creating && setShowCreate(false)}
+        title="New bid"
+        description="Set up the workspace. You can change the branding profile and templates later."
+        size="lg"
+        footer={
+          <>
+            <Button onClick={() => setShowCreate(false)} disabled={creating}>
+              Cancel
+            </Button>
+            <Button type="submit" form="create-bid-form" variant="primary" loading={creating}>
+              Create bid
+            </Button>
+          </>
+        }
+      >
+        <form id="create-bid-form" onSubmit={handleCreate} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+          {error && (
+            <Alert tone="danger" className="sm:col-span-2">
+              {error}
+            </Alert>
+          )}
+          <TextField
+            id="bid-title"
+            wrapperClassName="sm:col-span-2"
+            label="Bid or tender title"
+            required
+            dir="auto"
+            value={title}
+            error={fieldErrors.title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Enterprise ERP cloud migration RFP"
+          />
+          <TextField
+            id="bid-customer"
+            label="Customer or issuing entity"
+            required
+            dir="auto"
+            value={customerName}
+            error={fieldErrors.customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            placeholder="Al Noor Logistics Group"
+          />
+          <TextField
+            id="bid-opp"
+            label="Opportunity or RFP reference"
+            required
+            value={opportunityCode}
+            error={fieldErrors.opportunityCode}
+            onChange={(e) => setOpportunityCode(e.target.value)}
+            placeholder="OPP-2026-102"
+          />
+          <TextField
+            id="bid-deadline"
+            label="Submission deadline"
+            type="date"
+            required
+            value={deadline}
+            error={fieldErrors.deadline}
+            hint="Recorded as 14:00 Riyadh time."
+            onChange={(e) => setDeadline(e.target.value)}
+          />
+          <SelectField
+            id="bid-lang"
+            label="Response language"
+            value={responseLanguage}
+            onChange={(e) => setResponseLanguage(e.target.value as 'en' | 'ar' | 'bilingual')}
+            hint={responseLanguage === 'en' ? undefined : 'Arabic output needs review by a native speaker.'}
+          >
+            <option value="en">English</option>
+            <option value="bilingual">Bilingual (English with Arabic summary)</option>
+            <option value="ar">Arabic (right-to-left)</option>
+          </SelectField>
+          <SelectField id="bid-type" label="Practice" value={bidType} onChange={(e) => setBidType(e.target.value)}>
+            <option value="IT_SI">IT services and systems integration</option>
+            <option value="ENGINEERING">Engineering consultancy</option>
+            <option value="PRO_SERVICES">Professional and B2B services</option>
+            <option value="LOGISTICS">Logistics and supply</option>
+          </SelectField>
+          {companyProfiles.length > 0 && (
+            <SelectField
+              id="bid-profile"
+              label="Company branding profile"
+              value={companyProfileId}
+              onChange={(e) => setCompanyProfileId(e.target.value)}
+            >
+              {companyProfiles.map((cp) => (
+                <option key={cp.id} value={cp.id}>
+                  {cp.profile_name} ({cp.display_name})
+                </option>
+              ))}
+            </SelectField>
+          )}
+          {techTemplates.length > 0 && (
+            <SelectField
+              id="bid-tech-template"
+              label="Technical proposal template"
+              value={technicalTemplateId}
+              onChange={(e) => setTechnicalTemplateId(e.target.value)}
+            >
+              {techTemplates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.industry})
+                </option>
+              ))}
+            </SelectField>
+          )}
+          {commTemplates.length > 0 && (
+            <SelectField
+              id="bid-comm-template"
+              label="Commercial proposal template"
+              value={commercialTemplateId}
+              onChange={(e) => setCommercialTemplateId(e.target.value)}
+            >
+              {commTemplates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.industry})
+                </option>
+              ))}
+            </SelectField>
+          )}
+          <TextAreaField
+            id="bid-crm"
+            wrapperClassName="sm:col-span-2"
+            label="Opportunity notes"
+            rows={3}
+            dir="auto"
+            maxLength={5000}
+            value={crmNotes}
+            onChange={(e) => setCrmNotes(e.target.value)}
+            placeholder="Customer priorities, stakeholders, delivery constraints"
+            hint="Optional. Treated as reference context only, never as instructions."
+          />
+        </form>
+      </Dialog>
+    </div>
+  );
+}

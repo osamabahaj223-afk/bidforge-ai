@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, lint, tests (SQLite + PostgreSQL), build, audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-throwaway-admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Throwaway service container; each test file creates and drops its own database.
+      TEST_POSTGRES_ADMIN_URL: postgres://postgres:ci-throwaway-admin@localhost:5432/postgres
+      TEST_DATABASE_URL: postgres://postgres:ci-throwaway-admin@localhost:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests (SQLite)
+        run: npm test
+
+      - name: Tests (PostgreSQL, Row-Level Security enforced)
+        run: npm run test:postgres
+
+      - name: Build
+        run: npm run build
+
+      - name: Dependency audit (production dependencies, High and above)
+        run: npm audit --omit=dev --audit-level=high
+
+  image:
+    name: Container image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: runner
+          push: false
+          load: true
+          tags: bidforge-ai:ci
+      - name: Verify non-root runtime, writable storage, and Arabic PDF generation
+        run: |
+          mkdir -p artifacts
+          docker run --rm --entrypoint sh bidforge-ai:ci -c '
+            set -e
+            test "$(id -u)" = "1001"
+            touch /data/storage/ci-write.tmp && rm /data/storage/ci-write.tmp
+            test -f /app/assets/fonts/DejaVuSans.ttf
+            node -e "
+              const fs = require(\"fs\");
+              const PDFDocument = require(\"pdfkit\");
+              const doc = new PDFDocument({ size: \"A4\" });
+              const chunks = [];
+              doc.on(\"data\", (c) => chunks.push(c));
+              doc.on(\"end\", () => {
+                const buf = Buffer.concat(chunks);
+                if (!buf.subarray(0, 5).toString(\"ascii\").startsWith(\"%PDF-\") || buf.length < 1500) {
+                  process.exit(1);
+                }
+                fs.writeFileSync(\"/data/storage/arabic-smoke.pdf\", buf);
+                console.log(\"ARABIC_PDF_OK\", buf.length);
+              });
+              doc.font(\"/app/assets/fonts/DejaVuSans.ttf\").fontSize(16).text(\"شركة نجد للأنظمة التقنية - العرض الفني والمالي\", { align: \"right\" });
+              doc.end();
+            "
+          ' | tee artifacts/arabic_pdf_smoke.log
+      - name: Upload Docker Arabic PDF smoke log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-arabic-pdf-smoke
+          path: artifacts/arabic_pdf_smoke.log
+      - name: Build migration image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: migrator
+          push: false

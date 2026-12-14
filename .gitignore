@@ -1,0 +1,35 @@
+# Dependencies and build output
+node_modules/
+.next/
+*.tsbuildinfo
+coverage/
+
+# Local data: databases, uploads, exports
+data/
+storage/
+uploads/
+exports/
+tmp/
+temp/
+ui-storage/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+C/
+
+# Secrets and local environment (only .env.example is tracked)
+.env
+.env.*
+!.env.example
+
+# Generated artefacts
+sbom.cdx.json
+
+# Pipeline one-time bypass files are never committed
+.claude/gate-override
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db

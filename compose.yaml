@@ -1,0 +1,119 @@
+# BidForge AI — local stack. Everything runs in containers; nothing is installed on the host.
+#
+#   docker compose up --build          start PostgreSQL + the app at http://localhost:3000
+#   docker compose run --rm tools npm run verify     typecheck + lint + tests + build
+#   docker compose down                stop (add -v to also wipe the local database and uploads)
+#
+# This file is for LOCAL use only: it turns on the synthetic demo tenant and uses throwaway
+# credentials that never leave this machine. Production reference: deploy/docker-compose.yml.
+name: bidforge-local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bidforge
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local-postgres-admin
+      # Passwords for the two application roles created by deploy/postgres-init/01-roles.sh
+      BIDFORGE_OWNER_PASSWORD: local-owner-password
+      BIDFORGE_APP_PASSWORD: local-app-password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bidforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Not published to the host: only the app container can reach the database.
+
+  migrate:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: migrator
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DB_DIALECT: postgres
+      # Schema owner role: may run DDL. Used only by this one-shot job.
+      DATABASE_URL: postgres://bidforge_owner:local-owner-password@postgres:5432/bidforge
+      SESSION_SECRET: local-only-session-secret-not-for-production-0001
+      FILE_TOKEN_SECRET: local-only-file-token-secret-not-for-production-01
+      ENABLE_DEMO_MODE: "true"
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
+      STORAGE_ROOT: /data/storage
+    volumes:
+      - storage:/data/storage
+
+  app:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: runner
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      DB_DIALECT: postgres
+      # Restricted runtime role: no DDL, not table owner, Row-Level Security applies.
+      DATABASE_URL: postgres://bidforge_app:local-app-password@postgres:5432/bidforge
+      DB_AUTO_MIGRATE: "false"
+      APP_BASE_URL: http://localhost:3000
+      SESSION_SECRET: local-only-session-secret-not-for-production-0001
+      FILE_TOKEN_SECRET: local-only-file-token-secret-not-for-production-01
+      STORAGE_ROOT: /data/storage
+      ENABLE_DEMO_MODE: "true"
+      AI_PROVIDER: ${AI_PROVIDER:-demo_deterministic}
+      AI_ALLOW_EXTERNAL_INFERENCE: ${AI_ALLOW_EXTERNAL_INFERENCE:-false}
+      AI_ENDPOINT_URL: ${AI_ENDPOINT_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - storage:/data/storage
+
+  # Throwaway PostgreSQL used only by the test suite (data lives in RAM).
+  testdb:
+    profiles: ["tools"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: test-admin
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Developer toolbox: runs npm scripts inside a container against the working tree.
+  #   docker compose run --rm tools npm test              tests on SQLite
+  #   docker compose run --rm tools npm run test:postgres same tests on PostgreSQL with RLS enforced
+  tools:
+    profiles: ["tools"]
+    image: node:22-bookworm-slim
+    working_dir: /app
+    depends_on:
+      testdb:
+        condition: service_healthy
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+      CI: "true"
+      TEST_POSTGRES_ADMIN_URL: postgres://postgres:test-admin@testdb:5432/postgres
+    volumes:
+      - .:/app
+      - tools_node_modules:/app/node_modules
+      - tools_next:/app/.next
+
+volumes:
+  pgdata:
+  storage:
+  tools_node_modules:
+  tools_next:

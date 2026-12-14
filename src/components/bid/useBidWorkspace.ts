@@ -1,0 +1,796 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SessionContext } from '@/lib/types';
+import { useToast } from '../ui/Toast';
+import { apiErrorText, formatAmount, readJson } from '../ui/cx';
+import type {
+  DocType,
+  EstimateLine,
+  KnowledgeAsset,
+  RateRole,
+  SectionRow,
+  StepKey,
+  WorkspaceData,
+} from './types';
+import { DOC_LABEL, docTypeOf, parseJsonArray } from './types';
+import { gateFor, summarizeWorkflow } from './workflow';
+
+const STEP_KEYS: StepKey[] = [
+  'overview',
+  'intake',
+  'requirements',
+  'estimate',
+  'technical',
+  'commercial',
+  'epc',
+  'review',
+];
+const OFFLINE = 'We couldn’t reach the server. Check your connection and try again.';
+
+const FALLBACK_ROLE: RateRole = {
+  roleCode: 'SOL_ARCH',
+  roleName: 'Principal Solution Architect',
+  unit: 'day',
+  unitSellRate: '4800.00',
+  unitCostRate: '2900.00',
+};
+
+function stepFromHash(): StepKey | null {
+  if (typeof window === 'undefined') return null;
+  const h = window.location.hash.replace('#', '');
+  return (STEP_KEYS as string[]).includes(h) ? (h as StepKey) : null;
+}
+
+/** Start a browser download without opening a tab that pop-up blockers would stop. */
+function triggerDownload(url: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.rel = 'noopener';
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export function useBidWorkspace({
+  session,
+  bidId,
+  initialData,
+  initialKnowledge,
+}: {
+  session: SessionContext;
+  bidId: string;
+  initialData: WorkspaceData;
+  initialKnowledge: KnowledgeAsset[];
+}) {
+  const toast = useToast();
+  const [data, setData] = useState<WorkspaceData>(initialData);
+  const [knowledge, setKnowledge] = useState<KnowledgeAsset[]>(initialKnowledge);
+  const [step, setStepState] = useState<StepKey>('intake');
+  const [docType, setDocTypeState] = useState<DocType>('technical');
+  /** Key of the action in flight; every mutating control is disabled while one runs. */
+  const [pending, setPending] = useState<string | null>(null);
+  const busy = pending !== null;
+
+  // ----- Section editor -----
+  const firstTech = (initialData.sections ?? []).find((s) => docTypeOf(s) === 'technical');
+  const firstSection = firstTech ?? initialData.sections?.[0];
+  const [activeSectionId, setActiveSectionId] = useState<string>(firstSection?.id ?? '');
+  const [sectionText, setSectionTextState] = useState<string>(firstSection?.content ?? '');
+  const [sectionDirty, setSectionDirty] = useState(false);
+  const [viewMode, setViewMode] = useState<'read' | 'edit'>('read');
+  const [diff, setDiff] = useState<{ prev: string; next: string } | null>(null);
+  const [pendingDocSwitch, setPendingDocSwitch] = useState<DocType | null>(null);
+  const activeSectionRef = useRef(activeSectionId);
+  const dirtyRef = useRef(false);
+  activeSectionRef.current = activeSectionId;
+  dirtyRef.current = sectionDirty;
+
+  // ----- Estimator -----
+  const rateRoles = useMemo<RateRole[]>(
+    () => parseJsonArray<RateRole>(initialData.rateVersions?.[0]?.roles_json),
+    [initialData.rateVersions]
+  );
+  const [lineItems, setLineItemsState] = useState<EstimateLine[]>(() => {
+    const saved = parseJsonArray<EstimateLine>(initialData.estimate?.line_items_json);
+    if (saved.length > 0) return saved;
+    if (initialData.derivedBoqItems && initialData.derivedBoqItems.length > 0) {
+      return initialData.derivedBoqItems;
+    }
+    const role = rateRoles[0] ?? FALLBACK_ROLE;
+    return [
+      {
+        id: 'line_1',
+        roleCode: role.roleCode,
+        roleName: role.roleName,
+        quantity: '20',
+        unit: role.unit || 'day',
+        unitSellRate: role.unitSellRate,
+        unitCostRate: role.unitCostRate,
+        discountPct: '0',
+        sourceRef: '',
+      },
+    ];
+  });
+  const [overallDiscountPct, setOverallDiscountState] = useState<string>(
+    initialData.estimate?.overall_discount_pct ?? '0'
+  );
+  const [assumptions, setAssumptionsState] = useState<string>(initialData.estimate?.assumptions ?? '');
+  const [exclusions, setExclusionsState] = useState<string>(initialData.estimate?.exclusions ?? '');
+  const [estimateDirty, setEstimateDirty] = useState(false);
+
+  // ----- Previews / downloads -----
+  const [brandingPreviewHtml, setBrandingPreviewHtml] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ docType: DocType; html: string } | null>(null);
+  const [intakeNotice, setIntakeNotice] = useState<string | null>(null);
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const [withholdingTaxAmount, setWithholdingTaxAmount] = useState<string | null>(null);
+  const [lastExport, setLastExport] = useState<{ fileName: string; url: string; docType: DocType } | null>(null);
+
+  // Keep the step in the URL hash so a reload or a shared link lands on the same step.
+  useEffect(() => {
+    const fromHash = stepFromHash();
+    if (fromHash) setStepState(fromHash);
+    const onHash = () => {
+      const next = stepFromHash();
+      if (next) setStepState(next);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Warn before leaving the page with unsaved section edits.
+  useEffect(() => {
+    if (!sectionDirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [sectionDirty]);
+
+  const setStep = useCallback((next: StepKey) => {
+    setStepState(next);
+    if (next === 'technical' || next === 'commercial') {
+      setDocTypeState(next);
+    }
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', `#${next}`);
+    }
+  }, []);
+
+  const sectionsFor = useCallback(
+    (dt: DocType, source: WorkspaceData = data): SectionRow[] =>
+      (source.sections ?? []).filter((s) => docTypeOf(s) === dt),
+    [data]
+  );
+
+  const loadSection = useCallback((section: SectionRow | undefined | null) => {
+    setActiveSectionId(section?.id ?? '');
+    setSectionTextState(section?.content ?? '');
+    setSectionDirty(false);
+    setDiff(null);
+  }, []);
+
+  /**
+   * Reload the workspace from the server. Unsaved text in the section editor is kept
+   * unless the caller says the editor should follow the server (after save/regenerate).
+   */
+  const refresh = useCallback(
+    async (opts: { resetEditor?: boolean; selectSectionId?: string } = {}) => {
+      try {
+        const [res, kRes] = await Promise.all([fetch(`/api/bids/${bidId}`), fetch('/api/knowledge')]);
+        if (!res.ok) {
+          toast.error('The change was saved, but the page could not be refreshed. Reload to see the latest state.');
+          return null;
+        }
+        const next = (await readJson(res)) as unknown as WorkspaceData;
+        setData(next);
+        const targetId = opts.selectSectionId ?? activeSectionRef.current;
+        const current = (next.sections ?? []).find((s) => s.id === targetId);
+        if (opts.selectSectionId && current) {
+          loadSection(current);
+        } else if (!current) {
+          // The active section no longer exists (deleted, or a template was applied).
+          const fallback = (next.sections ?? []).find((s) => docTypeOf(s) === docType) ?? next.sections?.[0];
+          loadSection(fallback);
+        } else if (opts.resetEditor || !dirtyRef.current) {
+          setSectionTextState(current.content ?? '');
+          setSectionDirty(false);
+        }
+        if (kRes.ok) {
+          const kData = await readJson(kRes);
+          setKnowledge((kData.assets as KnowledgeAsset[] | undefined) ?? []);
+        }
+        return next;
+      } catch {
+        toast.error('The change was saved, but the page could not be refreshed. Reload to see the latest state.');
+        return null;
+      }
+    },
+    [bidId, docType, loadSection, toast]
+  );
+
+  /** Run one server action: mark it pending, surface any failure, never throw. */
+  const run = useCallback(
+    async (key: string, fn: () => Promise<void>) => {
+      setPending(key);
+      try {
+        await fn();
+      } catch {
+        toast.error(OFFLINE);
+      } finally {
+        setPending(null);
+      }
+    },
+    [toast]
+  );
+
+  const sendJson = useCallback(async (url: string, method: string, body?: unknown) => {
+    const res = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { res, out: await readJson(res) };
+  }, []);
+
+  // ---------------------------------------------------------------- navigation
+
+  /**
+   * Switch between the technical and commercial document. With unsaved section edits the
+   * switch is parked until the person confirms (see `pendingDocSwitch`), unless forced.
+   */
+  const setDocType = useCallback(
+    (dt: DocType, opts: { force?: boolean } = {}) => {
+      if (dt === docType) return;
+      if (dirtyRef.current && !opts.force) {
+        setPendingDocSwitch(dt);
+        return;
+      }
+      setPendingDocSwitch(null);
+      setDocTypeState(dt);
+      loadSection(sectionsFor(dt)[0]);
+    },
+    [docType, loadSection, sectionsFor]
+  );
+
+  const selectSection = useCallback(
+    (id: string) => {
+      loadSection((data.sections ?? []).find((s) => s.id === id));
+    },
+    [data.sections, loadSection]
+  );
+
+  const setSectionText = useCallback((text: string) => {
+    setSectionTextState(text);
+    setSectionDirty(true);
+  }, []);
+
+  const discardSectionEdits = useCallback(() => {
+    const current = (data.sections ?? []).find((s) => s.id === activeSectionRef.current);
+    setSectionTextState(current?.content ?? '');
+    setSectionDirty(false);
+  }, [data.sections]);
+
+  // -------------------------------------------------------------------- intake
+
+  const uploadAndProcess = (file: File) =>
+    run('upload', async () => {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('sourceType', 'rfp');
+      fd.append('classification', 'confidential');
+      const upRes = await fetch(`/api/bids/${bidId}/files`, { method: 'POST', body: fd });
+      const upData = await readJson(upRes);
+      if (!upRes.ok) {
+        toast.error(
+          upRes.status === 413
+            ? `“${file.name}” is larger than the server accepts. Split it or upload a smaller file.`
+            : apiErrorText(upData, `“${file.name}” was rejected. Check the file type and size.`)
+        );
+        return;
+      }
+      const uploaded = upData.file as { id: string };
+      const { res, out } = await sendJson(`/api/bids/${bidId}/files/${uploaded.id}/process`, 'POST');
+      if (!res.ok) {
+        toast.error(apiErrorText(out, `“${file.name}” was uploaded but could not be read.`));
+        await refresh();
+        return;
+      }
+      const pages = Number(out.pages ?? 0);
+      const inserted = Number(out.insertedCount ?? 0);
+      const dropped = Number(out.droppedCount ?? 0);
+      const notes: string[] = [];
+      if (dropped > 0) {
+        notes.push(
+          `${dropped} more candidate ${dropped === 1 ? 'requirement was' : 'requirements were'} left out because one file can add at most 200. Split the document to capture them.`
+        );
+      }
+      if (typeof out.ocrNote === 'string' && out.ocrNote) notes.push(out.ocrNote);
+      setIntakeNotice(notes.length > 0 ? notes.join(' ') : null);
+      if (out.alreadyProcessed === true) {
+        toast.success(`“${file.name}” was already processed. No requirements were added.`);
+      } else {
+        toast.success(
+          `“${file.name}” read: ${pages} ${pages === 1 ? 'page' : 'pages'}, ${inserted} ${inserted === 1 ? 'requirement' : 'requirements'} found by rule-based extraction.`
+        );
+      }
+      await refresh();
+    });
+
+  const selectCompanyProfile = (profileId: string) =>
+    run('profile', async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}`, 'PATCH', { companyProfileId: profileId });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t change the branding profile.'));
+        return;
+      }
+      setBrandingPreviewHtml(null);
+      toast.success('Branding profile updated for this bid.');
+      await refresh();
+    });
+
+  const loadBrandingPreview = () =>
+    run('branding-preview', async () => {
+      const res = await fetch(`/api/bids/${bidId}/branding-preview`);
+      const out = await readJson(res);
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t load the branding preview.'));
+        return;
+      }
+      setBrandingPreviewHtml(typeof out.previewHtml === 'string' ? out.previewHtml : null);
+    });
+
+  const selectTemplate = (templateId: string, dt: DocType) =>
+    run(`template-${dt}`, async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}`, 'PATCH', { templateId, documentType: dt });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t apply the template.'));
+        return;
+      }
+      toast.success(`${DOC_LABEL[dt]} template applied. Sections and requirement mappings were updated.`);
+      await refresh({ resetEditor: true });
+    });
+
+  // -------------------------------------------------------------- requirements
+
+  const updateRequirement = (
+    reqId: string,
+    patch: {
+      reviewStatus?: string;
+      responseText?: string;
+      mappedSectionKey?: string | null;
+      mappedDocumentType?: DocType | 'both';
+    },
+    code?: string
+  ) =>
+    run(`req-${reqId}`, async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/requirements/${reqId}`, 'PATCH', patch);
+      if (!res.ok) {
+        toast.error(apiErrorText(out, `We couldn’t update ${code ?? 'the requirement'}.`));
+        return;
+      }
+      toast.success(`${code ?? 'Requirement'} updated.`);
+      await refresh();
+    });
+
+  const autoMapRequirements = () =>
+    run('automap', async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/requirements/map`, 'POST');
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t map the requirements.'));
+        return;
+      }
+      const mapped = Number(out.mappedCount ?? 0);
+      const unmapped = Number(out.unmappedCount ?? 0);
+      toast.success(
+        unmapped > 0
+          ? `${mapped} mapped to sections. ${unmapped} need a section chosen by hand.`
+          : `${mapped} ${mapped === 1 ? 'requirement' : 'requirements'} mapped to sections.`
+      );
+      await refresh();
+    });
+
+  // ------------------------------------------------------------------ drafting
+
+  const addSection = (title: string, opts: { mapReqId?: string; docType?: DocType } = {}) =>
+    run('add-section', async () => {
+      const dt = opts.docType ?? docType;
+      const clean = title.trim();
+      if (!clean) return;
+      const { res, out } = await sendJson(`/api/bids/${bidId}/sections`, 'POST', {
+        documentType: dt,
+        title: clean,
+        isOptional: true,
+      });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t add the section.'));
+        return;
+      }
+      if (opts.mapReqId && typeof out.sectionKey === 'string') {
+        const mapped = await sendJson(`/api/bids/${bidId}/requirements/${opts.mapReqId}`, 'PATCH', {
+          mappedSectionKey: out.sectionKey,
+          mappedDocumentType: dt,
+        });
+        if (!mapped.res.ok) {
+          toast.error(apiErrorText(mapped.out, `Section “${clean}” was added, but the requirement could not be mapped to it.`));
+          await refresh();
+          return;
+        }
+      }
+      toast.success(`Section “${clean}” added to the ${dt} proposal.`);
+      await refresh({
+        selectSectionId: !opts.mapReqId && typeof out.sectionId === 'string' ? out.sectionId : undefined,
+      });
+    });
+
+  const patchSection = (
+    sectionId: string,
+    patch: { title?: string; isOptional?: boolean; moveDirection?: 'up' | 'down' },
+    okText: string
+  ) =>
+    run(`section-meta-${Object.keys(patch)[0] ?? 'x'}`, async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/sections`, 'PATCH', { sectionId, ...patch });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t update the section.'));
+        return;
+      }
+      toast.success(okText);
+      await refresh();
+    });
+
+  const deleteSection = (sectionId: string, title: string) =>
+    run('delete-section', async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/sections`, 'DELETE', { sectionId });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, `We couldn’t remove “${title}”.`));
+        return;
+      }
+      toast.success(`Section “${title}” removed.`);
+      await refresh({ resetEditor: true });
+    });
+
+  const draftAll = (dt: DocType) =>
+    run('draft-all', async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/draft-runs`, 'POST', { documentType: dt });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'The draft run failed. Nothing was changed.'));
+        return;
+      }
+      const runs = (Array.isArray(out.runs) ? out.runs : []) as Array<{ modelFallbackReason?: string | null }>;
+      const n = runs.length;
+      const fallbacks = runs.map((r) => r.modelFallbackReason).filter((r): r is string => Boolean(r));
+      setDraftNotice(
+        fallbacks.length > 0
+          ? `${fallbacks.length} of ${n} ${n === 1 ? 'section was' : 'sections were'} written by the template engine because the configured model could not be used. ${fallbacks[0]}`
+          : null
+      );
+      toast.success(`${n} ${n === 1 ? 'section' : 'sections'} of the ${dt} proposal drafted from approved sources.`);
+      setDiff(null);
+      await refresh({ resetEditor: true });
+    });
+
+  const saveSection = (rtlDirection?: 'ltr' | 'rtl') =>
+    run(rtlDirection ? 'section-direction' : 'save-section', async () => {
+      const id = activeSectionRef.current;
+      if (!id) return;
+      const { res, out } = await sendJson(`/api/bids/${bidId}/sections/${id}`, 'PATCH', {
+        content: sectionText,
+        rtlDirection,
+      });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t save the section. Your text is still in the editor.'));
+        return;
+      }
+      const snapshot = out.snapshot as { versionNumber?: number } | undefined;
+      toast.success(
+        rtlDirection
+          ? `Text direction set to ${rtlDirection === 'rtl' ? 'right-to-left' : 'left-to-right'}.`
+          : `Section saved${snapshot?.versionNumber ? ` (document version ${snapshot.versionNumber})` : ''}. Approvals on the previous version no longer apply.`
+      );
+      await refresh({ resetEditor: true });
+    });
+
+  const regenerateSection = () =>
+    run('regenerate', async () => {
+      const id = activeSectionRef.current;
+      if (!id) return;
+      const { res, out } = await sendJson(`/api/bids/${bidId}/sections/${id}/regenerate`, 'POST');
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t regenerate the section. The current text is unchanged.'));
+        return;
+      }
+      const prev = typeof out.previousContent === 'string' ? out.previousContent : '';
+      const next = typeof out.newContent === 'string' ? out.newContent : '';
+      setDiff(prev.trim() ? { prev, next } : null);
+      setDraftNotice(
+        typeof out.modelFallbackReason === 'string' && out.modelFallbackReason
+          ? `This section was written by the template engine because the configured model could not be used. ${out.modelFallbackReason}`
+          : null
+      );
+      toast.success('Section regenerated from approved sources.');
+      await refresh({ resetEditor: true });
+    });
+
+  const toggleAsset = (assetId: string, currentlyDisabled: boolean, title: string) =>
+    run(`asset-${assetId}`, async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/knowledge-toggle`, 'POST', {
+        assetId,
+        disabled: !currentlyDisabled,
+      });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, `We couldn’t change “${title}” for this bid.`));
+        return;
+      }
+      toast.success(
+        currentlyDisabled ? `“${title}” can be cited in this bid again.` : `“${title}” is excluded from this bid.`
+      );
+      await refresh();
+    });
+
+  // ------------------------------------------------------------------ estimate
+
+  const setLineItems = useCallback((next: EstimateLine[]) => {
+    setLineItemsState(next);
+    setEstimateDirty(true);
+  }, []);
+  const setOverallDiscountPct = useCallback((v: string) => {
+    setOverallDiscountState(v);
+    setEstimateDirty(true);
+  }, []);
+  const setAssumptions = useCallback((v: string) => {
+    setAssumptionsState(v);
+    setEstimateDirty(true);
+  }, []);
+  const setExclusions = useCallback((v: string) => {
+    setExclusionsState(v);
+    setEstimateDirty(true);
+  }, []);
+
+  const loadBoqFromDocuments = () =>
+    run('boq', async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/boq`, 'POST', {});
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'Could not extract BOQ items from uploaded documents.'));
+        return;
+      }
+      const extracted = Array.isArray(out.lineItems) ? (out.lineItems as EstimateLine[]) : [];
+      if (extracted.length === 0) {
+        toast.error('No BOQ items, packages, or mandatory deliverables were found in the uploaded documents.');
+        return;
+      }
+      setLineItemsState(extracted);
+      setEstimateDirty(true);
+      toast.success(
+        `Loaded ${extracted.length} BOQ line items from uploaded documents. Enter quantities/rates and save.`
+      );
+    });
+
+  const saveEstimate = () =>
+    run('estimate', async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/estimates`, 'POST', {
+        rateCardVersionId: data.rateVersions?.[0]?.id ?? null,
+        taxProfileId: data.ruleVersions?.[0]?.id ?? null,
+        overallDiscountPct,
+        assumptions,
+        exclusions,
+        lineItems: lineItems.map((l) => ({ ...l, sourceRef: l.sourceRef || 'Manual scope input' })),
+      });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'We couldn’t calculate the estimate. Check the quantities, rates and discounts.'));
+        return;
+      }
+      const computed = out.computed as
+        | { totalPrice?: string; grossMarginPct?: string; withholdingTaxAmount?: string }
+        | undefined;
+      const manual = Number(out.manualCostLineCount ?? 0);
+      setWithholdingTaxAmount(computed?.withholdingTaxAmount ?? null);
+      toast.success(
+        `Estimate saved: total ${data.bid.currency} ${formatAmount(computed?.totalPrice)}, gross margin ${computed?.grossMarginPct ?? '—'}%.` +
+          (manual > 0
+            ? ` ${manual} ${manual === 1 ? 'line uses' : 'lines use'} a manual cost and will need an executive exception.`
+            : '')
+      );
+      const next = await refresh();
+      // Show what the server stored: costs of rate-card roles are taken from the approved rate card.
+      const saved = parseJsonArray<EstimateLine>(next?.estimate?.line_items_json);
+      if (saved.length > 0) setLineItemsState(saved);
+      setEstimateDirty(false);
+    });
+
+  // -------------------------------------------------------- review and export
+
+  const runCompliance = () =>
+    run('compliance', async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/compliance`, 'POST');
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'The checks could not be run.'));
+        return;
+      }
+      const blockers = Number(out.blockerCount ?? 0);
+      const warnings = Number(out.warningCount ?? 0);
+      toast.success(
+        `Checks complete: ${blockers} ${blockers === 1 ? 'blocker' : 'blockers'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}.`
+      );
+      await refresh();
+    });
+
+  /** Returns true when the decision was recorded, so the caller can close its dialog. */
+  const decideApproval = async (args: {
+    stage: string;
+    decision: 'approved' | 'changes_requested';
+    reason: string;
+    isExceptionApproval: boolean;
+    docType: DocType;
+  }): Promise<boolean> => {
+    const version = (data.versions ?? []).find((v) => docTypeOf(v) === args.docType);
+    if (!version) {
+      toast.error(`The ${args.docType} proposal has no saved version to approve yet.`);
+      return false;
+    }
+    let ok = false;
+    await run('approval', async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/approvals`, 'POST', {
+        documentType: args.docType,
+        stage: args.stage,
+        decision: args.decision,
+        reason: args.reason,
+        isExceptionApproval: args.isExceptionApproval,
+        bidVersionId: version.id,
+        versionHash: version.content_hash,
+      });
+      if (!res.ok) {
+        toast.error(apiErrorText(out, 'The decision was not recorded.'));
+        if (res.status === 409) await refresh();
+        return;
+      }
+      ok = true;
+      toast.success(
+        args.decision === 'approved'
+          ? `${DOC_LABEL[args.docType]} approved at the ${args.stage.replace(/_/g, ' ')} stage.`
+          : `Changes requested on the ${args.docType} proposal.`
+      );
+      await refresh();
+    });
+    return ok;
+  };
+
+  const loadPreview = (dt: DocType) =>
+    run(`preview-${dt}`, async () => {
+      const res = await fetch(`/api/bids/${bidId}/preview?documentType=${dt}`);
+      const out = await readJson(res);
+      if (!res.ok || typeof out.html !== 'string') {
+        toast.error(apiErrorText(out, `We couldn’t build the ${dt} proposal preview.`));
+        return;
+      }
+      setPreview({ docType: dt, html: out.html });
+    });
+
+  const exportDocument = (format: 'pdf' | 'docx', mode: 'final' | 'draft_preview', dt: DocType) =>
+    run(`export-${mode}-${format}`, async () => {
+      const { res, out } = await sendJson(`/api/bids/${bidId}/exports`, 'POST', {
+        documentType: dt,
+        format,
+        mode,
+      });
+      if (!res.ok) {
+        toast.error(`Export blocked. ${apiErrorText(out, 'The server refused the export.')}`);
+        await refresh();
+        return;
+      }
+      const fileName = typeof out.fileName === 'string' ? out.fileName : `${dt}-proposal.${format}`;
+      const url = typeof out.downloadUrl === 'string' ? out.downloadUrl : '';
+      if (url) {
+        setLastExport({ fileName, url, docType: dt });
+        triggerDownload(url);
+      }
+      toast.success(`${fileName} is ready. Your download should start now.`);
+      await refresh();
+    });
+
+  // ------------------------------------------------------------------ derived
+
+  const workflow = useMemo(() => summarizeWorkflow(data), [data]);
+  const docSections = sectionsFor(docType);
+  const activeSection = docSections.find((s) => s.id === activeSectionId) ?? docSections[0] ?? null;
+  const sourceLookup = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const sf of data.sourceFiles ?? []) map.set(sf.id, sf.original_name);
+    for (const ka of knowledge ?? []) map.set(ka.id, ka.title);
+    return map;
+  }, [data.sourceFiles, knowledge]);
+
+  const role = session.role;
+  const can = {
+    upload: role === 'admin' || role === 'bid_owner' || role === 'contributor',
+    editBid: role === 'admin' || role === 'bid_owner',
+    draftRun: role === 'admin' || role === 'bid_owner' || role === 'contributor',
+    draftEdit: role === 'admin' || role === 'bid_owner' || role === 'contributor' || role === 'technical_reviewer',
+    estimate: role === 'admin' || role === 'bid_owner' || role === 'commercial_reviewer',
+    exportDraft: role !== 'auditor',
+    exportFinal:
+      role === 'admin' || role === 'bid_owner' || role === 'commercial_reviewer' || role === 'executive_approver',
+    signException: role === 'admin' || role === 'executive_approver',
+    signStage: (stage: string) => role === 'admin' || role === stage,
+  };
+
+  return {
+    session,
+    bidId,
+    data,
+    bid: data.bid,
+    knowledge,
+    workflow,
+    can,
+    pending,
+    busy,
+    // navigation
+    step,
+    setStep,
+    docType,
+    setDocType,
+    pendingDocSwitch,
+    cancelDocSwitch: () => setPendingDocSwitch(null),
+    gate: (dt: DocType) => gateFor(data, dt),
+    versionFor: (dt: DocType) => (data.versions ?? []).find((v) => docTypeOf(v) === dt) ?? null,
+    // intake
+    uploadAndProcess,
+    intakeNotice,
+    draftNotice,
+    dismissDraftNotice: () => setDraftNotice(null),
+    withholdingTaxAmount,
+    selectCompanyProfile,
+    loadBrandingPreview,
+    brandingPreviewHtml,
+    selectTemplate,
+    // requirements
+    updateRequirement,
+    autoMapRequirements,
+    // drafting
+    docSections,
+    activeSection,
+    selectSection,
+    sectionText,
+    setSectionText,
+    sectionDirty,
+    discardSectionEdits,
+    viewMode,
+    setViewMode,
+    diff,
+    clearDiff: () => setDiff(null),
+    addSection,
+    patchSection,
+    deleteSection,
+    draftAll,
+    saveSection,
+    regenerateSection,
+    toggleAsset,
+    disabledAssetIds: new Set<string>(data.disabledAssetIds ?? []),
+    sourceLookup,
+    // estimate
+    rateRoles,
+    lineItems,
+    setLineItems,
+    overallDiscountPct,
+    setOverallDiscountPct,
+    assumptions,
+    setAssumptions,
+    exclusions,
+    setExclusions,
+    estimateDirty,
+    loadBoqFromDocuments,
+    saveEstimate,
+    // review & export
+    runCompliance,
+    decideApproval,
+    preview,
+    loadPreview,
+    closePreview: () => setPreview(null),
+    exportDocument,
+    lastExport,
+  };
+}
+
+export type BidWorkspace = ReturnType<typeof useBidWorkspace>;

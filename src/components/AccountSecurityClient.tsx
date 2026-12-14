@@ -1,0 +1,243 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { KeyRound, ShieldCheck } from 'lucide-react';
+import type { SessionContext } from '@/lib/types';
+import { Alert } from './ui/Alert';
+import { Button } from './ui/Button';
+import { Card } from './ui/Card';
+import { TextField } from './ui/FormField';
+import { apiErrorText, readJson } from './ui/cx';
+
+export function AccountSecurityClient({ session }: { session: SessionContext }) {
+  const router = useRouter();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwMsg, setPwMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [pwPending, setPwPending] = useState(false);
+
+  const [mfaEnabled, setMfaEnabled] = useState(Boolean(session.mfaEnabled));
+  const [enrollData, setEnrollData] = useState<{ secret: string; otpauthUri: string } | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [mfaMsg, setMfaMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [mfaPending, setMfaPending] = useState(false);
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwMsg(null);
+    if (newPassword.length < 12) {
+      setPwMsg({ tone: 'danger', text: 'New password must be at least 12 characters.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwMsg({ tone: 'danger', text: 'New password and confirmation do not match.' });
+      return;
+    }
+    setPwPending(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) {
+        setPwMsg({ tone: 'danger', text: apiErrorText(data, 'Could not update password.') });
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPwMsg({ tone: 'success', text: 'Password updated. All other sessions have been signed out.' });
+      router.refresh();
+    } catch {
+      setPwMsg({ tone: 'danger', text: 'Connection error while updating password.' });
+    } finally {
+      setPwPending(false);
+    }
+  }
+
+  async function handleStartMfa() {
+    setMfaMsg(null);
+    setMfaPending(true);
+    try {
+      const res = await fetch('/api/auth/mfa/enroll', { method: 'POST' });
+      const data = (await readJson(res)) as { secret?: string; otpauthUri?: string } | null;
+      if (!res.ok || !data?.secret || !data?.otpauthUri) {
+        setMfaMsg({ tone: 'danger', text: apiErrorText(data, 'Could not start MFA enrollment.') });
+        return;
+      }
+      setEnrollData({ secret: data.secret, otpauthUri: data.otpauthUri });
+      setRecoveryCodes(null);
+    } catch {
+      setMfaMsg({ tone: 'danger', text: 'Connection error starting MFA enrollment.' });
+    } finally {
+      setMfaPending(false);
+    }
+  }
+
+  async function handleConfirmMfa(e: React.FormEvent) {
+    e.preventDefault();
+    setMfaMsg(null);
+    setMfaPending(true);
+    try {
+      const res = await fetch('/api/auth/mfa/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: totpCode }),
+      });
+      const data = (await readJson(res)) as { recoveryCodes?: string[] } | null;
+      if (!res.ok) {
+        setMfaMsg({ tone: 'danger', text: apiErrorText(data, 'Invalid authenticator code.') });
+        return;
+      }
+      setMfaEnabled(true);
+      setEnrollData(null);
+      setTotpCode('');
+      setRecoveryCodes(data?.recoveryCodes ?? []);
+      setMfaMsg({ tone: 'success', text: 'TOTP MFA is now active. Save your recovery codes below.' });
+      router.refresh();
+    } catch {
+      setMfaMsg({ tone: 'danger', text: 'Connection error confirming MFA.' });
+    } finally {
+      setMfaPending(false);
+    }
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Account security</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Manage your password and multi-factor authentication ({session.email}).
+        </p>
+      </div>
+
+      {session.mustChangePassword && (
+        <Alert tone="warning">
+          You signed in with a temporary password. Change your password below before accessing workspace data.
+        </Alert>
+      )}
+
+      {!session.isDemoTenant && session.mfaRequired && !mfaEnabled && (
+        <Alert tone="warning">
+          Your role requires TOTP multi-factor authentication. Enroll an authenticator app below before continuing.
+        </Alert>
+      )}
+
+      <Card className="p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <KeyRound className="w-5 h-5 text-brand-700" aria-hidden="true" />
+          <h2 className="text-lg font-semibold text-slate-900">Change password</h2>
+        </div>
+
+        {pwMsg && <Alert tone={pwMsg.tone}>{pwMsg.text}</Alert>}
+
+        <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
+          <TextField
+            id="current-password"
+            label="Current password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+          <TextField
+            id="new-password"
+            label="New password (minimum 12 characters)"
+            type="password"
+            autoComplete="new-password"
+            required
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+          <TextField
+            id="confirm-password"
+            label="Confirm new password"
+            type="password"
+            autoComplete="new-password"
+            required
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+          <Button type="submit" loading={pwPending}>
+            Update password
+          </Button>
+        </form>
+      </Card>
+
+      <Card className="p-6 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-brand-700" aria-hidden="true" />
+            <h2 className="text-lg font-semibold text-slate-900">Multi-factor authentication (TOTP)</h2>
+          </div>
+          <span
+            className={`text-xs font-semibold px-2.5 py-1 rounded ${
+              mfaEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {mfaEnabled ? 'Enabled' : 'Not enrolled'}
+          </span>
+        </div>
+
+        {mfaMsg && <Alert tone={mfaMsg.tone}>{mfaMsg.text}</Alert>}
+
+        {!enrollData && (
+          <Button type="button" onClick={handleStartMfa} loading={mfaPending}>
+            {mfaEnabled ? 'Re-enroll authenticator app' : 'Set up authenticator app'}
+          </Button>
+        )}
+
+        {enrollData && (
+          <form onSubmit={handleConfirmMfa} className="space-y-4 max-w-md">
+            <div className="text-xs space-y-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
+              <div>
+                <strong>Secret key:</strong> <code className="select-all">{enrollData.secret}</code>
+              </div>
+              <div className="break-all">
+                <strong>OTPAuth URI:</strong> <code className="select-all">{enrollData.otpauthUri}</code>
+              </div>
+            </div>
+            <TextField
+              id="confirm-totp"
+              label="6-digit authenticator code"
+              type="text"
+              autoComplete="one-time-code"
+              required
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value)}
+            />
+            <div className="flex gap-2">
+              <Button type="submit" loading={mfaPending}>
+                Verify &amp; enable MFA
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setEnrollData(null)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {recoveryCodes && recoveryCodes.length > 0 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-2">
+            <p className="text-xs font-semibold text-amber-950">
+              One-time recovery codes (shown once — save them now):
+            </p>
+            <div className="grid grid-cols-2 gap-1.5 font-mono text-xs text-slate-900">
+              {recoveryCodes.map((c) => (
+                <div key={c} className="bg-white border border-amber-200 rounded px-2 py-1">
+                  {c}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

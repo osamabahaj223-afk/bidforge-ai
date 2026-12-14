@@ -1,0 +1,87 @@
+# Changelog
+
+## [Unreleased]
+
+### Security
+- PostgreSQL Row-Level Security now covers every tenant-owned table, with `WITH CHECK`, and is actually
+  enforced: the application connects as a restricted role and sets the tenant context on every statement
+  (migration `0005_security_hardening`). Previously RLS covered only some tables and was bypassed.
+- Demo mode is opt-in (`ENABLE_DEMO_MODE=true`). It used to be on unless explicitly disabled. Demo tenants
+  cannot sign in when it is off.
+- Login: per-account and per-address rate limits, lockout after 5 failures for 15 minutes, generic errors,
+  equalised timing, failed logins audited. `X-Forwarded-For` is honoured only for `TRUSTED_PROXY_HOPS`.
+- Sessions can be revoked on the server (`users.session_version`): logout, deactivation, role change and
+  password reset end existing sessions.
+- Production start-up rejects weak, placeholder or identical secrets and a non-HTTPS `APP_BASE_URL`.
+- Approvals: one person can no longer sign more than one stage of the same document version.
+- Export gate recomputes the content hash from live data; the hash now includes requirement text, stale
+  flags, the estimate row, bid header fields and the template version. Remapping requirements and
+  processing a file now re-snapshot and invalidate approvals.
+- Editing the content of an approved knowledge asset moves it back to `review`.
+- Estimates: cost rates come from the approved rate card on the server; manually entered costs require an
+  executive exception; rate-card version is validated.
+- Uploads are read with a hard byte cap before parsing (413); archive entries are inflated as a bounded
+  stream; PNG inflate is bounded.
+- SVG logos are checked after decoding character references and served with a sandbox CSP.
+- Page CSP uses per-request nonces; `unsafe-inline` and `unsafe-eval` removed for scripts. Added HSTS,
+  COOP and CORP headers. API responses get `default-src 'none'`.
+- Audit log: canonical JSON hashing, per-tenant serialised appends, append-only database grant.
+- Prompt-injection screening normalises text, covers more phrasings including Arabic, prevents frame
+  escape, and is applied to knowledge-library text as well.
+- `/api/health` no longer reveals configuration.
+- Dependencies: `zod` upgraded to 4.x; `postcss` and `uuid` pinned to patched versions.
+
+### Fixed
+- **The PostgreSQL path did not work.** Several statements compared boolean columns to `1`/`0`, which
+  only SQLite accepts, and nothing was tested on PostgreSQL. The full test suite now runs on both
+  databases (`npm run test:postgres`), with result types normalised so behaviour is identical.
+- Audit-chain verification reported false tampering on PostgreSQL (JSONB key order) and could fork under
+  concurrent writes on either database.
+- Arabic text in PDFs was garbled wherever no Arabic system font existed, including the container image;
+  a font covering Arabic and Latin is now bundled, and cover-page names render in it.
+- Container image build failed (`npm ci --omit=dev` before `next build`); the image could not write its
+  storage directory.
+- One requirement line longer than 1,000 characters failed the whole file; only the first 100
+  requirements were kept without warning; re-processing a file duplicated its requirements.
+- Formatted, formula and hyperlink spreadsheet cells were read as `[object Object]`.
+- Human edits to a section dropped its citations.
+- A draft run that failed mid-way stayed in status `running`.
+- Estimator: a fully discounted bid with cost reported 0% margin; printed lines could differ from the
+  subtotal by cents; a margin displayed as equal to the floor could be flagged below it; VAT and
+  withholding rates are validated. Estimator errors return 400 instead of 500.
+- Reading approvals or a bid no longer writes compliance findings.
+
+### Added
+- `npm run tenant:create` (`scripts/create-tenant.ts`): creates a real workspace and its first admin when demo mode is off.
+- Model-drafted technical sections through a local or external OpenAI-compatible endpoint, behind a
+  grounding guardrail (`src/server/services/llm.ts`, `grounding.ts`). Commercial sections never use a model.
+- `[NEEDS CONFIRMATION]` markers block final export.
+- User management API (`/api/admin/users`): create, change role, deactivate, unlock, reset password.
+- Data-subject requests: status changes, account-data export and erasure (`PATCH /api/admin/dsr`).
+- Retention purge (`npm run retention:purge`) and audit verification (`npm run audit:verify`) commands.
+- Docker-only local stack (`compose.yaml`) on PostgreSQL with a migration job and two database roles;
+  production-reference compose; multi-stage non-root image with health check; `.dockerignore`.
+- Company profiles with logo handling, document templates with reference-DOCX analysis, and separate
+  Technical and Commercial proposal documents with independent sections, approvals, previews and exports
+  (migrations `0002`–`0004`; present in 0.1.0 code but previously undocumented here).
+- CI workflow; ADRs 0003–0005.
+
+### Changed
+- Requirement extraction is recorded and described as rule-based, not as an AI provider.
+- Provider setting `gemini` removed; it sent the same request as `openai_compatible`. New setting
+  `local_openai_compatible`.
+- `[NEEDS CONFIRMATION]` finding raised from warning to blocker; readiness percentage recalculated.
+- Scanned PDF pages are reported as unread instead of returning placeholder OCR text.
+- Documentation rewritten to describe only what the code does.
+
+## [0.1.0] - 2026-11-26
+### Added
+- Multi-tenant authentication, RBAC (7 roles), CSRF Origin checks, sliding-window rate limits, and security headers.
+- Dual database layer: PostgreSQL schema and `node:sqlite` local demo/test adapter.
+- Tender upload and multi-format parser (`.pdf`, `.docx`, `.xlsx`, `.txt`) with magic-byte checks, ZIP-bomb bounds and malware heuristics.
+- Requirement extraction with page/section citations, response matrix, and stale tracking on re-upload.
+- Versioned knowledge library (`draft`/`review`/`approved`/`retired`), conflict surfacing, per-bid disable toggle.
+- Section drafting with `[NEEDS CONFIRMATION]` markers, scoped regeneration, and English LTR / Arabic RTL layout.
+- Deterministic `decimal.js` estimator, configurable tax rulesets marked Requires Authorized Review, version-bound 4-stage approvals with automatic invalidation, and server-gated PDF/DOCX export.
+- SHA-256 hash-chained audit trail, DSR register, and unit/integration/security/E2E tests.
+- Versioned company profiles with PNG/JPEG/SVG logo checks, hidden-by-default registration/tax identifiers, branding preview, and frozen branding snapshots on approved exports.

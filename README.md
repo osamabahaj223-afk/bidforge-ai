@@ -1,0 +1,168 @@
+# BidForge AI
+
+Governed proposal drafting for teams that answer RFPs, RFQs and tenders. It turns a tender pack and a
+company's approved knowledge into two separate, source-linked documents (a Technical Proposal and a
+Commercial Proposal) and blocks final export until named people have reviewed and approved them.
+
+> **Not a compliance statement.** This repository is an MVP and its engineering documentation. Nothing
+> here is legal advice or a claim of PDPL compliance, NCA attestation or ISO certification. Tax profiles,
+> procurement rules, retention periods and hosting terms are marked **Requires Authorized Review** and
+> must be confirmed by the customer's legal, finance and security owners before production use.
+
+## What it does today
+
+| Area | Behaviour |
+|---|---|
+| Tender intake | Upload `.pdf`, `.docx`, `.xlsx`, `.txt` (10 MB default). Extension allowlist, magic-byte checks, executable/macro/PDF-JavaScript rejection, streamed ZIP-bomb limits. |
+| Requirement matrix | **Rule-based** extraction (keyword and pattern matching, no model) with page/section location and source quote. Reviewers set status, owner and response. |
+| Knowledge library | Versioned assets (`draft` → `review` → `approved` → `retired`). Only approved, unexpired assets are used. Editing an approved asset sends it back to review. |
+| Drafting | **Deterministic templates by default.** Optionally, technical sections can be drafted by a model you configure (local or external); the output must pass the grounding guardrail or the template is used instead. Commercial sections never go to a model. |
+| Estimator | Server-side `decimal.js` arithmetic. Cost rates come from the approved rate card, not from the browser. Margin floor with executive exception. |
+| Approvals and export | Four approval stages per document, bound to a content hash. One person cannot sign two stages of the same version. Final PDF/DOCX export is gated on the server; draft previews are watermarked. |
+| Audit and admin | Hash-chained, append-only audit log; user management; data-subject requests; retention purge; provider kill switch. |
+
+Full detail: [ARCHITECTURE.md](ARCHITECTURE.md), [AI_GOVERNANCE.md](AI_GOVERNANCE.md), [SECURITY.md](SECURITY.md).
+
+## Run it locally (Docker only)
+
+Everything runs in containers. Nothing is installed on the host; you need only Docker Desktop (or Docker
+Engine with the Compose plugin).
+
+```bash
+docker compose up --build
+```
+
+Then open <http://127.0.0.1:3000>. First start takes a few minutes while the image builds.
+
+What that starts (see [compose.yaml](compose.yaml)):
+
+- **postgres** — PostgreSQL 16. Not published to the host; only the app can reach it.
+- **migrate** — one-shot job that applies the SQL migrations and seeds the synthetic demo tenants. It runs
+  as the schema-owner role `bidforge_owner`.
+- **app** — the web application on port 3000, bound to `127.0.0.1` only. It runs as the restricted role
+  `bidforge_app`, so PostgreSQL Row-Level Security applies to every query.
+
+Uploads and exports live in the `storage` volume, the database in `pgdata`.
+
+```bash
+docker compose down        # stop, keep data
+docker compose down -v     # stop and wipe the local database and uploads
+```
+
+### Demo accounts
+
+The local stack sets `ENABLE_DEMO_MODE=true`, which seeds two synthetic tenants. Demo mode is **off by
+default everywhere else**; with it off, demo accounts cannot sign in.
+
+| Email | Role |
+|---|---|
+| `owner@demo-najd.example` | Bid owner |
+| `tech@demo-najd.example` | Technical reviewer |
+| `finance@demo-najd.example` | Commercial reviewer |
+| `exec@demo-najd.example` | Executive approver |
+| `admin@demo-najd.example` | Tenant admin |
+| `auditor@demo-najd.example` | Auditor |
+| `owner@demo-redsea.example` | Bid owner of the second tenant (for isolation checks) |
+
+Default password: `DemoBidForge!2026`. To use your own, set `DEMO_USER_PASSWORD` before the **first**
+start (it is applied when the demo data is seeded):
+
+```bash
+DEMO_USER_PASSWORD='choose-something-else' docker compose up --build
+```
+
+All demo data is synthetic. Do not put real tender documents into a demo-mode deployment.
+
+### Optional: draft with a model
+
+By default no model is called. To try model-drafted technical sections:
+
+**Local model (content stays on your machine/network).** Run any server that speaks the OpenAI-compatible
+chat-completions format (for example Ollama or vLLM), then:
+
+```bash
+AI_PROVIDER=local_openai_compatible \
+AI_ENDPOINT_URL=http://host.docker.internal:11434/v1/chat/completions \
+AI_MODEL=<your-model-name> \
+docker compose up --build
+```
+
+`AI_ENDPOINT_URL` must be a loopback address, a private address, or a service name on the deployment's
+own network; anything else is refused. Then sign in as the admin and choose **Local model** under Admin →
+provider settings.
+
+**External provider.** Needs all of: `AI_PROVIDER=openai_compatible`, `AI_ALLOW_EXTERNAL_INFERENCE=true`,
+`AI_API_KEY`, an HTTPS endpoint on the built-in host allowlist (`src/server/security/ssrf.ts`), and the
+tenant admin enabling external inference in Admin. Tender content then leaves your deployment; confirm
+that is permitted first.
+
+In both cases a model drafts **technical sections only**, and its output is rejected (falling back to
+the template) if it cites evidence that does not exist or contains pricing.
+
+## Verify
+
+```bash
+docker compose run --rm tools npm ci                  # first time only
+docker compose run --rm tools npm run verify          # typecheck + lint + tests (SQLite) + tests (PostgreSQL) + build
+```
+
+Individual steps:
+
+```bash
+docker compose run --rm tools npm run typecheck
+docker compose run --rm tools npm run lint
+docker compose run --rm tools npm test                # SQLite
+docker compose run --rm tools npm run test:postgres   # same suite on PostgreSQL, RLS enforced
+docker compose run --rm tools npm run build
+```
+
+The PostgreSQL run creates a fresh database per test file on the throwaway `testdb` service, migrates it
+as the owner, and connects the application as the restricted role.
+
+## Operations commands
+
+```bash
+npm run db:migrate              # apply migrations
+npm run retention:purge         # report what the retention policy would remove (dry run)
+npm run retention:purge -- --apply
+npm run audit:verify            # verify every tenant's audit hash chain; non-zero exit if broken
+```
+
+Inside the local stack, run them through the `migrate` image, which has the scripts and the owner
+connection, for example `docker compose run --rm migrate npx tsx scripts/verify-audit.ts`.
+
+## Configuration
+
+Every variable is listed with a safe placeholder in [.env.example](.env.example). In production the app
+refuses to start if `SESSION_SECRET` or `FILE_TOKEN_SECRET` is missing, shorter than 32 characters, a
+placeholder, or identical to the other; if `DB_DIALECT` is not `postgres`; or if `APP_BASE_URL` is not
+HTTPS (plain HTTP is accepted for localhost only).
+
+Production reference: [deploy/README.md](deploy/README.md) and [deploy/docker-compose.yml](deploy/docker-compose.yml).
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `src/app/api/` | HTTP API (documented in [OPENAPI.yaml](OPENAPI.yaml)) |
+| `src/server/` | Auth, database adapters, security guards, services (orchestrator, estimator, exporter, audit, privacy) |
+| `src/components/`, `src/app/` | UI |
+| `migrations/postgres/`, `migrations/sqlite/` | Schema (see [docs/ERD.md](docs/ERD.md)) |
+| `tests/` | Unit, integration, security and end-to-end tests |
+| `deploy/` | Dockerfile, production-reference compose, database role bootstrap |
+| `RUNBOOKS/` | Backup/restore, deployment/rollback, incident response, key rotation, data-subject requests |
+| `ADR/` | Architecture decision records |
+
+## Known limitations
+
+- **No OCR.** Scanned PDF pages without a text layer are reported as unread; they are not transcribed.
+- **Malware scanning is heuristic only** (signatures for executables, EICAR, macros, PDF JavaScript).
+  `MALWARE_SCANNER=clamav_icap` is accepted as a setting but no scanner integration exists.
+- **Uploads are not encrypted by the application.** Use encrypted volumes or object storage.
+- **Rate limits and login throttling are in memory, per instance.** They are not shared across replicas.
+- **No SSO, no MFA, no self-service password reset.** An admin resets passwords.
+- **Knowledge retrieval is keyword matching**, not semantic search.
+- **Prompt-injection screening is a heuristic tripwire.** Containment comes from the model having no
+  tools and from the grounding guardrail, not from the filter.
+- **SQLite is for local tests only.** It has no Row-Level Security.
+- The UI is English; proposal content and exports support Arabic (right-to-left).

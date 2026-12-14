@@ -1,0 +1,1624 @@
+openapi: 3.0.3
+info:
+  title: BidForge AI API
+  version: 0.1.0
+  description: |
+    HTTP API of the BidForge AI application (Next.js route handlers under `src/app/api`).
+
+    Conventions that apply to every operation unless stated otherwise:
+    - **Authentication:** signed session cookie `bidforge_session` issued by `POST /api/auth/login`.
+      Missing, expired or revoked session returns `401`.
+    - **Authorization:** each operation lists the permission it requires (`x-permission`). A role without
+      it gets `403`. Every operation is scoped to the caller's tenant; an ID belonging to another tenant
+      returns `404`.
+    - **CSRF:** mutating requests (POST/PATCH/DELETE) must come from the application's own origin
+      (`Origin` / `Sec-Fetch-Site` check), otherwise `403`.
+    - **Validation:** request bodies are validated; failures return `400` with `{ "error": ... }`
+      (a string, or a field-error object).
+    - **Rate limits:** operations marked `x-rate-limit` are limited per user per minute and return `429`.
+      Limits are held in memory per application instance.
+    - API responses carry `Cache-Control: no-store` and `Content-Security-Policy: default-src 'none'`.
+
+    Roles and permissions are defined in `src/server/auth/session.ts`.
+servers:
+  - url: /
+tags:
+  - name: Auth
+  - name: Bids
+  - name: Files and requirements
+  - name: Drafting
+  - name: Commercial
+  - name: Approvals and export
+  - name: Knowledge
+  - name: Admin
+  - name: Audit
+  - name: System
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: bidforge_session
+  parameters:
+    BidId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    DocumentTypeQuery:
+      name: documentType
+      in: query
+      schema: { type: string, enum: [technical, commercial], default: technical }
+  responses:
+    BadRequest:
+      description: Invalid JSON or validation failure
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: No valid session
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Role lacks the required permission, or cross-origin request rejected
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found in the caller's tenant
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Request conflicts with current state
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    PayloadTooLarge:
+      description: Upload exceeds the size limit
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          description: Message string, or a field-error object for validation failures
+      required: [error]
+    Role:
+      type: string
+      enum: [admin, bid_owner, contributor, technical_reviewer, commercial_reviewer, executive_approver, auditor]
+    DocumentType:
+      type: string
+      enum: [technical, commercial]
+    ApprovalStage:
+      type: string
+      enum: [bid_owner, technical_reviewer, commercial_reviewer, executive_approver]
+    SessionUser:
+      type: object
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        name: { type: string }
+        tenantId: { type: string }
+        tenantName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        isDemoTenant: { type: boolean }
+    Snapshot:
+      type: object
+      description: Result of re-snapshotting a document after a change
+      properties:
+        documentType: { $ref: '#/components/schemas/DocumentType' }
+        bidVersionId: { type: string }
+        versionNumber: { type: integer }
+        contentHash: { type: string }
+        invalidatedApprovals: { type: integer }
+    ExportGate:
+      type: object
+      properties:
+        documentType: { $ref: '#/components/schemas/DocumentType' }
+        canExportFinal: { type: boolean }
+        reasons: { type: array, items: { type: string } }
+        requiredStages: { type: array, items: { type: string } }
+        approvedStages: { type: array, items: { type: string } }
+        missingStages: { type: array, items: { type: string } }
+        belowFloor: { type: boolean }
+        hasSignedMarginException: { type: boolean }
+        currentBidVersionId: { type: string, nullable: true }
+        currentVersionHash: { type: string, nullable: true }
+    ComplianceSummary:
+      type: object
+      properties:
+        documentType: { $ref: '#/components/schemas/DocumentType' }
+        findings:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              severity: { type: string, enum: [blocker, warning, info] }
+              category: { type: string }
+              title: { type: string }
+              rationale: { type: string }
+              sourceRef: { type: string }
+              status: { type: string }
+        blockerCount: { type: integer }
+        warningCount: { type: integer }
+        readinessPct: { type: integer }
+    DraftRunResult:
+      type: object
+      properties:
+        runId: { type: string }
+        sectionId: { type: string }
+        documentType: { $ref: '#/components/schemas/DocumentType' }
+        draftVersionId: { type: string }
+        isDemoOutput: { type: boolean, description: True when produced by the template engine }
+        generator: { type: string, enum: [template, model] }
+        modelFallbackReason:
+          type: string
+          nullable: true
+          description: Set when a model was configured but its output was not used
+        needsConfirmationCount: { type: integer }
+        injectionFlags: { type: array, items: { type: string } }
+    CreateBid:
+      type: object
+      required: [title, customerName, opportunityCode, deadline]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 200 }
+        customerName: { type: string, minLength: 2, maxLength: 200 }
+        opportunityCode: { type: string, minLength: 2, maxLength: 80 }
+        jurisdiction: { type: string, default: KSA }
+        deadline: { type: string, description: ISO date or date-time }
+        responseLanguage: { type: string, enum: [en, ar, bilingual], default: en }
+        currency: { type: string, default: SAR }
+        bidType: { type: string, default: IT_SI }
+        confidentiality: { type: string, enum: [internal, confidential, restricted], default: confidential }
+        crmNotes: { type: string, maxLength: 5000 }
+        companyProfileId: { type: string, nullable: true }
+        templateId: { type: string, nullable: true }
+        technicalTemplateId: { type: string, nullable: true }
+        commercialTemplateId: { type: string, nullable: true }
+    UpdateRequirement:
+      type: object
+      properties:
+        reviewStatus: { type: string, enum: [unreviewed, compliant, partial, exception, clarification, not_applicable] }
+        ownerId: { type: string, nullable: true, description: Must be an active member of the tenant }
+        responseText: { type: string, maxLength: 8000 }
+        riskLevel: { type: string, enum: [low, medium, high] }
+        mandatory: { type: boolean }
+        mappedSectionKey: { type: string, nullable: true }
+        mappedDocumentType: { type: string, enum: [technical, commercial, both] }
+    EstimateLine:
+      type: object
+      required: [id, roleCode, roleName, quantity, unitSellRate, unitCostRate]
+      properties:
+        id: { type: string }
+        roleCode: { type: string }
+        roleName: { type: string }
+        quantity: { type: string, pattern: '^\d+(\.\d{1,4})?$' }
+        unit: { type: string, enum: [day, hour, unit, milestone], default: day }
+        unitSellRate: { type: string, pattern: '^\d+(\.\d{1,4})?$' }
+        unitCostRate:
+          type: string
+          pattern: '^\d+(\.\d{1,4})?$'
+          description: Ignored for roles on the approved rate card; the server uses the card's cost.
+        discountPct: { type: string, default: '0' }
+        sourceRef: { type: string }
+    SaveEstimate:
+      type: object
+      required: [lineItems]
+      properties:
+        rateCardVersionId: { type: string, nullable: true, description: Must exist and be approved }
+        taxProfileId: { type: string, nullable: true }
+        overallDiscountPct: { type: string, default: '0' }
+        assumptions: { type: string, maxLength: 5000 }
+        exclusions: { type: string, maxLength: 5000 }
+        lineItems:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: '#/components/schemas/EstimateLine' }
+    ApprovalDecision:
+      type: object
+      required: [stage, decision, reason, bidVersionId, versionHash]
+      properties:
+        documentType: { $ref: '#/components/schemas/DocumentType' }
+        stage: { $ref: '#/components/schemas/ApprovalStage' }
+        decision: { type: string, enum: [approved, rejected, changes_requested] }
+        reason: { type: string, minLength: 3, maxLength: 2000 }
+        isExceptionApproval: { type: boolean, default: false }
+        bidVersionId: { type: string }
+        versionHash: { type: string }
+    ExportRequest:
+      type: object
+      required: [format]
+      properties:
+        documentType: { $ref: '#/components/schemas/DocumentType' }
+        format: { type: string, enum: [pdf, docx] }
+        mode: { type: string, enum: [final, draft_preview], default: final }
+    CreateKnowledgeAsset:
+      type: object
+      required: [title, category, content, sourceProvenance]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 200 }
+        category: { type: string }
+        tags: { type: array, items: { type: string }, maxItems: 20 }
+        confidentiality: { type: string, enum: [internal, confidential, restricted] }
+        allowedUse: { type: string }
+        expiryDate: { type: string, nullable: true }
+        conflictGroup: { type: string, nullable: true }
+        content: { type: string, minLength: 10, maxLength: 20000 }
+        sourceProvenance: { type: string, minLength: 3, maxLength: 300 }
+    UpdateKnowledgeAsset:
+      type: object
+      properties:
+        lifecycleStatus: { type: string, enum: [draft, review, approved, retired] }
+        content: { type: string, minLength: 10, maxLength: 20000 }
+        sourceProvenance: { type: string }
+        expiryDate: { type: string, nullable: true }
+    CompanyProfileInput:
+      type: object
+      required: [profileName, legalName, displayName]
+      properties:
+        profileName: { type: string }
+        legalName: { type: string }
+        displayName: { type: string }
+        registrationId: { type: string }
+        taxId: { type: string }
+        address: { type: string }
+        contactEmail: { type: string }
+        contactPhone: { type: string }
+        brandColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        headerText: { type: string }
+        footerText: { type: string }
+        coverSubtitle: { type: string }
+        showRegistrationId: { type: boolean, default: false }
+        showTaxId: { type: boolean, default: false }
+        showAddress: { type: boolean, default: true }
+        showContact: { type: boolean, default: true }
+        status: { type: string, enum: [draft, enabled, retired] }
+        isDefault: { type: boolean }
+    DocumentTemplateInput:
+      type: object
+      required: [name, layoutConfig]
+      properties:
+        name: { type: string }
+        clientSegment: { type: string }
+        industry: { type: string }
+        proposalType: { type: string }
+        documentScope: { type: string, enum: [technical, commercial, both] }
+        languageMode: { type: string, enum: [en, ar, bilingual] }
+        status: { type: string, enum: [draft, approved, retired] }
+        isDefault: { type: boolean }
+        sourceDocxName: { type: string, nullable: true }
+        layoutConfig:
+          type: object
+          description: Page size, margins, fonts, heading/date/currency/citation styles and the section list (see TemplateConfigSchema in src/lib/types.ts)
+
+security:
+  - sessionCookie: []
+
+paths:
+  /api/health:
+    get:
+      tags: [System]
+      summary: Liveness and readiness probe
+      security: []
+      responses:
+        '200':
+          description: Database reachable and schema current
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { status: { type: string, enum: [ok] } }
+        '503':
+          description: Database unreachable or migrations pending
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in and receive the session cookie
+      description: |
+        Rate limited per target account (10/min) and per client address (30/min). Five consecutive wrong
+        passwords lock the account for 15 minutes. All failures, including a locked or disabled account
+        and a demo account while demo mode is off, return the same generic `401`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: 'Signed in; `Set-Cookie: bidforge_session` (HttpOnly, SameSite=Lax, 8 hours)'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { user: { $ref: '#/components/schemas/SessionUser' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Invalid email or password (generic)
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out and revoke every session of the user on the server
+      responses:
+        '200': { description: Cookie cleared }
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Current session
+      responses:
+        '200':
+          description: Session context
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { user: { $ref: '#/components/schemas/SessionUser' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Self-service password change (requires current password; clears first-login temporary password flag)
+      responses:
+        '200': { description: Password updated and fresh session issued }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/mfa/enroll:
+    post:
+      tags: [Auth]
+      summary: Start TOTP MFA enrollment for the current user
+      responses:
+        '200': { description: TOTP secret and otpauth URI }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/mfa/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm TOTP MFA enrollment and generate one-time recovery codes
+      responses:
+        '200': { description: MFA enabled and one-time recovery codes returned once }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/mfa/verify:
+    post:
+      tags: [Auth]
+      summary: Complete MFA login challenge with a TOTP or one-time recovery code
+      security: []
+      responses:
+        '200': { description: Session cookie issued }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/bids:
+    get:
+      tags: [Bids]
+      summary: List bids of the tenant
+      x-permission: bid:read
+      responses:
+        '200':
+          description: '`{ bids: [...] }` with owner name, requirement count and unreviewed mandatory count'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Bids]
+      summary: Create a bid with its technical and commercial documents
+      x-permission: bid:write
+      x-rate-limit: 30/min
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBid' }
+      responses:
+        '201': { description: '`{ bid }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/bids/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Bids]
+      summary: Bid detail
+      description: Returns the bid with versions, source files, requirements, sections, latest estimate, approvals, findings and both export gates. Read-only.
+      x-permission: bid:read
+      responses:
+        '200': { description: Bid detail object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Bids]
+      summary: Change the bid's company profile or document template
+      description: Re-snapshots the affected document(s) and invalidates their approvals.
+      x-permission: bid:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                companyProfileId: { type: string }
+                templateId: { type: string }
+                documentType: { $ref: '#/components/schemas/DocumentType' }
+                technicalTemplateId: { type: string }
+                commercialTemplateId: { type: string }
+      responses:
+        '200': { description: 'Updated, with snapshot result' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/branding-preview:
+    get:
+      tags: [Bids]
+      summary: Cover and header/footer branding preview
+      x-permission: bid:read
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+        - name: profileId
+          in: query
+          schema: { type: string }
+          description: Preview a different enabled profile
+      responses:
+        '200': { description: '`{ branding, previewHtml }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/preview:
+    get:
+      tags: [Bids]
+      summary: HTML preview of one document
+      x-permission: bid:read
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+        - $ref: '#/components/parameters/DocumentTypeQuery'
+      responses:
+        '200': { description: '`{ documentType, html, canExportFinal }` (HTML is server-escaped)' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/bids/{id}/files:
+    post:
+      tags: [Files and requirements]
+      summary: Upload a tender file
+      description: |
+        `multipart/form-data`. Allowed: .pdf, .docx, .xlsx, .txt up to `MAX_UPLOAD_BYTES` (default 10 MB).
+        The body is read with a hard cap before parsing. Rejected files are audited. Uploading a file with
+        an existing name creates a new version and marks the old version's requirements stale.
+      x-permission: file:upload
+      x-rate-limit: 20/min
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                sourceType: { type: string, default: rfp }
+                classification: { type: string, default: confidential }
+                allowedReuse: { type: string, enum: ['true', 'false'] }
+      responses:
+        '201': { description: '`{ file }`' }
+        '400':
+          description: Not multipart, missing file, or file rejected by inspection (`{ error, scanStatus }`)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/bids/{id}/files/{fileId}/process:
+    post:
+      tags: [Files and requirements]
+      summary: Parse a file and extract requirements (rule-based)
+      description: |
+        Extracts text, then captures requirement sentences by rule. At most 200 requirements per file are
+        imported; `droppedCount` reports any beyond that. Processing a file again adds nothing
+        (`alreadyProcessed: true`). New requirements re-snapshot both documents.
+      x-permission: file:upload
+      x-rate-limit: 20/min
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+        - name: fileId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Parsed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [parsed] }
+                  pages: { type: integer }
+                  ocrUsed: { type: boolean, description: True when pages without a text layer were found (they are not read) }
+                  ocrNote: { type: string, nullable: true }
+                  runId: { type: string }
+                  insertedCount: { type: integer }
+                  droppedCount: { type: integer }
+                  alreadyProcessed: { type: boolean }
+                  injectionFlags: { type: array, items: { type: string } }
+                  snapshots:
+                    nullable: true
+                    type: object
+                    properties:
+                      technical: { $ref: '#/components/schemas/Snapshot' }
+                      commercial: { $ref: '#/components/schemas/Snapshot' }
+        '400': { description: File did not pass inspection }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { description: File could not be parsed }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/bids/{id}/requirements:
+    get:
+      tags: [Files and requirements]
+      summary: List requirements of a bid
+      x-permission: bid:read
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      responses:
+        '200': { description: '`{ requirements }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/requirements/map:
+    post:
+      tags: [Files and requirements]
+      summary: Re-map all requirements to proposal sections
+      description: Applied atomically, audited, and re-snapshots both documents (invalidating approvals).
+      x-permission: draft:edit
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      responses:
+        '200': { description: '`{ snapshots, mappedCount, unmappedCount, mappings }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/requirements/{requirementId}:
+    patch:
+      tags: [Files and requirements]
+      summary: Update a requirement (status, owner, response, mapping)
+      description: Clears the stale flag and re-snapshots both documents.
+      x-permission: draft:edit
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+        - name: requirementId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateRequirement' }
+      responses:
+        '200': { description: Updated requirement and snapshots }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/bids/{id}/draft-runs:
+    post:
+      tags: [Drafting]
+      summary: Generate drafts for sections
+      description: |
+        Uses the deterministic template engine unless a model provider is configured and selected, in
+        which case technical sections go through the model and the grounding guardrail. Commercial
+        sections always use the template engine. Blocked while the tenant kill switch is on.
+      x-permission: draft:run
+      x-rate-limit: 20/min
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                documentType: { type: string, enum: [technical, commercial, all], default: all }
+                sectionKeys: { type: array, items: { type: string }, maxItems: 25 }
+      responses:
+        '201':
+          description: Runs completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runs:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/DraftRunResult'
+                        - type: object
+                          properties: { sectionKey: { type: string } }
+                  snapshots: { type: object }
+                  snapshot: { nullable: true, type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/bids/{id}/sections:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    post:
+      tags: [Drafting]
+      summary: Add a section to a document
+      x-permission: draft:edit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                documentType: { $ref: '#/components/schemas/DocumentType' }
+                title: { type: string, minLength: 2, maxLength: 180 }
+                sectionNumber: { type: string }
+                isOptional: { type: boolean, default: true }
+                rtlDirection: { type: string, enum: [ltr, rtl], default: ltr }
+      responses:
+        '201': { description: '`{ sectionId, sectionKey, documentType, snapshot }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Drafting]
+      summary: Rename, renumber, reorder or change direction of a section
+      x-permission: draft:edit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sectionId]
+              properties:
+                sectionId: { type: string }
+                title: { type: string }
+                sectionNumber: { type: string }
+                isOptional: { type: boolean }
+                rtlDirection: { type: string, enum: [ltr, rtl] }
+                moveDirection: { type: string, enum: [up, down] }
+      responses:
+        '200': { description: 'Updated, with snapshot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Drafting]
+      summary: Delete a section (not the last one of a document)
+      x-permission: draft:edit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sectionId]
+              properties: { sectionId: { type: string } }
+      responses:
+        '200': { description: 'Deleted, with snapshot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/sections/{sectionId}:
+    patch:
+      tags: [Drafting]
+      summary: Save a human edit of a section
+      description: |
+        Stores a new version, re-derives its citations and re-snapshots the document. Text that cites an
+        ID which is not an approved knowledge asset of the tenant or a source file of this bid is refused
+        with `400`.
+      x-permission: draft:edit
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+        - name: sectionId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 40000 }
+                rtlDirection: { type: string, enum: [ltr, rtl] }
+      responses:
+        '200': { description: '`{ ok: true, snapshot }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/sections/{sectionId}/regenerate:
+    post:
+      tags: [Drafting]
+      summary: Regenerate one section and return old and new text for comparison
+      x-permission: draft:run
+      x-rate-limit: 20/min
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+        - name: sectionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Regenerated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/DraftRunResult'
+                  - type: object
+                    properties:
+                      previousContent: { type: string }
+                      newContent: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/bids/{id}/knowledge-toggle:
+    post:
+      tags: [Drafting]
+      summary: Exclude or re-include a knowledge asset for this bid
+      x-permission: draft:edit
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assetId, disabled]
+              properties:
+                assetId: { type: string }
+                disabled: { type: boolean }
+      responses:
+        '200': { description: Updated }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/runs/{runId}:
+    get:
+      tags: [Drafting]
+      summary: Record of one extraction or drafting run
+      x-permission: bid:read
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: '`{ run }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/bids/{id}/boq:
+    post:
+      tags: [Estimates]
+      summary: Extract BOQ line items from uploaded bid documents and mandatory requirements
+      parameters: [{ $ref: '#/components/parameters/BidId' }]
+      responses:
+        '200': { description: Extracted BOQ line items }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/estimates:
+    post:
+      tags: [Commercial]
+      summary: Save the commercial estimate
+      description: |
+        All arithmetic is done on the server with decimal arithmetic. For roles on the approved rate card
+        the cost rate is taken from the card and the submitted value is ignored (`costSource: rate_card`);
+        other lines keep the submitted cost and are flagged `costSource: manual`, which blocks final
+        export without an executive exception. Re-snapshots the commercial document.
+      x-permission: estimate:write
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveEstimate' }
+      responses:
+        '201':
+          description: '`{ estimate, computed, snapshot, manualCostLineCount }`; `computed` has line items, subtotal, discountTotal, taxableAmount, taxAmount, withholdingTaxAmount, totalPrice, deliveryCost, grossMarginPct, markupPct, marginFloorPct, belowFloor, requiresConfirmation'
+        '400':
+          description: Validation failure, unknown or unapproved rate card version, or invalid rate/discount
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/compliance:
+    post:
+      tags: [Commercial]
+      summary: Run the deterministic compliance check and store its findings
+      x-permission: bid:read
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                documentType: { $ref: '#/components/schemas/DocumentType' }
+      responses:
+        '200':
+          description: One summary when `documentType` is given, otherwise `{ technical, commercial, findings, ... }`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ComplianceSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/bids/{id}/approvals:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Approvals and export]
+      summary: Approvals and export-gate state (read-only)
+      x-permission: bid:read
+      parameters:
+        - $ref: '#/components/parameters/DocumentTypeQuery'
+      responses:
+        '200':
+          description: Approvals and gates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approvals: { type: array, items: { type: object } }
+                  exportGate: { $ref: '#/components/schemas/ExportGate' }
+                  technicalExportGate: { $ref: '#/components/schemas/ExportGate' }
+                  commercialExportGate: { $ref: '#/components/schemas/ExportGate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Approvals and export]
+      summary: Record an approval decision for a stage
+      description: |
+        Requires the permission of the stage (`approve:bid_owner`, `approve:technical`,
+        `approve:commercial`, `approve:executive`). The document is re-snapshotted first; if the submitted
+        `bidVersionId`/`versionHash` is no longer current the request fails with `409` and the client must
+        reload. A person who already approved another stage of the same version gets `409`
+        (separation of duties).
+      x-permission: bid:read + stage permission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalDecision' }
+      responses:
+        '201': { description: '`{ approvalId, documentType, exportGate, technicalExportGate, commercialExportGate }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Role may not sign this stage }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Version mismatch, or separation-of-duties violation' }
+  /api/bids/{id}/exports:
+    post:
+      tags: [Approvals and export]
+      summary: Generate a PDF or DOCX
+      description: |
+        `draft_preview` is always allowed and watermarked. `final` additionally needs `export:final` and
+        a passing export gate: all required approvals on the live content hash, no blockers
+        (unreviewed mandatory requirements, empty sections, `[NEEDS CONFIRMATION]` markers, missing
+        estimate, margin or manual-cost exception). Denials are audited.
+      x-permission: export:draft (and export:final for mode final)
+      x-rate-limit: 20/min
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExportRequest' }
+      responses:
+        '201':
+          description: '`{ exportId, documentType, fileName, contentHash, isDraftWatermark, brandingSnapshotId, downloadUrl }`; the URL carries a token valid for 5 minutes'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: 'Role cannot export final, or gate blocked (`{ error, reasons: [...] }`)'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/bids/{id}/exports/{exportId}/download:
+    get:
+      tags: [Approvals and export]
+      summary: Download an export
+      description: Needs the session and the short-lived `token` bound to this tenant and export.
+      x-permission: export:draft
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+        - name: exportId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: File
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'Invalid or expired token, or missing permission' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/knowledge:
+    get:
+      tags: [Knowledge]
+      summary: List knowledge assets
+      x-permission: knowledge:read
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, review, approved, retired] }
+      responses:
+        '200': { description: '`{ assets }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Knowledge]
+      summary: Create a knowledge asset (starts as draft)
+      x-permission: knowledge:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateKnowledgeAsset' }
+      responses:
+        '201': { description: '`{ asset }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/knowledge/{assetId}:
+    patch:
+      tags: [Knowledge]
+      summary: Edit content, change lifecycle status or expiry
+      description: |
+        Editing `content` needs `knowledge:write`; setting `approved` needs `knowledge:approve`. Editing
+        the content of an approved asset without approving in the same request moves it to `review`, which
+        removes it from retrieval until re-approved.
+      x-permission: knowledge:write or knowledge:approve
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateKnowledgeAsset' }
+      responses:
+        '200': { description: '`{ asset }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      summary: List users of the tenant
+      x-permission: admin:manage
+      responses:
+        '200': { description: '`{ users: [{ id, email, name, is_active, locked_until, role, member_since }] }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin]
+      summary: Create a user
+      x-permission: admin:manage
+      x-rate-limit: 30/min
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, name, role]
+              properties:
+                email: { type: string, format: email }
+                name: { type: string, minLength: 2, maxLength: 120 }
+                role: { $ref: '#/components/schemas/Role' }
+      responses:
+        '201': { description: '`{ userId, temporaryPassword, note }`; the temporary password is returned once' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Email address cannot be added (already in use) }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    patch:
+      tags: [Admin]
+      summary: Change role, activate/deactivate, unlock or reset password
+      description: Role change, deactivation and password reset end every session of that user.
+      x-permission: admin:manage
+      x-rate-limit: 30/min
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId: { type: string }
+                role: { $ref: '#/components/schemas/Role' }
+                isActive: { type: boolean }
+                resetPassword: { type: boolean, enum: [true] }
+                unlock: { type: boolean, enum: [true] }
+      responses:
+        '200': { description: '`{ ok: true }`, plus `temporaryPassword` and `note` after a reset' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Would remove the last active admin, or your own admin access' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/admin/settings:
+    get:
+      tags: [Admin]
+      summary: Tenant settings
+      x-permission: admin:manage
+      responses:
+        '200': { description: '`{ users, providerConfig, approvalPolicy, retentionPolicy, ruleVersions }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Admin]
+      summary: Update provider policy, approval policy, retention policy, or approve a rule version
+      description: Changes are audited with the values set (never secrets).
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                providerConfig:
+                  type: object
+                  required: [providerType, modelName, dataRegion, allowExternalInference, trainingOptOut, maxTokensPerRun, killSwitch]
+                  properties:
+                    providerType: { type: string, enum: [demo_deterministic, local_openai_compatible, openai_compatible] }
+                    modelName: { type: string }
+                    dataRegion: { type: string }
+                    endpointUrl: { type: string, nullable: true, description: External endpoints must be HTTPS on the host allowlist }
+                    allowExternalInference: { type: boolean }
+                    trainingOptOut: { type: boolean }
+                    maxTokensPerRun: { type: integer, minimum: 256, maximum: 32000 }
+                    killSwitch: { type: boolean }
+                approvalPolicy:
+                  type: object
+                  required: [marginFloorPct, allowException]
+                  properties:
+                    marginFloorPct: { type: string, pattern: '^\d+(\.\d{1,2})?$' }
+                    allowException: { type: boolean }
+                retentionPolicy:
+                  type: object
+                  required: [sourceDays, derivedDays, exportDays, legalHold]
+                  properties:
+                    sourceDays: { type: integer, minimum: 1, maximum: 3650 }
+                    derivedDays: { type: integer, minimum: 1, maximum: 3650 }
+                    exportDays: { type: integer, minimum: 1, maximum: 3650 }
+                    legalHold: { type: boolean }
+                approveRuleVersionId: { type: string }
+      responses:
+        '200': { description: '`{ ok: true }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/rate-cards:
+    get:
+      tags: [Admin]
+      summary: Rate cards with their versions
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ rateCards }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Admin]
+      summary: Publish a new rate card version
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rateCardId, roles]
+              properties:
+                rateCardId: { type: string }
+                approveImmediately: { type: boolean, default: false }
+                roles:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [roleCode, roleName, unitSellRate, unitCostRate]
+                    properties:
+                      roleCode: { type: string }
+                      roleName: { type: string }
+                      unit: { type: string, enum: [day, hour, unit, milestone] }
+                      unitSellRate: { type: string }
+                      unitCostRate: { type: string }
+      responses:
+        '201': { description: '`{ versionId, versionNumber }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/company-profiles:
+    get:
+      tags: [Admin]
+      summary: List company profiles
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ profiles }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin]
+      summary: Create a company profile
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyProfileInput' }
+      responses:
+        '201': { description: '`{ profile }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Admin]
+      summary: Update a company profile (creates a new profile version)
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [id]
+                  properties: { id: { type: string } }
+                - $ref: '#/components/schemas/CompanyProfileInput'
+      responses:
+        '200': { description: Updated profile }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/company-profiles/{id}/logo:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Admin]
+      summary: Current logo of a profile
+      description: Served with `nosniff` and a sandboxing Content-Security-Policy.
+      x-permission: bid:read
+      responses:
+        '200':
+          description: Image bytes
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Admin]
+      summary: Upload a logo
+      description: PNG, JPEG or SVG, up to 2 MB and 2048 px. Remote URLs are not accepted. SVG with active content or external references is rejected.
+      x-permission: admin:manage
+      x-rate-limit: 20/min
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo: { type: string, format: binary }
+      responses:
+        '201': { description: Logo stored; new profile version created }
+        '400': { description: 'Not multipart, missing field, or file rejected (`{ error, scanStatus }`)' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/admin/templates:
+    get:
+      tags: [Admin]
+      summary: List document templates
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ templates }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin]
+      summary: Create a document template
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocumentTemplateInput' }
+      responses:
+        '201': { description: '`{ template }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Admin]
+      summary: Update a template (publishes a new template version)
+      description: Bids using the template see a changed content hash, so their approvals no longer count.
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              description: '`id` plus any fields of DocumentTemplateInput'
+              properties: { id: { type: string } }
+      responses:
+        '200': { description: Updated template }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/templates/analyze-docx:
+    post:
+      tags: [Admin]
+      summary: Analyse a reference .docx and propose a template structure
+      description: The file is inspected like any upload and is not stored.
+      x-permission: admin:manage
+      x-rate-limit: 20/min
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { description: Proposed layout and section list }
+        '400': { description: 'Not multipart, not a .docx, or file rejected' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { description: Document structure could not be analysed }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/admin/dsr:
+    get:
+      tags: [Admin]
+      summary: Data-subject requests and incidents (latest 500)
+      x-permission: admin:manage
+      responses:
+        '200': { description: '`{ records }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin]
+      summary: Log a data-subject request or incident
+      x-permission: admin:manage
+      x-rate-limit: 30/min
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recordType, subjectRef]
+              properties:
+                recordType: { type: string, enum: [incident, dsr_export, dsr_delete] }
+                subjectRef: { type: string, description: Account email or user ID (or a short incident title) }
+                notes: { type: string, maxLength: 2000 }
+      responses:
+        '201': { description: '`{ id, status, legalHoldActive }`; status is `open` or `blocked_legal_hold`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    patch:
+      tags: [Admin]
+      summary: Fulfil or update a request
+      description: |
+        `fulfil` on `dsr_export` returns the account holder's data in `export` and completes the request.
+        `fulfil` on `dsr_delete` irreversibly pseudonymises the account. Both apply only to user accounts
+        of the tenant. Other actions record a status with a note.
+      x-permission: admin:manage
+      x-rate-limit: 30/min
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, action, resolutionNote]
+              properties:
+                id: { type: string }
+                action: { type: string, enum: [fulfil, in_progress, rejected, closed] }
+                resolutionNote: { type: string, minLength: 3, maxLength: 2000 }
+      responses:
+        '200': { description: '`{ id, status, export? }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: 'Record not found, or no account matches the subject reference' }
+        '409': { description: 'Already closed, legal hold active, or attempt to erase own account' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/audit:
+    get:
+      tags: [Audit]
+      summary: Latest 200 audit events and chain verification
+      x-permission: audit:read
+      parameters:
+        - name: eventType
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Events and integrity result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events: { type: array, items: { type: object } }
+                  integrity:
+                    type: object
+                    properties:
+                      valid: { type: boolean }
+                      totalEvents: { type: integer }
+                      brokenAtEventId: { type: string }
+                      reason: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/account/preferences:
+    patch:
+      tags: [Account]
+      summary: Persist user preferred interface language (en | ar)
+      responses:
+        '200': { description: Preference updated }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/bids/{id}/boq:
+    get:
+      tags: [BOQ]
+      summary: Fetch latest normalized BOQ revision, items, validations, and separated obligations (internal costs redacted for non-commercial readers)
+      x-permission: bid:read
+      responses:
+        '200': { description: Normalized BOQ payload }
+    post:
+      tags: [BOQ]
+      summary: Extract BOQ items from sources and keep contractual obligations separate
+      x-permission: estimate:write
+      responses:
+        '200': { description: Extracted BOQ revision and obligations }
+    patch:
+      tags: [BOQ]
+      summary: Add/update BOQ item, validate revision, or explicitly convert an obligation to a BOQ cost item
+      x-permission: estimate:write
+      responses:
+        '200': { description: Updated BOQ payload }
+
+  /api/bids/{id}/boq/export-xlsx:
+    get:
+      tags: [BOQ]
+      summary: Export multi-sheet XLSX workbook with live Excel formulas (internal costing sheet gated by RBAC)
+      x-permission: bid:read
+      responses:
+        '200': { description: XLSX workbook binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/bids/{id}/bid-no-bid:
+    get:
+      tags: [BidNoBid]
+      summary: Retrieve Bid/No-Bid qualification assessment
+      x-permission: bid:read
+      responses:
+        '200': { description: Assessment record }
+    post:
+      tags: [BidNoBid]
+      summary: Score 5-criterion Bid/No-Bid assessment
+      x-permission: bid:write
+      responses:
+        '200': { description: Scored assessment }
+    patch:
+      tags: [BidNoBid]
+      summary: Record authorized Bid or No-Bid decision
+      x-permission: approve:bid_owner
+      responses:
+        '200': { description: Decision recorded }
+
+  /api/bids/{id}/scenarios:
+    get:
+      tags: [Commercial]
+      summary: Compute deterministic cost breakdown and 5%-20% gross-margin scenarios (commercial/admin roles only)
+      x-permission: estimate:write
+      responses:
+        '200': { description: Scenarios payload }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/suppliers:
+    get:
+      tags: [Suppliers]
+      summary: List tenant-scoped suppliers
+      x-permission: bid:read
+      responses:
+        '200': { description: Supplier list }
+    post:
+      tags: [Suppliers]
+      summary: Register a supplier in tenant directory
+      x-permission: estimate:write
+      responses:
+        '201': { description: Supplier created }
+
+  /api/bids/{id}/quotes:
+    get:
+      tags: [Suppliers]
+      summary: Compare supplier quotations for a bid (commercial/admin roles only)
+      x-permission: estimate:write
+      responses:
+        '200': { description: Quotes list }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Suppliers]
+      summary: Record supplier quotation with deterministic total_price
+      x-permission: estimate:write
+      responses:
+        '201': { description: Quote created }
+    patch:
+      tags: [Suppliers]
+      summary: Select winning supplier quote and optionally apply subcontractor cost to BOQ item
+      x-permission: estimate:write
+      responses:
+        '200': { description: Quote selected }
+
+  /api/bids/{id}/contract-risks:
+    get:
+      tags: [ContractRisk]
+      summary: List extracted contract risk findings
+      x-permission: bid:read
+      responses:
+        '200': { description: Findings list }
+    post:
+      tags: [ContractRisk]
+      summary: Analyze uploaded tender sources for EN/AR contract risk clauses
+      x-permission: bid:write
+      responses:
+        '200': { description: Analyzed findings }
+    patch:
+      tags: [ContractRisk]
+      summary: Update finding review status or mitigation
+      x-permission: bid:write
+      responses:
+        '200': { description: Updated findings }
+
+  /api/bids/{id}/epc:
+    get:
+      tags: [EPC]
+      summary: List EPC registers (WBS, deliverables, procurement, equipment, milestones, interfaces, risks)
+      x-permission: bid:read
+      responses:
+        '200': { description: EPC register items }
+    post:
+      tags: [EPC]
+      summary: Add EPC register item
+      x-permission: bid:write
+      responses:
+        '201': { description: EPC item created }
+    delete:
+      tags: [EPC]
+      summary: Delete EPC register item
+      x-permission: bid:write
+      responses:
+        '200': { description: Deleted }
+
+  /api/admin/industry-packs:
+    get:
+      tags: [Admin]
+      summary: List configurable industry packs
+      x-permission: bid:read
+      responses:
+        '200': { description: Industry packs }
+    post:
+      tags: [Admin]
+      summary: Create or update tenant industry pack configuration
+      x-permission: admin:manage
+      responses:
+        '200': { description: Saved pack }
+
+  /api/compliance/standards:
+    get:
+      tags: [Compliance]
+      summary: List regulatory standards applicability matrix (advisory governance tracking only)
+      x-permission: bid:read
+      responses:
+        '200': { description: Standards registry }
+    post:
+      tags: [Compliance]
+      summary: Create or update regulatory standard applicability record
+      x-permission: admin:manage
+      responses:
+        '200': { description: Saved standard }
+
+  /api/bids/{id}/files/{fileId}/diff:
+    get:
+      tags: [Files]
+      summary: Diff superseded source file versions (addendum comparison)
+      x-permission: bid:read
+      responses:
+        '200': { description: Addendum diff result }
+
+  /api/bids/{id}/assistant:
+    post:
+      tags: [AI]
+      summary: Read-only grounded Tender Assistant across tender files, BOQ items, and approved knowledge
+      x-permission: draft:run
+      responses:
+        '200': { description: Grounded answer with citations }

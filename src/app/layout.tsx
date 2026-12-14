@@ -1,0 +1,36 @@
+import type { Metadata, Viewport } from 'next';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: {
+    default: 'BidForge AI — Governed proposal and tender workspace',
+    template: '%s · BidForge AI',
+  },
+  description:
+    'Turn tender documents and approved company knowledge into sourced technical and commercial proposals, ready for human review. Requirement traceability, server-side SAR estimation and approval-gated export.',
+  applicationName: 'BidForge AI',
+  // A private, authenticated workspace: keep it out of search indexes.
+  robots: { index: false, follow: false },
+};
+
+// The CSP middleware issues a per-request script nonce, so nothing may be prerendered.
+export const dynamic = 'force-dynamic';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#33599a',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" dir="ltr" data-scroll-behavior="smooth">
+      <body className="min-h-dvh antialiased">
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
+        {children}
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,359 @@
+'use client';
+
+import React, { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, FileCheck2, FlaskConical, GitBranch, Stamp } from 'lucide-react';
+import { Alert } from './ui/Alert';
+import { BrandMark } from './ui/BrandMark';
+import { Button } from './ui/Button';
+import { TextField } from './ui/FormField';
+import { apiErrorText, humanize, readJson } from './ui/cx';
+
+export interface DemoAccount {
+  email: string;
+  role: string;
+  name: string;
+  tenant: string;
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const POINTS = [
+  {
+    icon: FileCheck2,
+    title: 'Every requirement traced',
+    body: 'Tender clauses are extracted with their source file and page, then mapped to the proposal section that answers them.',
+  },
+  {
+    icon: GitBranch,
+    title: 'Drafts tied to approved evidence',
+    body: 'Sections cite your approved knowledge library. Anything without a source is marked for confirmation.',
+  },
+  {
+    icon: Stamp,
+    title: 'Nothing leaves without sign-off',
+    body: 'Technical and commercial documents are approved separately, and an edit withdraws the approvals it affects.',
+  },
+];
+
+export function LoginForm({
+  demoAccounts = [],
+  demoPassword,
+}: {
+  /** Listed only when the server runs in demo mode. */
+  demoAccounts?: DemoAccount[];
+  /** Enables one-click persona sign-in when the demo password is known to the server. */
+  demoPassword?: string;
+}) {
+  const router = useRouter();
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+
+  async function submitLogin(loginEmail: string, loginPassword: string, pendingKey: string) {
+    setError(null);
+    setPending(pendingKey);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+      const data = (await readJson(res)) as {
+        mfaRequired?: boolean;
+        challengeToken?: string;
+        user?: { mustChangePassword?: boolean; isDemoTenant?: boolean; mfaRequired?: boolean; mfaEnabled?: boolean };
+      } | null;
+      if (!res.ok) {
+        setError(
+          res.status === 429
+            ? apiErrorText(data, 'Too many sign-in attempts. Wait a few minutes and try again.')
+            : apiErrorText(data, 'That email and password don’t match. Check them and try again.')
+        );
+        return;
+      }
+      if (data?.mfaRequired && data.challengeToken) {
+        setChallengeToken(data.challengeToken);
+        setMfaCode('');
+        return;
+      }
+      if (
+        data?.user?.mustChangePassword ||
+        (!data?.user?.isDemoTenant && data?.user?.mfaRequired && !data?.user?.mfaEnabled)
+      ) {
+        router.push('/account');
+        router.refresh();
+        return;
+      }
+      router.push('/dashboard');
+      router.refresh();
+    } catch {
+      setError('We couldn’t reach the server. Check your connection and try again.');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function handleMfaSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!challengeToken) return;
+    const trimmed = mfaCode.trim();
+    if (!trimmed) {
+      setError('Enter your 6-digit authenticator code or a one-time recovery code.');
+      return;
+    }
+    setError(null);
+    setPending('mfa');
+    try {
+      const res = await fetch('/api/auth/mfa/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeToken, code: trimmed }),
+      });
+      const data = (await readJson(res)) as {
+        user?: { mustChangePassword?: boolean; isDemoTenant?: boolean; mfaRequired?: boolean; mfaEnabled?: boolean };
+      } | null;
+      if (!res.ok) {
+        setError(apiErrorText(data, 'Invalid verification code. Try again.'));
+        return;
+      }
+      if (data?.user?.mustChangePassword) {
+        router.push('/account');
+        router.refresh();
+        return;
+      }
+      router.push('/dashboard');
+      router.refresh();
+    } catch {
+      setError('We couldn’t reach the server. Check your connection and try again.');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = email.trim();
+    const eErr = !trimmed ? 'Enter your work email.' : !EMAIL_PATTERN.test(trimmed) ? 'Enter a valid email address, like name@company.com.' : null;
+    const pErr = !password ? 'Enter your password.' : null;
+    setEmailError(eErr);
+    setPasswordError(pErr);
+    if (eErr || pErr) return;
+    void submitLogin(trimmed, password, 'form');
+  }
+
+  function handlePersona(acc: DemoAccount) {
+    setEmail(acc.email);
+    setEmailError(null);
+    setPasswordError(null);
+    if (demoPassword) {
+      setPassword(demoPassword);
+      void submitLogin(acc.email, demoPassword, acc.email);
+    } else {
+      setPassword('');
+      passwordRef.current?.focus();
+    }
+  }
+
+  const busy = pending !== null;
+  const tenants = Array.from(new Set(demoAccounts.map((a) => a.tenant)));
+
+  return (
+    <main id="main-content" className="min-h-dvh bg-canvas grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {/* Product statement */}
+      <section className="relative hidden lg:flex flex-col justify-between bg-brand-950 text-white px-12 xl:px-16 py-12 overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 opacity-[0.07] bg-[radial-gradient(circle_at_1px_1px,#ffffff_1px,transparent_0)] bg-[length:22px_22px]"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -top-40 -end-40 w-[34rem] h-[34rem] rounded-full bg-brand-600/30 blur-3xl"
+        />
+        <div className="relative flex items-center gap-3">
+          <BrandMark className="w-9 h-9" />
+          <span className="font-display text-lg font-semibold tracking-tight">BidForge AI</span>
+        </div>
+
+        <div className="relative max-w-lg">
+          <h1 className="text-[2.5rem] leading-[1.1] font-semibold tracking-tight">
+            A sourced first draft, ready for your experts to review.
+          </h1>
+          <p className="mt-5 text-base text-brand-100/90 leading-relaxed">
+            Tender documents and approved company knowledge go in. A technical and a commercial proposal come
+            out, each claim linked to its source and each release signed off by a named reviewer.
+          </p>
+          <ul className="mt-10 space-y-6">
+            {POINTS.map((p) => {
+              const Icon = p.icon;
+              return (
+                <li key={p.title} className="flex gap-4">
+                  <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white/10 ring-1 ring-inset ring-white/15">
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold">{p.title}</p>
+                    <p className="mt-1 text-sm text-brand-100/80 leading-relaxed">{p.body}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <p className="relative text-xs text-brand-200/70 max-w-md">
+          BidForge prepares drafts. People decide: no bid is submitted, priced or exported without the required
+          human approvals.
+        </p>
+      </section>
+
+      {/* Sign-in */}
+      <section className="flex flex-col justify-center px-5 sm:px-10 py-10 lg:py-12">
+        <div className="w-full max-w-md mx-auto">
+          <div className="flex items-center gap-2.5 lg:hidden mb-8">
+            <BrandMark className="w-8 h-8" />
+            <span className="font-display text-lg font-semibold tracking-tight text-slate-900">BidForge AI</span>
+          </div>
+
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Sign in to your workspace</h2>
+          <p className="mt-2 text-sm text-slate-600">Use the work email your administrator registered.</p>
+
+          {error && (
+            <Alert tone="danger" className="mt-6">
+              {error}
+            </Alert>
+          )}
+
+          {challengeToken ? (
+            <form onSubmit={handleMfaSubmit} noValidate className="mt-6 space-y-4">
+              <TextField
+                id="mfa-code"
+                label="Authenticator or recovery code"
+                type="text"
+                name="mfaCode"
+                autoComplete="one-time-code"
+                placeholder="123456 or ABCDE-FGHIJ"
+                required
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+              />
+              <div className="flex items-center gap-3">
+                <Button type="submit" loading={pending === 'mfa'} className="flex-1">
+                  Verify &amp; sign in
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setChallengeToken(null);
+                    setMfaCode('');
+                    setError(null);
+                  }}
+                >
+                  Back
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+            <TextField
+              id="email"
+              label="Work email"
+              type="email"
+              name="email"
+              autoComplete="username"
+              inputMode="email"
+              placeholder="name@company.com"
+              required
+              value={email}
+              error={emailError}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (emailError) setEmailError(null);
+              }}
+            />
+            <TextField
+              id="password"
+              ref={passwordRef}
+              label="Password"
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              error={passwordError}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (passwordError) setPasswordError(null);
+              }}
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full"
+              loading={pending === 'form'}
+              disabled={busy}
+            >
+              {pending === 'form' ? 'Signing in' : 'Sign in'}
+              {pending !== 'form' && <ArrowRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />}
+            </Button>
+          </form>
+          )}
+
+          {demoAccounts.length > 0 && (
+            <div className="mt-10 rounded-card border border-amber-200 bg-amber-50/60 p-4 sm:p-5">
+              <div className="flex items-center gap-2 text-amber-950">
+                <FlaskConical className="w-4 h-4 text-amber-700" aria-hidden="true" />
+                <h3 className="text-sm font-semibold">Demo personas</h3>
+              </div>
+              <p className="mt-1.5 text-[13px] text-amber-950/80">
+                {demoPassword
+                  ? 'This server runs in demo mode with fictional data. Pick a persona to sign in and see what each role can and cannot do.'
+                  : 'This server runs in demo mode with fictional data. Pick a persona to fill in its email, then enter the demo password your administrator set.'}
+              </p>
+              <div className="mt-4 space-y-4">
+                {tenants.map((tenant) => (
+                  <div key={tenant}>
+                    <p className="text-xs font-medium text-amber-900/80 mb-1.5">{tenant}</p>
+                    <ul className="grid sm:grid-cols-2 gap-2">
+                      {demoAccounts
+                        .filter((a) => a.tenant === tenant)
+                        .map((acc) => (
+                          <li key={acc.email}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              aria-busy={pending === acc.email || undefined}
+                              onClick={() => handlePersona(acc)}
+                              className="w-full text-start rounded-lg border border-amber-200 bg-surface px-3 py-2 shadow-card transition-[border-color,box-shadow,transform] duration-150 hover:border-brand-400 hover:shadow-raised active:translate-y-px disabled:opacity-60"
+                            >
+                              <span className="block text-[13px] font-semibold text-slate-900">
+                                {humanize(acc.role)}
+                              </span>
+                              <span className="block text-xs text-slate-500 truncate">
+                                {pending === acc.email ? 'Signing in…' : acc.name}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <p className="mt-8 text-xs text-slate-500">
+            Trouble signing in? Ask your workspace administrator to check your account and role.
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}

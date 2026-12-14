@@ -1,0 +1,133 @@
+import path from 'node:path';
+
+export interface AppConfig {
+  nodeEnv: 'development' | 'test' | 'production';
+  appBaseUrl: string;
+  dbDialect: 'sqlite' | 'postgres';
+  databaseUrl: string;
+  sessionSecret: string;
+  fileTokenSecret: string;
+  storageRoot: string;
+  maxUploadBytes: number;
+  maxPdfPages: number;
+  maxArchiveUncompressedBytes: number;
+  enableDemoMode: boolean;
+  /** Password for the synthetic demo accounts. Only used when demo mode is explicitly enabled. */
+  demoUserPassword?: string;
+  /** Run SQL migrations (and demo seeding) from the web process on first use. Off when a migrate job owns the schema. */
+  dbAutoMigrate: boolean;
+  /** Number of trusted reverse-proxy hops in front of the app (0 = ignore X-Forwarded-For entirely). */
+  trustedProxyHops: number;
+  aiProvider: 'demo_deterministic' | 'openai_compatible' | 'local_openai_compatible';
+  aiAllowExternalInference: boolean;
+  aiDataRegion: string;
+  aiApiKey?: string;
+  aiEndpointUrl?: string;
+  aiModel?: string;
+  aiTimeoutMs: number;
+  malwareScanner: 'builtin_heuristic' | 'clamav_icap';
+}
+
+const MIN_SECRET_LENGTH = 32;
+const PLACEHOLDER_SECRET = /^(replace|changeme|change-me|example|your-)/i;
+
+function requireStrongSecret(name: string, value: string): void {
+  if (value.length < MIN_SECRET_LENGTH || PLACEHOLDER_SECRET.test(value)) {
+    throw new Error(`${name} must be a random value of at least ${MIN_SECRET_LENGTH} characters (placeholders are rejected)`);
+  }
+}
+
+function isLoopbackUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+function positiveInt(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+export function getConfig(): AppConfig {
+  const nodeEnv =
+    process.env.NODE_ENV === 'production'
+      ? 'production'
+      : process.env.NODE_ENV === 'test'
+        ? 'test'
+        : 'development';
+
+  const dbDialect = process.env.DB_DIALECT === 'postgres' ? 'postgres' : 'sqlite';
+  const databaseUrl =
+    process.env.DATABASE_URL ||
+    (dbDialect === 'sqlite'
+      ? path.resolve(process.cwd(), 'data', nodeEnv === 'test' ? 'bidforge-test.sqlite' : 'bidforge-demo.sqlite')
+      : '');
+
+  const sessionSecret =
+    process.env.SESSION_SECRET ||
+    (nodeEnv === 'production'
+      ? (() => {
+          throw new Error('SESSION_SECRET must be set in production');
+        })()
+      : 'dev-only-session-secret-do-not-use-in-production-32bytes');
+
+  const fileTokenSecret =
+    process.env.FILE_TOKEN_SECRET ||
+    (nodeEnv === 'production'
+      ? (() => {
+          throw new Error('FILE_TOKEN_SECRET must be set in production');
+        })()
+      : 'dev-only-file-token-secret-do-not-use-in-production-32b');
+
+  if (nodeEnv === 'production' && dbDialect !== 'postgres') {
+    throw new Error('Production deployment requires DB_DIALECT=postgres (SQLite is allowed only for local demo/test).');
+  }
+
+  const appBaseUrl = process.env.APP_BASE_URL || 'http://localhost:3000';
+  if (nodeEnv === 'production') {
+    requireStrongSecret('SESSION_SECRET', sessionSecret);
+    requireStrongSecret('FILE_TOKEN_SECRET', fileTokenSecret);
+    if (sessionSecret === fileTokenSecret) {
+      throw new Error('SESSION_SECRET and FILE_TOKEN_SECRET must be different values');
+    }
+    // Session cookies are only marked Secure over HTTPS; plain HTTP is tolerated for loopback only.
+    if (!appBaseUrl.startsWith('https://') && !isLoopbackUrl(appBaseUrl)) {
+      throw new Error('APP_BASE_URL must be an https:// URL in production (http is allowed only for localhost)');
+    }
+  }
+
+  const rawProvider = process.env.AI_PROVIDER;
+  const aiProvider: AppConfig['aiProvider'] =
+    rawProvider === 'openai_compatible' || rawProvider === 'local_openai_compatible'
+      ? rawProvider
+      : 'demo_deterministic';
+
+  return {
+    nodeEnv,
+    appBaseUrl,
+    dbDialect,
+    databaseUrl,
+    sessionSecret,
+    fileTokenSecret,
+    storageRoot: path.resolve(process.cwd(), process.env.STORAGE_ROOT || 'storage'),
+    maxUploadBytes: positiveInt(process.env.MAX_UPLOAD_BYTES, 10 * 1024 * 1024),
+    maxPdfPages: positiveInt(process.env.MAX_PDF_PAGES, 150),
+    maxArchiveUncompressedBytes: positiveInt(process.env.MAX_ARCHIVE_UNCOMPRESSED_BYTES, 25 * 1024 * 1024),
+    // Demo mode seeds synthetic tenants with a published password, so it is strictly opt-in.
+    enableDemoMode: process.env.ENABLE_DEMO_MODE === 'true',
+    demoUserPassword: process.env.DEMO_USER_PASSWORD || undefined,
+    dbAutoMigrate: process.env.DB_AUTO_MIGRATE !== 'false',
+    trustedProxyHops: Math.max(0, Math.floor(Number(process.env.TRUSTED_PROXY_HOPS || 0)) || 0),
+    aiProvider,
+    aiAllowExternalInference: process.env.AI_ALLOW_EXTERNAL_INFERENCE === 'true',
+    aiDataRegion: process.env.AI_DATA_REGION || 'configurable-pending-review',
+    aiApiKey: process.env.AI_API_KEY || undefined,
+    aiEndpointUrl: process.env.AI_ENDPOINT_URL || undefined,
+    aiModel: process.env.AI_MODEL || undefined,
+    aiTimeoutMs: positiveInt(process.env.AI_TIMEOUT_MS, 60_000),
+    malwareScanner: process.env.MALWARE_SCANNER === 'clamav_icap' ? 'clamav_icap' : 'builtin_heuristic',
+  };
+}
