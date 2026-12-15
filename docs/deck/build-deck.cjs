@@ -475,10 +475,10 @@ pres.addSection({ title: 'Plan' });
   });
   card(s, 8.3, 1.95, 4.43, 4.2, TINT, HEX.accent1);
   text(s, 'WHERE WE ARE', { x: 8.6, y: 2.2, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Hosting and pricing not yet decided', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
+  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Hosting and pricing not yet decided', 'Founder-led; first hires funded by the seed', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
 }
 
-// ------------------------------------------------------------------ 18-19. Owner-completed slides (hidden until filled)
+// ------------------------------------------------------------------ 18. The ask (hidden until the amounts are filled), 19. Team (visible)
 pres.addSection({ title: 'The ask' });
 function ownerBanner(s, msg) {
   s.hidden = !SHOW_HIDDEN;
@@ -487,17 +487,17 @@ function ownerBanner(s, msg) {
 }
 {
   const s = content('The ask', 'The ask', 'Funding the proof points',
-    'Owner to complete: the amount, instrument, runway and the percentage split are not in the repository. Tie every amount to a milestone. Do not present placeholders or targets as commitments.');
+    'Seed round. Owner to complete: the amount, runway and the percentage split are not in the repository. Tie every amount to a milestone. Do not present placeholders or targets as commitments.');
   ownerBanner(s, 'Hidden until the amber fields are filled. Then unhide it (right-click the slide, Hide Slide).');
   card(s, M, 2.5, 4.0, 3.95, TINT, HEX.accent1);
   text(s, 'RAISING', { x: M + 0.3, y: 2.72, w: 3.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
   text(s, '[Amount, SAR or USD]', { x: M + 0.3, y: 3.07, w: 3.5, h: 0.7, fontSize: 26, bold: true, color: AMBER });
   text(s, 'Instrument', { x: M + 0.3, y: 3.95, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
-  text(s, '[Seed, SAFE or other]', { x: M + 0.3, y: 4.25, w: 3.4, h: 0.4, fontSize: 17, bold: true, color: AMBER });
+  text(s, 'Seed', { x: M + 0.3, y: 4.25, w: 3.4, h: 0.4, fontSize: 17, bold: true });
   text(s, 'Runway', { x: M + 0.3, y: 4.8, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
   text(s, '[Months]', { x: M + 0.3, y: 5.1, w: 3.4, h: 0.4, fontSize: 17, bold: true, color: AMBER });
   text(s, 'USE OF FUNDS', { x: 4.95, y: 2.5, w: 3.6, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  [['Product', 'Etimad intake, SSO, OCR'], ['Saudi hosting and security', 'KSA region, PDPL and NCA review'], ['Pilots and sales', '3 to 5 design partners'], ['Team', 'Hires named on the team slide']].forEach(([h, b], i) => {
+  [['Product', 'Etimad intake, SSO, OCR'], ['Saudi hosting and security', 'KSA region, PDPL and NCA review'], ['Pilots and sales', '3 to 5 design partners'], ['Team', 'First hires on the team slide']].forEach(([h, b], i) => {
     const y = 2.9 + i * 0.9;
     card(s, 4.95, y, 3.75, 0.78);
     text(s, '[__%]', { x: 5.12, y: y + 0.2, w: 0.85, h: 0.4, fontSize: 16, bold: true, color: AMBER });
@@ -512,16 +512,21 @@ function ownerBanner(s, msg) {
   });
 }
 {
-  const s = content('The ask', 'Team', 'The people building it',
-    'Owner to complete: real names, roles and backgrounds only.');
-  ownerBanner(s, 'Hidden until filled. Investors back people first: one line each on role, experience and why this problem.');
-  [['Founder / CEO', 'Name, background in bidding, IT services or the KSA market'], ['Technical lead', 'Name, what they have built and shipped before'], ['Commercial lead or advisor', 'Name, relevant customer or sector relationships'], ['Gaps and planned hires', 'Roles the raise will fund']].forEach(([label, hint], i) => {
+  const s = content('The ask', 'Team', 'Founder-led, hiring with the seed',
+    'Say it plainly: the founder built the product, and the seed funds the first team. Owner to add the founder line (name, one line of background, why this problem). Hires are plans, not people on payroll.');
+  card(s, M, 1.95, 4.0, 4.5, TINT, HEX.accent1);
+  text(s, 'TODAY', { x: M + 0.3, y: 2.2, w: 3.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  text(s, 'Founder', { x: M + 0.3, y: 2.6, w: 3.4, h: 0.5, fontSize: 24, bold: true });
+  text(s, '[Name, one line of background]', { x: M + 0.3, y: 3.15, w: 3.4, h: 0.7, fontSize: 14, color: AMBER });
+  bullets(s, ['Built the product end to end', `${FACTS.testsPassed} automated tests pass`, 'Leads design partners and the raise'], { x: M + 0.3, y: 4.0, w: 3.5, h: 2.2, fontSize: 15, color: TXT, paraSpaceAfter: 8 });
+  text(s, 'FIRST HIRES THE SEED FUNDS (PLANNED)', { x: 4.95, y: 1.95, w: 7.8, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  [['Senior full-stack engineer', 'Etimad intake, SSO, OCR and Saudi hosting'], ['Saudi bid and procurement specialist', 'Checks the Gulf rules and drafts with pilot users'], ['Sales and partnerships lead', 'Signs design partners and turns pilots into paid plans'], ['Part-time security and PDPL advisor', 'Guides the PDPL and NCA review']].forEach(([h, b], i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const x = M + col * 6.14, y = 2.6 + row * 1.9;
-    card(s, x, y, 5.99, 1.65);
-    numberDot(s, i + 1, x + 0.3, y + 0.3);
-    text(s, label, { x: x + 1.0, y: y + 0.3, w: 4.7, h: 0.4, fontSize: 18, bold: true });
-    text(s, '[' + hint + ']', { x: x + 1.0, y: y + 0.75, w: 4.75, h: 0.75, fontSize: 13, color: AMBER });
+    const x = 4.95 + col * 3.97, y = 2.4 + row * 2.05;
+    card(s, x, y, 3.8, 1.85);
+    numberDot(s, i + 1, x + 0.25, y + 0.25, 0.42);
+    text(s, h, { x: x + 0.8, y: y + 0.2, w: 2.9, h: 0.7, fontSize: 15, bold: true });
+    text(s, b, { x: x + 0.8, y: y + 0.95, w: 2.9, h: 0.75, fontSize: 12.5, color: MUTED });
   });
 }
 
