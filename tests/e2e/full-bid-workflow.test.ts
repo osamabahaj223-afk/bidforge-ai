@@ -113,7 +113,7 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
       expect(updRes.status).toBe(200);
     }
 
-    // 5. Generate grounded drafts for both Technical Proposal (5 sections) and Commercial Proposal (5 sections)
+    // 5. Generate grounded drafts for every Technical and Commercial Proposal section (Gulf standard set)
     const draftRes = await runDrafts(
       buildAuthedRequest({
         url: `http://localhost:3000/api/bids/${bidId}/draft-runs`,
@@ -125,7 +125,12 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
     );
     expect(draftRes.status).toBe(201);
     const draftData = await draftRes.json();
-    expect(draftData.runs.length).toBe(10);
+    const sectionCount = await ctx.db.queryOne<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM draft_sections WHERE bid_id = ? AND tenant_id = ?`,
+      [bidId, 'ten_demo_riyadh']
+    );
+    expect(Number(sectionCount?.count)).toBeGreaterThan(10);
+    expect(draftData.runs.length).toBe(Number(sectionCount?.count));
 
     // 6. Save below-floor estimate first (10% margin < 22% floor)
     const lowMarginRes = await saveEstimate(

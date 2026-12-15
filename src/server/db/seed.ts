@@ -5,6 +5,7 @@ import { getConfig } from '../config';
 import { hashPassword, sha256Hex } from '../security/crypto';
 import { recordAuditEvent } from '../services/audit';
 import { computeBidContentHash } from '../services/versioning';
+import { templateSectionDefs } from '../../lib/gulf-tender/proposal-sections';
 
 /** Default password of the synthetic demo accounts; override with DEMO_USER_PASSWORD. */
 export const DEMO_PASSWORD = 'DemoBidForge!2026';
@@ -426,13 +427,7 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
     currencyDisplay: 'prefix',
     citationStyle: 'endnotes',
     languageMode: 'bilingual',
-    sections: [
-      { key: 'executive_summary', title: 'Executive Summary & Scope Overview', numberPrefix: '1.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Requirement Alignment Summary'], guidance: 'Summarize technical scope, outcomes, and compliance without commercial pricing.' },
-      { key: 'technical_architecture', title: 'Technical Architecture & Security', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'Detail cloud integration, OIDC SSO, and security controls.' },
-      { key: 'delivery_methodology', title: 'Delivery Plan, Methodology & Team Governance', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Milestone Schedule'], guidance: 'Outline phased methodology, team roles, UAT, and SLA governance.' },
-      { key: 'technical_assumptions_risks', title: 'Technical Assumptions, Risks & Compliance', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List scope boundaries, technical risks, mitigations, and compliance traceability.' },
-      { key: 'arabic_summary', title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic technical executive summary requiring native reviewer sign-off.' },
-    ],
+    sections: templateSectionDefs('technical', 'SA'),
     appendices: [],
     recurringTables: [{ title: 'Technical Compliance Matrix', columns: ['Requirement ID', 'Requirement', 'Compliance Status', 'Technical Response'] }],
     localWordingNote: 'Technical Proposal template — pricing and commercial unit rates are intentionally excluded unless explicitly enabled.',
@@ -447,13 +442,7 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
     currencyDisplay: 'prefix',
     citationStyle: 'endnotes',
     languageMode: 'bilingual',
-    sections: [
-      { key: 'commercial_pricing_schedule', title: 'Commercial Summary & Pricing Schedule', numberPrefix: '1.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Pricing Schedule'], guidance: 'Summarize fixed/T&M total fee, discounts, VAT profile, and commercial compliance.' },
-      { key: 'commercial_rate_breakdown', title: 'Rate Breakdown & Applicable Taxes', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Rate Breakdown'], guidance: 'Present deterministic rate-card line items and tax disclosure.' },
-      { key: 'commercial_payment_milestones', title: 'Payment Milestones & Proposal Validity', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Payment Schedule'], guidance: 'Specify milestone billing triggers, invoicing cadence, and validity period.' },
-      { key: 'commercial_assumptions', title: 'Commercial Terms, Assumptions & Exclusions', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List explicit pricing assumptions, exclusions, and dependencies requiring finance sign-off.' },
-      { key: 'arabic_commercial_summary', title: 'الملخص المالي والشروط التجارية (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic commercial overview requiring finance & Arabic reviewer confirmation.' },
-    ],
+    sections: templateSectionDefs('commercial', 'SA'),
     appendices: [],
     recurringTables: [{ title: 'Pricing & Payment Schedule', columns: ['Item / Milestone', 'Description', 'Share / Unit', 'Amount (SAR)'] }],
     localWordingNote: 'Commercial Proposal template — technical implementation detail is excluded unless explicitly enabled.',
@@ -976,13 +965,7 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
       currencyDisplay: 'prefix',
       citationStyle: 'endnotes',
       languageMode: 'bilingual',
-      sections: [
-        { key: 'executive_summary', title: 'Executive Summary & Scope Overview', numberPrefix: '1.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Requirement Alignment Summary'], guidance: 'Summarize technical scope, outcomes, and compliance without commercial pricing.' },
-        { key: 'technical_architecture', title: 'Technical Architecture & Security', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'Detail cloud integration, OIDC SSO, and security controls.' },
-        { key: 'delivery_methodology', title: 'Delivery Plan, Methodology & Team Governance', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Milestone Schedule'], guidance: 'Outline phased methodology, team roles, UAT, and SLA governance.' },
-        { key: 'technical_assumptions_risks', title: 'Technical Assumptions, Risks & Compliance', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List scope boundaries, technical risks, mitigations, and compliance traceability.' },
-        { key: 'arabic_summary', title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic technical executive summary requiring native reviewer sign-off.' },
-      ],
+      sections: templateSectionDefs('technical', 'SA'),
       appendices: [],
       recurringTables: [{ title: 'Technical Compliance Matrix', columns: ['Requirement ID', 'Requirement', 'Compliance Status', 'Technical Response'] }],
       localWordingNote: 'Technical Proposal template — pricing and commercial unit rates are intentionally excluded unless explicitly enabled.',
@@ -1013,13 +996,7 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
       currencyDisplay: 'prefix',
       citationStyle: 'endnotes',
       languageMode: 'bilingual',
-      sections: [
-        { key: 'commercial_pricing_schedule', title: 'Commercial Summary & Pricing Schedule', numberPrefix: '1.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Pricing Schedule'], guidance: 'Summarize fixed/T&M total fee, discounts, VAT profile, and commercial compliance.' },
-        { key: 'commercial_rate_breakdown', title: 'Rate Breakdown & Applicable Taxes', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Rate Breakdown'], guidance: 'Present deterministic rate-card line items and tax disclosure.' },
-        { key: 'commercial_payment_milestones', title: 'Payment Milestones & Proposal Validity', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Payment Schedule'], guidance: 'Specify milestone billing triggers, invoicing cadence, and validity period.' },
-        { key: 'commercial_assumptions', title: 'Commercial Terms, Assumptions & Exclusions', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List explicit pricing assumptions, exclusions, and dependencies requiring finance sign-off.' },
-        { key: 'arabic_commercial_summary', title: 'الملخص المالي والشروط التجارية (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic commercial overview requiring finance & Arabic reviewer confirmation.' },
-      ],
+      sections: templateSectionDefs('commercial', 'SA'),
       appendices: [],
       recurringTables: [{ title: 'Pricing & Payment Schedule', columns: ['Item / Milestone', 'Description', 'Share / Unit', 'Amount (SAR)'] }],
       localWordingNote: 'Commercial Proposal template — technical implementation detail is excluded unless explicitly enabled.',

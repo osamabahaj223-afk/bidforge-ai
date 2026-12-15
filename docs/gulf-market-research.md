@@ -66,3 +66,47 @@ What BidForge AI still lacks against them (proposed for V1, not built):
 | 5 | "Today" was taken in UTC, so between midnight and 3 am Riyadh time documents could count as valid a day too long | Riyadh date used in the assistant and knowledge retrieval |
 | 6 | The Saudi readiness screen showed the offer value and guarantee amounts to reviewers who may not see prices (decision D-007) | Hidden for those roles, and their saves keep the stored value |
 | 7 | The assistant screen showed nothing when a question failed | Shows an error message and a plain label for how the answer was made |
+
+## 4. Proposal sections in Gulf tenders (Dec 2026)
+
+What the narrative and priced parts of each offer contain, as the sources show. The catalogue with levels
+per country is `src/lib/gulf-tender/proposal-sections.ts`; the envelope documents stay in `countries.ts`.
+
+Levels: **required by law** (a law or regulation says the offer must contain it), **standard** (an official
+model booklet or regulation lists it), **if it applies** (joint venture, local content mechanism, alternative
+allowed), **common practice** (international forms or usual practice; no Gulf rule found).
+
+Technical offer
+- Executive summary, understanding of requirements, scope as proposed, deliverables: Saudi MoJ tender
+  booklet (official, older booklet). Elsewhere common practice (MDB forms TECH-1 to TECH-6, secondary).
+- Company profile: Saudi MoJ booklet (official); Qatar 2016 regulations Art. 28 (newspaper summary, secondary).
+- Administrative and qualification documents: Saudi Implementing Regulations Arts. 13(1) and 61(5), and
+  Kuwait Executive Regulation Art. 15 (official). Registration rules of the other states in `countries.ts`.
+- Previous experience, methodology, work plan and schedule, team and CVs: MoF model booklet cl. 35
+  (official), Kuwait Executive Regulation Art. 35 (official); Qatar Art. 28(5) (secondary).
+- Technical compliance and product data: Kuwait Executive Regulation Art. 28 (official); Qatar Art. 28(2)
+  and 28(6) (secondary).
+- Equipment: Kuwait Art. 35 (official); Qatar Art. 28(3) (secondary). Subcontractors: Saudi MoJ Annex (d),
+  Kuwait Art. 28 (official). Joint venture: Saudi Implementing Regulations Art. 31(1) (official).
+- Local content / ICV: Saudi Local Content Preference Regulations Arts. 15(2), 16(1) and 25(1) and booklet
+  cl. 35 (official; target and baseline are mandatory only when the tender applies the mechanism); UAE MoF
+  ICV statement (official); Qatar and Oman ICV from trade.gov (secondary).
+- QA/QC and HSE: common practice only; no official Gulf source found.
+
+Commercial offer
+- Bid submission letter with total in figures and words, and any discount: Saudi GTPL Art. 40(1),
+  Implementing Regulations Art. 61(3), booklet Annex 1; Kuwait Executive Regulation Art. 28 (official);
+  Qatar Art. 28(1) (secondary).
+- Priced BOQ, every item priced, no reservations: Saudi Implementing Regulations Art. 69; national product
+  share per item, Local Content Regulations Art. 11(3); Kuwait Art. 28; Ashghal BOQ as scan and Excel (official).
+- Cost breakdown and taxes: booklet cl. 39 (official); MDB FIN-2 to FIN-4 (secondary).
+- Bid bond: all seven buyers; figures and placement in `countries.ts`. Kuwait puts it in the technical envelope.
+- Payment schedule: booklet cl. 36 and 38 (official). Alternative offer only if allowed: Saudi Implementing
+  Regulations Art. 63 (official). Local product price preference: Saudi Art. 11(3), UAE Decree-Law 11/2023
+  Art. 22(2), Kuwait Law 49/2016 Art. 62 (official), Oman RD 36/2008 Art. 36 (secondary copy).
+
+Not verified
+- The 2024 MoF model booklets for services, IT, engineering and O&M did not open; the general construction
+  booklet was read instead, so clause numbers may differ.
+- Qatar regulations were read in a 2016 newspaper summary; newer regulations (2019) may renumber them.
+- Bahrain article numbers come from a poorly converted copy; Oman may have a newer law. See Q-024.
