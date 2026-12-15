@@ -14,7 +14,9 @@ concurrency:
 jobs:
   verify:
     name: Typecheck, lint, tests (SQLite + PostgreSQL), build, audit
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: when ubuntu-latest moved to 26.04 it brought a newer Tesseract that
+    # reads scans slightly differently. A fixed image keeps CI runs comparable with each other.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     services:
@@ -52,6 +54,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils
+          tesseract --version
           tesseract --list-langs
 
       - name: Typecheck
@@ -74,7 +77,7 @@ jobs:
 
   secrets:
     name: Secret scan (gitleaks, full git history)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -92,7 +95,7 @@ jobs:
 
   image:
     name: Container image builds
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

@@ -15,18 +15,6 @@ export const LOCAL_OCR_PROVIDER = 'local-tesseract';
 
 const DEFAULT_PAGE_TIMEOUT_MS = 90_000;
 const DEFAULT_MIN_CONFIDENCE = 0.6;
-
-/**
- * Tesseract picks its maths code by the processor (SSE, AVX2, AVX-512 ...), and the results differ a
- * little between them: on one machine a faint line is read, on another it is left out. "generic" uses the
- * same plain code everywhere, so a page reads the same on a laptop, in CI and on the production server.
- * It is about 1.7x slower. OCR_TESSERACT_MATH=auto goes back to the fastest code for this processor.
- */
-const TESSERACT_MATH_MODES = new Set(['generic', 'auto', 'native', 'sse', 'avx', 'avx2', 'avx512', 'fma', 'neon']);
-export function tesseractMathMode(raw = process.env.OCR_TESSERACT_MATH): string {
-  const mode = raw?.trim().toLowerCase();
-  return mode && TESSERACT_MATH_MODES.has(mode) ? mode : 'generic';
-}
 /** Longest side of a rendered PDF page, in pixels (about 300 dpi for A4). */
 const RENDER_LONG_SIDE_PX = 3500;
 
@@ -137,7 +125,6 @@ const IMAGE_EXT: Record<string, string> = {
 export function createLocalTesseractAdapter(): OcrAdapter {
   const timeoutMs = positiveNumber(process.env.OCR_PAGE_TIMEOUT_MS, DEFAULT_PAGE_TIMEOUT_MS);
   const minConfidence = Math.min(1, positiveNumber(process.env.OCR_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE));
-  const math = tesseractMathMode();
 
   async function extractWithMetadata(
     pageNumber: number,
@@ -175,7 +162,7 @@ export function createLocalTesseractAdapter(): OcrAdapter {
         image = `${prefix}.png`;
       }
       const outBase = path.join(dir, 'out');
-      await run(tools.tesseract, [image, outBase, '-l', languages.join('+'), '--psm', '3', '-c', `dotproduct=${math}`, 'txt', 'tsv'], timeoutMs);
+      await run(tools.tesseract, [image, outBase, '-l', languages.join('+'), '--psm', '3', 'txt', 'tsv'], timeoutMs);
       const [rawText, tsv] = await Promise.all([
         fs.readFile(`${outBase}.txt`, 'utf8'),
         fs.readFile(`${outBase}.tsv`, 'utf8').catch(() => ''),
