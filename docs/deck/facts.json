@@ -1,0 +1,44 @@
+{
+  "deckDate": "December 2026",
+  "verifiedOn": "14 December 2026",
+  "verifiedCommit": "698835f",
+  "testsPassed": 138,
+  "testFiles": 20,
+  "gulfBuyers": 7,
+  "agentSteps": 6,
+  "shots": {
+    "workspace": "bid-workspace.png",
+    "drafting": "drafting.png"
+  },
+  "market": {
+    "etimad2024": {
+      "tenders": "85,900",
+      "valueSar": "SAR 336.3 bn",
+      "awarded": "34,000",
+      "source": "Local Content and Government Procurement Authority (LCGPA) 2024 figures, reported by Argaam, July 2025",
+      "url": "https://www.argaam.com/en/article/articledetail/id/1827106"
+    },
+    "ictSpend2025": {
+      "contracts": "6,145",
+      "valueSar": "SAR 31.7 bn",
+      "source": "Digital Government Authority, 2025 Government Spending Report on ICT services, reported by Saudi Gazette, June 2026",
+      "url": "https://saudigazette.com.sa/article/662169/saudi-arabia/saudi-arabia-spends-sr32-billion-on-developing-digital-government-services-in-2025"
+    },
+    "uaeSuppliers": {
+      "suppliers": "24,789",
+      "source": "UAE Ministry of Finance, Federal Suppliers Register, Q1 2024",
+      "url": "https://mof.gov.ae/en/news/ministry-of-finances-federal-suppliers-register-enhances-government-procurement/"
+    },
+    "omanEsnad": {
+      "awarded": "19,000+",
+      "source": "Oman Tender Board, Esnad platform, tenders awarded since launch, reported by Times of Oman, April 2025",
+      "url": "https://timesofoman.com/article/157197-over-19000-tenders-awarded-through-esnad-platform"
+    },
+    "category": {
+      "size2025": "USD 1.1 bn",
+      "size2029": "USD 2.43 bn",
+      "source": "Research and Markets, AI RFP Response Automation report, January 2026 (analyst estimate)",
+      "url": "https://www.globenewswire.com/news-release/2026/01/29/3228487/28124/en/Artificial-Intelligence-Request-for-Proposal-RFP-Response-Automation-Research-Report-2025-2-43-Bn-Market.html"
+    }
+  }
+}

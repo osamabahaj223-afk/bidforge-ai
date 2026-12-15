@@ -1,66 +1,89 @@
-// Builds BidForge_AI_Investor_Pitch.pptx. Run inside the bidforge-deck-tools container:
-//   node build.js /shots /out/BidForge_AI_Investor_Pitch.pptx
+// Builds BidForge_AI_Investor_Pitch.pptx in the app's night theme.
+//   node docs/deck/make-backgrounds.cjs        (only when the background art changes)
+//   node docs/deck/build-deck.cjs [shotsDir] [out.pptx]
+// Needs pptxgenjs. The pptx skill's apply_theme.js writes the theme colours; set PPTX_SKILL to
+// the skill folder if it is not at /skill. Set SHOW_HIDDEN=1 to render the owner-completed slides
+// for review (never send a deck built that way).
+// Every market figure comes from docs/deck/facts.json, which names its source.
 const fs = require('fs');
 const path = require('path');
 const pptxgen = require('pptxgenjs');
-const { applyTheme } = require('/skill/scripts/apply_theme.js');
+const { applyTheme } = require(path.join(process.env.PPTX_SKILL || '/skill', 'scripts/apply_theme.js'));
 
-const SHOTS = process.argv[2] || '/shots';
-const OUT = process.argv[3] || '/out/deck.pptx';
+const SHOTS = process.argv[2] || path.join(__dirname, 'shots');
+const OUT = process.argv[3] || path.join(__dirname, '../../BidForge_AI_Investor_Pitch.pptx');
+const ASSETS = path.join(__dirname, 'assets');
 const FACTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'facts.json'), 'utf8'));
+const MKT = FACTS.market;
+const SHOW_HIDDEN = process.env.SHOW_HIDDEN === '1';
 
+// Night theme, from [data-theme="dark"] in src/app/globals.css. In this dark deck dk1 is the
+// canvas and lt1 the main text, so C.text1 is the background and C.background1 the text.
 const THEME = {
-  name: 'BidForge',
-  headFontFace: 'Cambria',
+  name: 'BidForge Night',
+  headFontFace: 'Calibri',
   bodyFontFace: 'Calibri',
   colors: {
-    dk1: '14213A', // navy (text)
-    lt1: 'FFFFFF',
-    dk2: '0B1424', // deep navy (dark slides)
-    lt2: 'F4F7FA', // mist (card fill)
-    accent1: '0E9F8A', // teal
-    accent2: 'F2B84B', // gold
-    accent3: '56657B', // slate (secondary text)
-    accent4: 'BDEFE3', // mint
-    accent5: 'B7C3D4', // pale slate
-    accent6: 'E8FFFA', // pale mint
-    hlink: '0E9F8A',
-    folHlink: '56657B',
+    dk1: '05090D', // canvas
+    lt1: 'EBEFF4', // text
+    dk2: '0F171F', // raised card
+    lt2: 'A6B2C1', // secondary text
+    accent1: '5AA2FF', // blue (brand-500, glow)
+    accent2: '43E3D2', // cyan (accent-2)
+    accent3: '1B2632', // card edge
+    accent4: '7D8CA0', // muted text
+    accent5: 'F5B53D', // amber: owner to fill in
+    accent6: '0A1A2B', // blue tint (brand-50)
+    hlink: '6AB0FF',
+    folHlink: 'A6B2C1',
   },
 };
+const HEX = THEME.colors;
 
 const pres = new pptxgen();
 pres.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
-pres.title = 'BidForge AI — Investor discussion draft';
+pres.title = 'BidForge AI: investor discussion draft';
 pres.author = 'BidForge AI';
 const C = pres.SchemeColor;
-const HEX = THEME.colors;
+const BG = C.text1;
+const TXT = C.background1;
+const CARD = C.text2;
+const MUTED = C.background2;
+const BLUE = C.accent1;
+const CYAN = C.accent2;
+const EDGE = C.accent3;
+const DIM = C.accent4;
+const AMBER = C.accent5;
+const TINT = C.accent6;
 
 const W = 13.33;
-const M = 0.6; // side margin
-const FOOT = 'BidForge AI  ·  Investor discussion draft';
+const M = 0.6;
+const FOOT = 'BidForge AI  ·  Investor discussion draft  ·  ' + FACTS.deckDate;
 
 pres.defineSlideMaster({
-  title: 'DARK',
-  background: { color: HEX.dk2 },
+  title: 'COVER',
+  background: { path: path.join(ASSETS, 'bg-cover.png') },
   objects: [
-    { placeholder: { options: { name: 'title', type: 'title', x: M, y: 2.2, w: 10.4, h: 1.6, fontSize: 44, bold: true, color: C.background1, align: 'left', valign: 'top', margin: 0 }, text: '' } },
-    { placeholder: { options: { name: 'body', type: 'body', x: M, y: 4.25, w: 8.6, h: 1.6, fontSize: 20, color: C.accent4, align: 'left', valign: 'top', margin: 0 }, text: '' } },
+    { placeholder: { options: { name: 'title', type: 'title', x: M, y: 2.15, w: 10.6, h: 1.55, fontSize: 54, bold: true, color: TXT, align: 'left', valign: 'top', margin: 0 }, text: '' } },
+    { placeholder: { options: { name: 'body', type: 'body', x: M, y: 3.85, w: 8.4, h: 1.7, fontSize: 20, color: MUTED, align: 'left', valign: 'top', margin: 0 }, text: '' } },
   ],
 });
 
 pres.defineSlideMaster({
   title: 'CONTENT',
-  background: { color: HEX.lt1 },
+  background: { path: path.join(ASSETS, 'bg-content.png') },
   margin: [0.5, M, 0.8, M],
   objects: [
-    { placeholder: { options: { name: 'kicker', type: 'body', x: M, y: 0.42, w: 8, h: 0.3, fontSize: 12, bold: true, color: C.accent1, charSpacing: 2, margin: 0, valign: 'top' }, text: '' } },
-    { placeholder: { options: { name: 'title', type: 'title', x: M, y: 0.74, w: W - 2 * M, h: 0.95, fontSize: 30, bold: true, color: C.text1, align: 'left', valign: 'top', margin: 0 }, text: '' } },
-    { text: { text: FOOT, options: { x: M, y: 7.0, w: 6, h: 0.3, fontSize: 10, color: C.accent3, margin: 0 } } },
+    { placeholder: { options: { name: 'kicker', type: 'body', x: M, y: 0.42, w: 9, h: 0.3, fontSize: 12, bold: true, color: CYAN, charSpacing: 3, margin: 0, valign: 'top' }, text: '' } },
+    { placeholder: { options: { name: 'title', type: 'title', x: M, y: 0.74, w: W - 2 * M, h: 0.95, fontSize: 32, bold: true, color: TXT, align: 'left', valign: 'top', margin: 0 }, text: '' } },
+    { text: { text: FOOT, options: { x: M, y: 7.0, w: 7, h: 0.3, fontSize: 10, color: DIM, margin: 0 } } },
   ],
-  slideNumber: { x: W - M - 0.6, y: 7.0, w: 0.6, h: 0.3, fontSize: 10, color: HEX.accent3, align: 'right' },
+  slideNumber: { x: W - M - 0.6, y: 7.0, w: 0.6, h: 0.3, fontSize: 10, color: HEX.accent4, align: 'right' },
 });
+
+let objCount = 0;
+const name = (n) => `${n}-${++objCount}`;
 
 function content(section, kicker, title, notes) {
   const s = pres.addSlide({ masterName: 'CONTENT', sectionTitle: section });
@@ -70,34 +93,49 @@ function content(section, kicker, title, notes) {
   return s;
 }
 
-function card(s, x, y, w, h, fill = C.background2) {
-  s.addShape(pres.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.12, fill: { color: fill }, line: { color: fill, width: 0 } });
+// Edge-lit card: raised surface with a hairline edge, as in the app's .edge-lit cards.
+function card(s, x, y, w, h, fill = CARD, edge = EDGE) {
+  s.addShape(pres.ShapeType.roundRect, { objectName: name('Card'), x, y, w, h, rectRadius: 0.1, fill: { color: fill }, line: { color: edge, width: 0.75 } });
 }
 
 function text(s, t, o) {
-  s.addText(t, { isTextBox: true, margin: 0, valign: 'top', color: C.text1, fontSize: 15, ...o });
+  s.addText(t, { isTextBox: true, margin: 0, valign: 'top', color: TXT, fontSize: 15, ...o });
 }
 
-function numberDot(s, n, x, y, dark = false) {
-  s.addShape(pres.ShapeType.ellipse, { x, y, w: 0.5, h: 0.5, fill: { color: dark ? C.accent2 : C.accent1 }, line: { color: dark ? C.accent2 : C.accent1, width: 0 } });
-  s.addText(String(n), { isTextBox: true, x, y, w: 0.5, h: 0.5, align: 'center', valign: 'middle', fontSize: 15, bold: true, color: dark ? C.text2 : C.background1, margin: 0 });
+// Blue-to-cyan numbered dot, the deck's repeated motif.
+function numberDot(s, n, x, y, d = 0.5) {
+  s.addImage({ objectName: name('Dot'), path: path.join(ASSETS, 'dot.png'), x, y, w: d, h: d, altText: '' });
+  s.addText(String(n), { isTextBox: true, objectName: name('DotNumber'), x, y, w: d, h: d, align: 'center', valign: 'middle', fontSize: 15, bold: true, color: BG, margin: 0 });
+}
+
+function bullets(s, items, o) {
+  s.addText(items.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < items.length - 1 } })), { isTextBox: true, margin: 0, valign: 'top', color: MUTED, fontSize: 14, paraSpaceAfter: 7, ...o });
 }
 
 function shot(s, file, x, y, w, h, alt) {
   const p = path.join(SHOTS, file);
   if (!fs.existsSync(p)) throw new Error(`Missing screenshot: ${p}`);
-  s.addShape(pres.ShapeType.roundRect, { x: x - 0.06, y: y - 0.06, w: w + 0.12, h: h + 0.12, rectRadius: 0.08, fill: { color: C.background1 }, line: { color: HEX.accent5, width: 0.75 }, shadow: { type: 'outer', color: '14213A', opacity: 0.18, blur: 12, offset: 3, angle: 90 } });
-  s.addImage({ path: p, x, y, w, h, altText: alt, sizing: { type: 'cover', w, h } });
+  s.addShape(pres.ShapeType.roundRect, { objectName: name('ShotFrame'), x: x - 0.07, y: y - 0.07, w: w + 0.14, h: h + 0.14, rectRadius: 0.08, fill: { color: CARD }, line: { color: HEX.accent1, width: 1, transparency: 40 }, shadow: { type: 'outer', color: '5AA2FF', opacity: 0.35, blur: 18, offset: 0, angle: 90 } });
+  s.addImage({ objectName: name('Screenshot'), path: p, x, y, w, h, altText: alt, sizing: { type: 'cover', w, h } });
+}
+
+function source(s, t, y = 6.55) {
+  text(s, t, { x: M, y, w: W - 2 * M, h: 0.35, fontSize: 10, color: DIM, italic: true });
 }
 
 // ------------------------------------------------------------------ 1. Title
 pres.addSection({ title: 'Opening' });
 {
-  const s = pres.addSlide({ masterName: 'DARK', sectionTitle: 'Opening' });
-  text(s, 'INVESTOR DISCUSSION DRAFT  ·  KSA', { x: M, y: 1.7, w: 8, h: 0.3, fontSize: 12, bold: true, color: C.accent2, charSpacing: 2 });
+  const s = pres.addSlide({ masterName: 'COVER', sectionTitle: 'Opening' });
+  text(s, 'INVESTOR DISCUSSION DRAFT  ·  SAUDI ARABIA AND THE GULF', { x: M, y: 1.6, w: 9, h: 0.3, fontSize: 12, bold: true, color: CYAN, charSpacing: 3 });
   s.addText('BidForge AI', { placeholder: 'title' });
-  s.addText('Governed proposal software for teams that bid. Tender documents and approved company knowledge in; sourced technical and commercial proposals out, ready for human review.', { placeholder: 'body' });
-  text(s, 'November 2026', { x: M, y: 6.6, w: 4, h: 0.3, fontSize: 12, color: C.accent5 });
+  s.addText('The bid workspace for Gulf tenders. Tender files and approved company knowledge in; sourced technical and commercial envelopes out, checked against each buyer\'s rules and ready for human sign-off.', { placeholder: 'body' });
+  [['EN + AR', 'Arabic, right to left, Hijri dates'], [String(FACTS.gulfBuyers), 'Gulf buyers with sourced bid rules'], [String(FACTS.agentSteps), 'AI agent steps, each reviewed by a person']].forEach(([n, l], i) => {
+    const x = M + i * 2.95;
+    text(s, n, { x, y: 5.75, w: 2.7, h: 0.5, fontSize: 26, bold: true, color: i === 1 ? CYAN : BLUE });
+    text(s, l, { x, y: 6.25, w: 2.7, h: 0.5, fontSize: 12, color: MUTED });
+  });
+  text(s, FACTS.deckDate, { x: 10.4, y: 6.6, w: 2.3, h: 0.3, fontSize: 12, color: DIM, align: 'right' });
   s.addNotes('Open with what the product is in one sentence. This is a discussion draft: the product is built and running; customers, pricing and the raise are still to be established.');
 }
 
@@ -106,22 +144,22 @@ pres.addSection({ title: 'Problem and solution' });
 {
   const s = content('Problem and solution', 'The problem', 'Bidding is still a document-production job',
     'Frame the pain from the bid team\'s point of view. These are the three patterns the product is designed around; quantify them with design partners rather than quoting market statistics.');
-  text(s, 'Every response starts with a deadline and a pile of files.', { x: M, y: 1.75, w: 9, h: 0.4, fontSize: 18, color: C.accent3 });
+  text(s, 'Every response starts with a deadline, a pile of files and two envelopes to get right.', { x: M, y: 1.75, w: 11, h: 0.4, fontSize: 18, color: MUTED });
   const items = [
-    ['Scattered knowledge', 'Winning work, approved clauses and delivery evidence sit across old bids, folders and inboxes.'],
-    ['Repeated manual work', 'Teams copy scope, timelines, staffing, security answers and pricing into each new response.'],
-    ['Risk at the finish line', 'Unsupported claims, missed requirements and margin mistakes surface late, when review time is short.'],
+    ['Scattered knowledge', 'Winning work, approved clauses, certificates and delivery evidence sit across old bids, folders and inboxes.'],
+    ['Repeated manual work', 'Teams copy scope, timelines, staffing, security answers and pricing into each new response, in two languages.'],
+    ['Risk at the finish line', 'Expired certificates, a price in the technical envelope or a missed requirement surface late, when review time is short.'],
   ];
   items.forEach(([h, b], i) => {
     const x = M + i * 4.1;
-    card(s, x, 2.5, 3.85, 2.75);
-    numberDot(s, i + 1, x + 0.3, 2.8);
-    text(s, h, { x: x + 0.3, y: 3.5, w: 3.25, h: 0.4, fontSize: 17, bold: true });
-    text(s, b, { x: x + 0.3, y: 3.95, w: 3.25, h: 1.2, fontSize: 15, color: C.accent3 });
+    card(s, x, 2.45, 3.85, 2.85);
+    numberDot(s, i + 1, x + 0.3, 2.75);
+    text(s, h, { x: x + 0.3, y: 3.45, w: 3.25, h: 0.4, fontSize: 18, bold: true });
+    text(s, b, { x: x + 0.3, y: 3.9, w: 3.25, h: 1.3, fontSize: 14, color: MUTED });
   });
-  card(s, M, 5.55, W - 2 * M, 1.05, C.text2);
-  text(s, 'The opportunity', { x: M + 0.35, y: 5.72, w: 3, h: 0.3, fontSize: 12, bold: true, color: C.accent2, charSpacing: 2 });
-  text(s, 'Move proposal teams from document assembly to bid judgment.', { x: M + 0.35, y: 6.02, w: 11, h: 0.45, fontSize: 20, bold: true, color: C.background1 });
+  card(s, M, 5.55, W - 2 * M, 1.05, TINT, HEX.accent1);
+  text(s, 'THE OPPORTUNITY', { x: M + 0.35, y: 5.72, w: 3, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  text(s, 'Move proposal teams from document assembly to bid judgment.', { x: M + 0.35, y: 6.02, w: 11, h: 0.45, fontSize: 20, bold: true });
 }
 
 // ------------------------------------------------------------------ 3. Solution
@@ -130,7 +168,7 @@ pres.addSection({ title: 'Problem and solution' });
     'Walk the four stages left to right. Stress the last line: the software never submits a bid, issues a binding quote or exports a final document without the required human approvals.');
   const steps = [
     ['Ingest', 'Tender pack plus approved company knowledge. Files are checked before they are read.'],
-    ['Map', 'Requirements, deadlines and source quotes go into one matrix shared by both documents.'],
+    ['Map', 'Requirements, deadlines and source quotes go into one matrix shared by both envelopes.'],
     ['Draft', 'Technical narrative grounded in cited evidence. Commercial figures computed, never generated.'],
     ['Approve', 'Named reviewers sign the exact version. Any later change sends it back for sign-off.'],
   ];
@@ -139,74 +177,121 @@ pres.addSection({ title: 'Problem and solution' });
     card(s, x, 2.0, 2.83, 3.0);
     numberDot(s, i + 1, x + 0.28, 2.28);
     text(s, h, { x: x + 0.28, y: 2.98, w: 2.3, h: 0.4, fontSize: 20, bold: true });
-    text(s, b, { x: x + 0.28, y: 3.45, w: 2.3, h: 1.45, fontSize: 14, color: C.accent3 });
+    text(s, b, { x: x + 0.28, y: 3.45, w: 2.3, h: 1.45, fontSize: 14, color: MUTED });
   });
-  card(s, M, 5.35, W - 2 * M, 1.25, C.accent6);
+  card(s, M, 5.35, W - 2 * M, 1.25, TINT, HEX.accent1);
   text(s, 'The software prepares. People decide.', { x: M + 0.35, y: 5.52, w: 11, h: 0.45, fontSize: 22, bold: true });
-  text(s, 'No autonomous bid submission, binding quote, legal decision or final export before the required human approvals.', { x: M + 0.35, y: 6.0, w: 11.4, h: 0.5, fontSize: 15, color: C.accent3 });
+  text(s, 'No autonomous bid submission, binding quote, legal decision or final export before the required human approvals.', { x: M + 0.35, y: 6.0, w: 11.4, h: 0.5, fontSize: 15, color: MUTED });
 }
 
 // ------------------------------------------------------------------ 4. Product today
 pres.addSection({ title: 'Product' });
 {
   const s = content('Product', 'Product today', 'A working product, not a mock-up',
-    `This is a screenshot of the running application with synthetic demo data. The figures on the right are from the project's own verification run on ${FACTS.verifiedOn}; they describe engineering status, not customer traction.`);
-  shot(s, FACTS.shots.workspace, M, 1.95, 7.6, 4.75, 'BidForge AI bid workspace showing the workflow stages and export blockers');
+    `Screenshot of the running application with synthetic demo data. The figures on the right come from the project's own CI run on ${FACTS.verifiedOn} (commit ${FACTS.verifiedCommit}); they describe engineering status, not customer traction.`);
+  shot(s, FACTS.shots.workspace, M, 1.95, 7.6, 4.75, 'BidForge AI bid workspace showing the workflow stages, readiness checks and approvals');
   const facts = [
-    [String(FACTS.testsPostgres), 'automated tests pass, including tenant isolation checked on a real PostgreSQL database'],
-    ['2', 'separate governed documents per bid: technical and commercial, each with its own approvals and export'],
-    ['EN + AR', 'PDF and Word export with right-to-left Arabic layout'],
+    [String(FACTS.testsPassed), 'automated tests pass on SQLite and on a real PostgreSQL database with tenant isolation'],
+    [String(FACTS.gulfBuyers), 'Gulf buyers covered: Saudi Arabia, UAE federal, Dubai, Qatar, Kuwait, Oman, Bahrain'],
+    ['EN + AR', 'PDF and Word export with right-to-left Arabic and Hijri dates'],
   ];
   facts.forEach(([n, l], i) => {
     const y = 1.95 + i * 1.62;
     card(s, 8.6, y, 4.13, 1.45);
-    text(s, n, { x: 8.85, y: y + 0.18, w: 3.7, h: 0.55, fontSize: 30, bold: true, color: C.accent1, fontFace: THEME.headFontFace });
-    text(s, l, { x: 8.85, y: y + 0.76, w: 3.7, h: 0.62, fontSize: 12.5, color: C.accent3 });
+    text(s, n, { x: 8.85, y: y + 0.16, w: 3.7, h: 0.55, fontSize: 30, bold: true, color: i === 1 ? CYAN : BLUE });
+    text(s, l, { x: 8.85, y: y + 0.74, w: 3.7, h: 0.64, fontSize: 12.5, color: MUTED });
   });
 }
 
-// ------------------------------------------------------------------ 5. Two documents
+// ------------------------------------------------------------------ 5. Two envelopes
 {
-  const s = content('Product', 'Product', 'Two documents, one traceable bid workspace',
-    'Technical and commercial proposals are deliberately separate: different owners, different approvals, different exports. Pricing never leaks into the technical document. Both draw on the same requirement matrix.');
+  const s = content('Product', 'Two envelopes', 'Technical and commercial, kept apart by design',
+    'Gulf buyers assess the technical and financial offers separately, and many require two sealed envelopes. The product keeps them as separate documents with their own owners, checks, approvals and exports. The price leak check stops any price, in any Gulf currency, English or Arabic, from reaching the technical envelope.');
   shot(s, FACTS.shots.drafting, M, 1.95, 6.3, 3.95, 'Drafting screen with cited evidence and needs-confirmation markers');
   const cols = [
-    ['Technical proposal', ['Solution, architecture and scope', 'Delivery method, milestones and team', 'Assumptions, risks and exclusions', 'Security and requirement responses']],
-    ['Commercial proposal', ['Price and rate breakdown from the rate card', 'Tax profile and payment milestones', 'Validity, options and commercial terms', 'Margin floor with executive exception']],
+    ['Technical envelope', BLUE, ['Solution, architecture and scope', 'Delivery method, milestones and team', 'Requirement responses with sources', 'Price leak check in every Gulf currency, English and Arabic']],
+    ['Commercial envelope', CYAN, ['Price and BOQ from the rate card', 'Bid bond amount and validity dates', 'VAT profile and payment milestones', 'Margin floor with an executive exception']],
   ];
-  cols.forEach(([h, items], i) => {
+  cols.forEach(([h, col, items], i) => {
     const x = 7.3 + i * 2.87;
     card(s, x, 1.95, 2.72, 3.95);
-    text(s, h, { x: x + 0.22, y: 2.15, w: 2.3, h: 0.6, fontSize: 17, bold: true });
-    s.addText(items.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < items.length - 1 } })), { isTextBox: true, x: x + 0.22, y: 2.85, w: 2.35, h: 2.9, fontSize: 13, color: C.accent3, margin: 0, valign: 'top', paraSpaceAfter: 8 });
+    s.addShape(pres.ShapeType.ellipse, { objectName: name('Marker'), x: x + 0.22, y: 2.24, w: 0.18, h: 0.18, fill: { color: col }, line: { color: col, width: 0 } });
+    text(s, h, { x: x + 0.5, y: 2.13, w: 2.1, h: 0.65, fontSize: 16, bold: true });
+    bullets(s, items, { x: x + 0.22, y: 2.9, w: 2.35, h: 2.9, fontSize: 12.5 });
   });
-  text(s, 'Shared requirement matrix  ·  reusable templates  ·  company profile and logo  ·  approvals bound to the exact version', { x: M, y: 6.25, w: W - 2 * M, h: 0.4, fontSize: 14, color: C.accent3 });
+  text(s, 'Shared requirement matrix  ·  separate readiness checks  ·  approvals bound to the exact version  ·  prices hidden from reviewers who may not see them', { x: M, y: 6.25, w: W - 2 * M, h: 0.4, fontSize: 13.5, color: MUTED });
 }
 
-// ------------------------------------------------------------------ 6. How drafting works (honest AI slide)
+// ------------------------------------------------------------------ 6. Gulf coverage
+{
+  const s = content('Product', 'Built for the Gulf', 'Seven buyers, each rule linked to its source',
+    'From docs/gulf-market-research.md, read from the official texts on 14 December 2026. Rules from a secondary source or one buyer only (Qatar and Oman bond rates, Kuwait Law 94/2026) are marked in the product as requiring authorised review. The tender documents always take precedence, and nothing here is legal advice.');
+  const head = ['Buyer', 'Envelopes', 'Bid bond', 'Offer validity', 'Performance bond'];
+  const rows = [
+    ['Saudi Arabia', 'Two files on Etimad', '1% to 2%', '90 days', '5%'],
+    ['UAE federal', 'Technical and financial proposals', 'If the tender asks', 'As the tender says', 'As the tender says'],
+    ['Dubai government', 'Assessed separately', 'Up to 2%', 'Extendable up to 60 days', '10%'],
+    ['Qatar', 'As the tender says (Ashghal: separate)', 'Set by the tender', '90 days (Ashghal)', '10%'],
+    ['Kuwait', 'Two sealed envelopes', '1% to 5%', 'Up to 90 days', 'At least 10%'],
+    ['Oman', 'One, unless the Tender Board decides two', '1%', 'At least 60, usually 90 days', '5%'],
+    ['Bahrain', 'If the tender says so', 'Set by the Tender Board', 'At least 90 days', 'As the tender says'],
+  ];
+  const tbl = [head.map((h) => ({ text: h, options: { bold: true, color: HEX.dk1, fill: { color: HEX.accent1 }, fontSize: 13 } }))].concat(
+    rows.map((r) => r.map((c, i) => ({ text: c, options: { bold: i === 0, color: i === 0 ? HEX.lt1 : HEX.lt2, fill: { color: HEX.dk2 }, fontSize: 12.5 } })))
+  );
+  s.addTable(tbl, { objectName: name('GulfRules'), x: M, y: 1.9, w: W - 2 * M, colW: [2.1, 3.35, 2.2, 2.6, 1.88], rowH: 0.5, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.04, 0.12, 0.04, 0.12], valign: 'middle', fontFace: THEME.bodyFontFace });
+  text(s, 'Plus local content rules in the commercial envelope: Saudi local content and SME preference, UAE and Qatar In-Country Value, Kuwait local product preference, Oman SME price preference.', { x: M, y: 6.0, w: W - 2 * M, h: 0.5, fontSize: 13, color: MUTED });
+  source(s, 'Sources: Saudi Government Tenders and Procurement Law; UAE Federal Decree-Law 11/2023; Dubai Law 12/2020; Ashghal participation terms; Kuwait Law 49/2016; Oman Royal Decree 36/2008; Bahrain Legislative Decree 36/2002.');
+}
+
+// ------------------------------------------------------------------ 7. Bid agent
+{
+  const s = content('Product', 'AI bid agent', 'Six steps the team reviews, one at a time',
+    'The agent plans and checks; it does not submit, send or price on its own. Each step waits for a person to accept or skip it. Clarification questions are suggested for the user to copy; nothing is sent to the buyer.');
+  const steps = [
+    ['Tender facts', 'Buyer, deadlines, envelopes, bond and validity pulled from the tender.'],
+    ['Requirement coverage', 'Every mandatory requirement mapped, gaps flagged.'],
+    ['Technical envelope', 'Sections checked for evidence and price leaks.'],
+    ['Commercial envelope', 'BOQ, bond, VAT and margin checked against the rules.'],
+    ['Clarification questions', 'Questions suggested for vague requirements. Nothing is sent.'],
+    ['Submission plan', 'Documents, sign-offs and dates in order, Gregorian and Hijri.'],
+  ];
+  steps.forEach(([h, b], i) => {
+    const col = i % 3, row = Math.floor(i / 3);
+    const x = M + col * 4.1, y = 1.95 + row * 2.0;
+    card(s, x, y, 3.85, 1.8);
+    numberDot(s, i + 1, x + 0.28, y + 0.3, 0.46);
+    text(s, h, { x: x + 0.9, y: y + 0.33, w: 2.8, h: 0.4, fontSize: 17, bold: true });
+    text(s, b, { x: x + 0.9, y: y + 0.78, w: 2.75, h: 0.9, fontSize: 13, color: MUTED });
+  });
+  card(s, M, 6.0, W - 2 * M, 0.75, TINT, HEX.accent1);
+  text(s, 'Accept or skip at every step. The person stays the decision maker.', { x: M + 0.35, y: 6.18, w: 11.5, h: 0.4, fontSize: 17, bold: true });
+}
+
+// ------------------------------------------------------------------ 8. How drafting works
 {
   const s = content('Product', 'How it works', 'Three engines, each used where it fits',
-    'Be precise here; technical diligence will check it. Requirement extraction is rule-based. Drafting uses deterministic templates by default; a language model can be switched on for technical narrative only, and its output is accepted only if every citation resolves to approved evidence. Pricing is arithmetic on the server and never touches a model. The model can run locally, so tender content need not leave the customer\'s environment.');
+    'Be precise here; technical diligence will check it. Requirement extraction is rule-based. Drafting uses deterministic templates by default; a language model can be switched on for technical narrative only, and its output is accepted only if every citation resolves to approved evidence. Pricing is arithmetic on the server and never touches a model. An approved local model can run inside the customer\'s environment.');
   const lanes = [
     ['Rules', 'Requirement extraction', 'Pattern-based reading of the tender: mandatory wording, deadlines, page and section, with the source quote kept beside every requirement.'],
-    ['Templates or model', 'Technical narrative', 'Deterministic templates by default. A language model can be enabled for technical sections; its text is rejected unless every citation points to approved evidence, and unsupported lines are marked for confirmation.'],
-    ['Deterministic maths', 'Pricing and margin', 'Totals, discounts, tax and margin are computed on the server from the approved rate card. A model never produces a number.'],
+    ['Templates or model', 'Technical narrative', 'Deterministic templates by default. A model can draft technical sections; its text is rejected unless every citation points to approved evidence.'],
+    ['Deterministic maths', 'Pricing and margin', 'Totals, discounts, tax, bonds and margin are computed on the server from the approved rate card. A model never produces a number.'],
   ];
   lanes.forEach(([tag, h, b], i) => {
     const x = M + i * 4.1;
     card(s, x, 1.95, 3.85, 3.55);
-    text(s, tag.toUpperCase(), { x: x + 0.3, y: 2.2, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: C.accent1, charSpacing: 2 });
+    text(s, tag.toUpperCase(), { x: x + 0.3, y: 2.2, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: i === 1 ? CYAN : BLUE, charSpacing: 3 });
     text(s, h, { x: x + 0.3, y: 2.55, w: 3.3, h: 0.45, fontSize: 18, bold: true });
-    text(s, b, { x: x + 0.3, y: 3.15, w: 3.3, h: 2.25, fontSize: 14, color: C.accent3 });
+    text(s, b, { x: x + 0.3, y: 3.15, w: 3.3, h: 2.25, fontSize: 14, color: MUTED });
   });
-  card(s, M, 5.75, W - 2 * M, 0.95, C.accent6);
-  text(s, 'Local option: the model can run inside the customer\'s own environment, so tender content does not have to leave it.', { x: M + 0.35, y: 5.98, w: 11.4, h: 0.55, fontSize: 16, bold: true });
+  card(s, M, 5.75, W - 2 * M, 0.95, TINT, HEX.accent1);
+  text(s, 'Local option: an approved model can run inside the customer\'s environment, so tender content stays there.', { x: M + 0.35, y: 5.98, w: 11.4, h: 0.55, fontSize: 16, bold: true });
 }
 
-// ------------------------------------------------------------------ 7. Trust
+// ------------------------------------------------------------------ 9. Trust
 {
   const s = content('Product', 'Why BidForge', 'Trust is built into the product',
-    'Each item is implemented and covered by automated tests. The last line matters: these are engineering controls, not certifications. Independent assessment comes with the first enterprise pilot.');
+    'Each item is implemented and covered by automated tests. The last line matters: these are engineering controls, not certifications. A Saudi PDPL and NCA review and an independent assessment come before external customers.');
   const items = [
     ['Evidence attached', 'Claims link to source files and approved knowledge. Anything unsupported is marked and blocks final export until a reviewer resolves it.'],
     ['Tenant isolation', 'Every query is scoped to the customer, and the database enforces it again with row-level security under a restricted role.'],
@@ -219,167 +304,234 @@ pres.addSection({ title: 'Product' });
     card(s, x, y, 5.99, 1.85);
     numberDot(s, i + 1, x + 0.3, y + 0.3);
     text(s, h, { x: x + 1.0, y: y + 0.28, w: 4.7, h: 0.4, fontSize: 19, bold: true });
-    text(s, b, { x: x + 1.0, y: y + 0.72, w: 4.75, h: 1.05, fontSize: 13.5, color: C.accent3 });
+    text(s, b, { x: x + 1.0, y: y + 0.72, w: 4.75, h: 1.05, fontSize: 13.5, color: MUTED });
   });
-  text(s, 'Design goal: privacy-aware, security-led engineering. No compliance or certification claim is made without independent assessment.', { x: M, y: 6.25, w: W - 2 * M, h: 0.4, fontSize: 13, italic: true, color: C.accent3 });
+  text(s, 'Design goal: privacy-aware, security-led engineering. No compliance or certification claim is made without independent assessment.', { x: M, y: 6.2, w: W - 2 * M, h: 0.4, fontSize: 13, italic: true, color: MUTED });
 }
 
-// ------------------------------------------------------------------ 8. Beachhead
+// ------------------------------------------------------------------ 10. Market size
 pres.addSection({ title: 'Market and model' });
 {
+  const s = content('Market and model', 'Market', 'Tendering at scale, starting in Saudi Arabia',
+    `Every figure is from a public source named on the slide (links in docs/deck/facts.json). The Saudi and Gulf numbers measure tender activity, not spend on bid software. The category figure is an analyst estimate. The serviceable market is left open on purpose: it needs a tested price, which comes from the pilots. Etimad: ${MKT.etimad2024.source}. ICT: ${MKT.ictSpend2025.source}. UAE: ${MKT.uaeSuppliers.source}. Oman: ${MKT.omanEsnad.source}. Category: ${MKT.category.source}.`);
+  const big = [
+    [MKT.etimad2024.tenders, 'tenders launched on Etimad in 2024', `worth ${MKT.etimad2024.valueSar}; about ${MKT.etimad2024.awarded} awarded`, 'Saudi Arabia', BLUE],
+    [MKT.ictSpend2025.contracts, 'government ICT contracts in 2025', `worth ${MKT.ictSpend2025.valueSar}, the core market for IT bidders`, 'Saudi Arabia', CYAN],
+    [MKT.category.size2025, 'AI RFP response software, 2025', `forecast ${MKT.category.size2029} by 2029 (analyst estimate)`, 'Global category', BLUE],
+  ];
+  big.forEach(([n, l, sub, tag, col], i) => {
+    const x = M + i * 4.1;
+    card(s, x, 1.9, 3.85, 2.75);
+    text(s, tag.toUpperCase(), { x: x + 0.3, y: 2.12, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: DIM, charSpacing: 3 });
+    text(s, n, { x: x + 0.3, y: 2.45, w: 3.3, h: 0.8, fontSize: 40, bold: true, color: col });
+    text(s, l, { x: x + 0.3, y: 3.3, w: 3.3, h: 0.4, fontSize: 15, bold: true });
+    text(s, sub, { x: x + 0.3, y: 3.72, w: 3.3, h: 0.8, fontSize: 13, color: MUTED });
+  });
+  card(s, M, 4.85, 6.05, 1.55);
+  text(s, 'GULF NEXT', { x: M + 0.3, y: 5.02, w: 5.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  text(s, `${MKT.uaeSuppliers.suppliers} suppliers on the UAE federal register (Q1 2024). ${MKT.omanEsnad.awarded} tenders awarded on Oman's Esnad since launch.`, { x: M + 0.3, y: 5.35, w: 5.5, h: 0.95, fontSize: 14 });
+  card(s, 6.8, 4.85, 5.93, 1.55, TINT, HEX.accent5);
+  text(s, 'SERVICEABLE MARKET: AFTER PILOTS', { x: 7.1, y: 5.02, w: 5.4, h: 0.3, fontSize: 11, bold: true, color: AMBER, charSpacing: 3 });
+  text(s, 'Bid teams in KSA IT, engineering and consulting firms x tested annual price. Both numbers come from design-partner interviews and pilots.', { x: 7.1, y: 5.35, w: 5.4, h: 0.95, fontSize: 14 });
+  source(s, 'Sources: LCGPA via Argaam (Jul 2025); Digital Government Authority via Saudi Gazette (Jun 2026); UAE Ministry of Finance (Apr 2024); Oman Tender Board via Times of Oman (Apr 2025); Research and Markets (Jan 2026, estimate).');
+}
+
+// ------------------------------------------------------------------ 11. Beachhead
+{
   const s = content('Market and model', 'Beachhead', 'Start with teams that repeat complex answers',
-    'The initial customer profile is a hypothesis from the product brief. No customer counts or adoption data exist yet; the design-partner programme is how we test it.');
-  card(s, M, 1.95, 6.2, 4.3, C.text2);
-  text(s, 'INITIAL CUSTOMER PROFILE', { x: M + 0.4, y: 2.25, w: 5.4, h: 0.3, fontSize: 11, bold: true, color: C.accent2, charSpacing: 2 });
-  text(s, 'KSA-based IT services firms, systems integrators and engineering consultancies with recurring tenders and reusable delivery knowledge.', { x: M + 0.4, y: 2.65, w: 5.4, h: 1.9, fontSize: 21, bold: true, color: C.background1 });
-  text(s, 'Wedge: requirement mapping, approved evidence and human approval gates, in English and Arabic.', { x: M + 0.4, y: 4.75, w: 5.4, h: 1.2, fontSize: 15, color: C.accent4 });
+    'The initial customer profile is a hypothesis from the product brief. No customer counts or adoption data exist yet; the design-partner programme is how we test it. Which Gulf countries come after Saudi Arabia is still open (Q-021).');
+  card(s, M, 1.95, 6.2, 4.3, TINT, HEX.accent1);
+  text(s, 'INITIAL CUSTOMER PROFILE', { x: M + 0.4, y: 2.25, w: 5.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  text(s, 'KSA-based IT services firms, systems integrators and engineering consultancies with recurring government tenders and reusable delivery knowledge.', { x: M + 0.4, y: 2.65, w: 5.4, h: 1.9, fontSize: 21, bold: true });
+  text(s, 'Wedge: two-envelope bids on Etimad with requirement mapping, approved evidence and human sign-off, in Arabic and English.', { x: M + 0.4, y: 4.75, w: 5.4, h: 1.2, fontSize: 15, color: MUTED });
   text(s, 'Expand after proof', { x: 7.3, y: 1.95, w: 5.4, h: 0.4, fontSize: 19, bold: true });
-  ['Professional and B2B services', 'Logistics and supply tenders', 'Enterprise bid offices and partner ecosystems'].forEach((t, i) => {
+  ['Gulf bidders: UAE, Qatar, Kuwait, Oman, Bahrain', 'Professional, logistics and supply tenders', 'Enterprise bid offices and partner ecosystems'].forEach((t, i) => {
     const y = 2.55 + i * 1.05;
     card(s, 7.3, y, 5.43, 0.9);
-    text(s, t, { x: 7.6, y: y + 0.27, w: 4.9, h: 0.4, fontSize: 16 });
+    numberDot(s, i + 1, 7.5, y + 0.22, 0.46);
+    text(s, t, { x: 8.15, y: y + 0.27, w: 4.45, h: 0.4, fontSize: 15 });
   });
-  text(s, 'Expansion only after pilots validate the workflow.', { x: 7.3, y: 5.85, w: 5.4, h: 0.4, fontSize: 13, italic: true, color: C.accent3 });
+  text(s, 'Expansion only after pilots validate the workflow.', { x: 7.3, y: 5.85, w: 5.4, h: 0.4, fontSize: 13, italic: true, color: MUTED });
 }
 
-// ------------------------------------------------------------------ 9. Positioning
+// ------------------------------------------------------------------ 12. Positioning
 {
-  const s = content('Market and model', 'Positioning', 'Where we expect to be different',
-    'Buyers will compare us with general-purpose AI chat and with established RFP response software such as Loopio, Responsive and AutogenAI. We have not run a verified feature comparison; the right-hand column is what the product does today, and the differences are hypotheses to test in customer interviews.');
+  const s = content('Market and model', 'Positioning', 'Global AI on one side, Etimad CRMs on the other',
+    'Compared from each vendor\'s own public pages in December 2026 (Inventive AI, Responsive, XAIT, Loopio, AutogenAI, and Odoo-based Etimad CRMs). No product was signed in to or tried, so treat the middle columns as what they advertise, not a verified test. The last row is honest: automatic Etimad intake is on our roadmap, not built.');
+  const header = ['', 'Global RFP AI tools', 'Saudi Etimad CRMs', 'BidForge AI'];
   const rows = [
-    ['Starting point', 'A prompt', 'A library of past answers', 'The tender itself, mapped requirement by requirement'],
-    ['Evidence', 'Pasted in by the user', 'Depends on library upkeep', 'Retrieved from approved assets, cited, checked before export'],
-    ['Pricing', 'Outside the tool', 'Usually outside the tool', 'Separate commercial document with margin controls'],
-    ['Sign-off', 'The team\'s own process', 'Workflow features vary', 'Approvals bound to the exact version, enforced on the server'],
-    ['Arabic and KSA', 'General purpose', 'To verify per vendor', 'Right-to-left output, SAR profiles, local-model option'],
+    ['AI agents with people deciding', 'Yes, several agents', 'Not shown', 'Six steps, each accepted or skipped'],
+    ['Technical and commercial envelopes', 'Not shown', 'Two Etimad files', 'Separate documents, checks and sign-off'],
+    ['Gulf procurement rules', 'Not shown', 'Etimad only', 'Seven buyers, each rule sourced'],
+    ['Price leak check, Arabic', 'Not advertised', 'Not shown', 'Every Gulf currency, English and Arabic'],
+    ['Pricing, BOQ and approvals', 'Usually outside', 'Partly', 'Rate cards, margin floor, approvals'],
+    ['Automatic Etimad intake', 'No', 'Yes', 'Next on the roadmap'],
   ];
-  const header = ['', 'Generic AI chat', 'RFP response software', 'BidForge AI'];
-  const tbl = [header.map((h, i) => ({ text: h, options: { bold: true, color: i === 3 ? HEX.lt1 : HEX.dk1, fill: { color: i === 3 ? HEX.accent1 : HEX.lt2 }, fontSize: 14 } }))].concat(
-    rows.map((r) => r.map((c, i) => ({ text: c, options: { bold: i === 0, color: i === 0 ? HEX.dk1 : i === 3 ? HEX.dk1 : HEX.accent3, fill: { color: i === 3 ? HEX.accent6 : HEX.lt1 }, fontSize: 13 } })))
+  const tbl = [header.map((h, i) => ({ text: h, options: { bold: true, color: i === 3 ? HEX.dk1 : HEX.lt1, fill: { color: i === 3 ? HEX.accent2 : HEX.dk2 }, fontSize: 13.5 } }))].concat(
+    rows.map((r) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || i === 3, color: i === 0 || i === 3 ? HEX.lt1 : HEX.lt2, fill: { color: i === 3 ? HEX.accent6 : HEX.dk2 }, fontSize: 13 } })))
   );
-  s.addTable(tbl, { x: M, y: 1.95, w: W - 2 * M, colW: [2.0, 2.9, 3.1, 4.13], rowH: 0.68, border: { type: 'solid', color: HEX.accent5, pt: 0.5 }, margin: [0.06, 0.14, 0.06, 0.14], valign: 'middle', fontFace: THEME.bodyFontFace });
-  text(s, 'Middle columns describe the category in general, not a verified comparison of any named vendor. To validate in customer interviews.', { x: M, y: 6.3, w: W - 2 * M, h: 0.4, fontSize: 12.5, italic: true, color: C.accent3 });
+  s.addTable(tbl, { objectName: name('Positioning'), x: M, y: 1.9, w: W - 2 * M, colW: [3.2, 2.7, 2.6, 3.63], rowH: 0.58, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.05, 0.14, 0.05, 0.14], valign: 'middle', fontFace: THEME.bodyFontFace });
+  source(s, 'From each vendor\'s public pages, December 2026. Not a hands-on comparison; to validate in customer interviews.', 6.3);
 }
 
-// ------------------------------------------------------------------ 10. Business model
+// ------------------------------------------------------------------ 13. Hard to copy
+{
+  const s = content('Market and model', 'Defensibility', 'What a newcomer would have to rebuild',
+    'These are the parts that take local knowledge and time, not just a model. The knowledge library also gets better with every bid a customer runs, which raises switching costs. None of this is a patent or an exclusive right.');
+  const items = [
+    ['Gulf tender rules', 'Bonds, validity, envelopes and local content for seven buyers, each with its source and review status.'],
+    ['Arabic first', 'Right-to-left documents, Arabic currency names and digits, Hijri and Gregorian dates on every key date.'],
+    ['Two-envelope discipline', 'Separate technical and commercial documents with price leak checks and role-based price hiding.'],
+    ['Customer knowledge library', 'Approved answers, certificates with expiry, past bids and win and loss records that grow with each bid.'],
+  ];
+  items.forEach(([h, b], i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = M + col * 6.14, y = 1.95 + row * 2.1;
+    card(s, x, y, 5.99, 1.9);
+    numberDot(s, i + 1, x + 0.3, y + 0.3);
+    text(s, h, { x: x + 1.0, y: y + 0.28, w: 4.7, h: 0.4, fontSize: 19, bold: true });
+    text(s, b, { x: x + 1.0, y: y + 0.75, w: 4.75, h: 1.05, fontSize: 14, color: MUTED });
+  });
+  text(s, 'Each bid a customer runs adds evidence, outcomes and win rate to their own library.', { x: M, y: 6.2, w: W - 2 * M, h: 0.4, fontSize: 14, color: MUTED });
+}
+
+// ------------------------------------------------------------------ 14. Business model
 {
   const s = content('Market and model', 'Business model', 'Recurring revenue with room to expand',
     'This is a model to validate, not an established price list. Pricing, packaging and gross margin come out of customer discovery and the paid pilots.');
   const items = [
     ['Subscription', 'Per workspace or annual organisation licence'],
     ['Usage tiers', 'Bid volume, document pages and processing bands'],
-    ['Enterprise', 'Single sign-on, private or on-premise deployment, retention controls, support'],
-    ['Expansion', 'More teams, templates, integrations and governed knowledge packs'],
+    ['Enterprise', 'Single sign-on, Saudi-hosted or private deployment, retention controls, support'],
+    ['Expansion', 'More teams, Gulf countries, templates, integrations and knowledge packs'],
   ];
   items.forEach(([h, b], i) => {
     const x = M + i * 3.08;
-    card(s, x, 1.95, 2.83, 3.2);
+    card(s, x, 1.95, 2.83, 3.3);
     numberDot(s, i + 1, x + 0.28, 2.23);
-    text(s, h, { x: x + 0.28, y: 2.95, w: 2.3, h: 0.7, fontSize: 17, bold: true });
-    text(s, b, { x: x + 0.28, y: 3.7, w: 2.3, h: 1.3, fontSize: 14, color: C.accent3 });
+    text(s, h, { x: x + 0.28, y: 2.95, w: 2.3, h: 0.7, fontSize: 18, bold: true });
+    text(s, b, { x: x + 0.28, y: 3.55, w: 2.3, h: 1.6, fontSize: 14, color: MUTED });
   });
-  text(s, 'Illustrative. Pricing, packaging, gross margin and willingness to pay are still to be established with customers.', { x: M, y: 5.5, w: W - 2 * M, h: 0.4, fontSize: 13, italic: true, color: C.accent3 });
+  text(s, 'Illustrative. Pricing, packaging, gross margin and willingness to pay are still to be established with customers.', { x: M, y: 5.6, w: W - 2 * M, h: 0.4, fontSize: 13, italic: true, color: MUTED });
 }
 
-// ------------------------------------------------------------------ 11. Go to market
+// ------------------------------------------------------------------ 15. Go to market
+pres.addSection({ title: 'Plan' });
 {
-  const s = content('Market and model', 'Go-to-market', 'Earn the right to scale through focused pilots',
+  const s = content('Plan', 'Go-to-market', 'Earn the right to scale through focused pilots',
     'Three to five design partners is a target, not a signed pipeline. Each stage has a measurable exit: baseline first, then paid pilot metrics, then a repeatable onboarding package.');
   const steps = [
-    ['Design partners', 'Select 3 to 5 bid teams. Shadow live proposals. Baseline time and quality.'],
-    ['Paid pilot', 'Deploy one template and knowledge library. Measure use, citation accuracy and review time.'],
-    ['Repeatable sale', 'Turn the best workflow into onboarding playbooks, templates and a security pack.'],
-    ['Expand', 'Add CRM and content connectors, more sectors and enterprise deployment options.'],
+    ['Live demo', 'Hosted demo with synthetic data for prospects and investors.'],
+    ['Design partners', 'Select 3 to 5 Saudi bid teams. Shadow live tenders. Baseline time and quality.'],
+    ['Paid pilot', 'One template and knowledge library. Measure hours saved, coverage and review time.'],
+    ['Repeatable sale', 'Onboarding playbook, templates and a security pack for procurement.'],
   ];
   steps.forEach(([h, b], i) => {
     const y = 1.95 + i * 0.98;
     card(s, M, y, 7.4, 0.85);
     numberDot(s, i + 1, M + 0.2, y + 0.175);
     text(s, h, { x: M + 0.95, y: y + 0.12, w: 2.2, h: 0.6, fontSize: 16, bold: true, valign: 'middle' });
-    text(s, b, { x: M + 3.2, y: y + 0.12, w: 4.05, h: 0.62, fontSize: 12.5, color: C.accent3, valign: 'middle' });
+    text(s, b, { x: M + 3.2, y: y + 0.12, w: 4.05, h: 0.62, fontSize: 13, color: MUTED, valign: 'middle' });
   });
-  card(s, 8.3, 1.95, 4.43, 3.79, C.text2);
-  text(s, 'PILOT PROOF POINTS', { x: 8.6, y: 2.2, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: C.accent2, charSpacing: 2 });
-  const proof = ['Time to first draft', 'Requirement coverage', 'Citation accuracy', 'Review effort', 'Willingness to pay'];
-  s.addText(proof.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < proof.length - 1 } })), { isTextBox: true, x: 8.6, y: 2.65, w: 3.9, h: 2.9, fontSize: 17, color: C.background1, margin: 0, valign: 'top', paraSpaceAfter: 10 });
+  card(s, 8.3, 1.95, 4.43, 3.79, TINT, HEX.accent1);
+  text(s, 'PILOT PROOF POINTS', { x: 8.6, y: 2.2, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  bullets(s, ['Hours saved per bid', 'Requirement coverage', 'Citation accuracy', 'Review effort', 'Letters of intent and willingness to pay'], { x: 8.6, y: 2.65, w: 3.9, h: 2.9, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
 }
 
-// ------------------------------------------------------------------ 12. Roadmap
-pres.addSection({ title: 'Plan' });
+// ------------------------------------------------------------------ 16. Roadmap
 {
   const s = content('Plan', 'Roadmap', 'Built, next, later',
-    'The first column is done and running. The second is what an enterprise pilot will ask for and is not built yet; say so plainly. Dates depend on staffing and design partners.');
+    'The first column is done and running. The second is what an enterprise pilot will ask for and is not built yet; say so plainly. The hosting provider and Saudi region are not chosen yet (Q-001). Dates depend on funding, staffing and design partners.');
   const cols = [
-    ['Built', C.accent1, ['Tender intake with file checks', 'Requirement matrix with source quotes', 'Knowledge library with approval lifecycle', 'Technical and commercial drafting', 'Rate-card estimator and margin floor', 'Version-bound approvals and audit log', 'PDF and Word export, English and Arabic']],
-    ['Next', C.accent2, ['Single sign-on and multi-factor login', 'OCR for scanned tenders', 'Dedicated malware scanning service', 'Model-assisted requirement extraction', 'Arabic user interface', 'Independent security assessment']],
-    ['Later', C.accent3, ['CRM and document repository connectors', 'Vertical templates and richer localisation', 'Bill-of-quantities assistance', 'Engineering drawing support, with domain validation']],
+    ['Built', BLUE, ['Requirement matrix with source quotes', 'Knowledge library with approval and expiry', 'Technical and commercial envelopes for 7 Gulf buyers', 'Saudi pre-submission checklist', 'Six-step AI bid agent', 'Pipeline, key dates in Hijri, win rate', 'Rate-card pricing, approvals and audit log']],
+    ['Next', CYAN, ['Hosting in a Saudi region', 'PDPL and NCA review', 'Automatic tender intake from Etimad', 'Single sign-on (Entra ID or Okta)', 'OCR for scanned Arabic tenders', 'Dedicated malware scanning']],
+    ['Later', DIM, ['CRM, SharePoint and Teams connectors', 'Team assignment per requirement', 'Go or no-go score', 'Live co-editing of sections', 'Intake from other Gulf portals']],
   ];
   cols.forEach(([h, col, items], i) => {
     const x = M + i * 4.1;
     card(s, x, 1.95, 3.85, 4.75);
-    s.addShape(pres.ShapeType.ellipse, { x: x + 0.3, y: 2.27, w: 0.22, h: 0.22, fill: { color: col }, line: { color: col, width: 0 } });
+    s.addShape(pres.ShapeType.ellipse, { objectName: name('Marker'), x: x + 0.3, y: 2.27, w: 0.22, h: 0.22, fill: { color: col }, line: { color: col, width: 0 } });
     text(s, h, { x: x + 0.65, y: 2.17, w: 3.0, h: 0.42, fontSize: 19, bold: true });
-    s.addText(items.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < items.length - 1 } })), { isTextBox: true, x: x + 0.3, y: 2.8, w: 3.3, h: 3.75, fontSize: 13.5, color: C.accent3, margin: 0, valign: 'top', paraSpaceAfter: 7 });
+    bullets(s, items, { x: x + 0.3, y: 2.8, w: 3.3, h: 3.75, fontSize: 13.5 });
   });
 }
 
-// ------------------------------------------------------------------ 13. What we are validating
+// ------------------------------------------------------------------ 17. Investment case
 {
   const s = content('Plan', 'Investment case', 'The next milestone is evidence',
-    'This slide replaces the caveats that used to sit on every page. Be direct: the product exists; customers, pricing and unit economics do not yet. Funding buys the answers to these four questions.');
+    'Be direct: the product exists; customers, pricing and unit economics do not yet. Funding buys the answers to these four questions.');
   const qs = [
-    ['Demand', 'Will bid teams pay to cut repetitive proposal work?'],
+    ['Demand', 'Will Saudi bid teams pay to cut repetitive proposal work?'],
     ['Quality', 'Can extraction and citations reach a standard reviewers accept?'],
     ['Economics', 'Do onboarding and model costs leave attractive margins?'],
-    ['Trust', 'Can deployment meet enterprise privacy and security needs?'],
+    ['Trust', 'Can a Saudi-hosted deployment meet PDPL and NCA needs?'],
   ];
   qs.forEach(([h, b], i) => {
     const col = i % 2, row = Math.floor(i / 2);
     const x = M + col * 3.72, y = 1.95 + row * 2.2;
     card(s, x, y, 3.55, 2.0);
-    text(s, h.toUpperCase(), { x: x + 0.28, y: y + 0.25, w: 3.0, h: 0.3, fontSize: 11, bold: true, color: C.accent1, charSpacing: 2 });
+    text(s, h.toUpperCase(), { x: x + 0.28, y: y + 0.25, w: 3.0, h: 0.3, fontSize: 11, bold: true, color: i % 2 ? CYAN : BLUE, charSpacing: 3 });
     text(s, b, { x: x + 0.28, y: y + 0.62, w: 3.0, h: 1.3, fontSize: 17, bold: true });
   });
-  card(s, 8.3, 1.95, 4.43, 4.2, C.text2);
-  text(s, 'WHERE WE ARE', { x: 8.6, y: 2.2, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: C.accent2, charSpacing: 2 });
-  const status = ['Product built and running end to end', 'No paying customers yet', 'Pricing and market size not yet validated', 'Design partners being sought'];
-  s.addText(status.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < status.length - 1 } })), { isTextBox: true, x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: C.background1, margin: 0, valign: 'top', paraSpaceAfter: 12 });
+  card(s, 8.3, 1.95, 4.43, 4.2, TINT, HEX.accent1);
+  text(s, 'WHERE WE ARE', { x: 8.6, y: 2.2, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Hosting and pricing not yet decided', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
 }
 
-// ------------------------------------------------------------------ 14-16. Owner-completed slides (hidden until filled)
-pres.addSection({ title: 'To complete before sending' });
-function fillIn(kicker, title, intro, fields, notes) {
-  const s = content('To complete before sending', kicker, title, notes);
-  s.hidden = true;
-  card(s, M, 1.9, W - 2 * M, 0.75, C.accent2);
-  text(s, 'Hidden slide. Fill in, then unhide (right-click the slide, Hide Slide). Do not send with empty fields.', { x: M + 0.3, y: 2.08, w: 11.4, h: 0.4, fontSize: 15, bold: true, color: C.text2 });
-  text(s, intro, { x: M, y: 2.9, w: W - 2 * M, h: 0.5, fontSize: 15, color: C.accent3 });
-  fields.forEach(([label, hint], i) => {
-    const col = i % 2, row = Math.floor(i / 2);
-    const x = M + col * 6.14, y = 3.55 + row * 1.5;
-    card(s, x, y, 5.99, 1.32);
-    text(s, label, { x: x + 0.3, y: y + 0.18, w: 5.4, h: 0.35, fontSize: 16, bold: true });
-    text(s, hint, { x: x + 0.3, y: y + 0.58, w: 5.4, h: 0.65, fontSize: 12.5, color: C.accent3 });
+// ------------------------------------------------------------------ 18-19. Owner-completed slides (hidden until filled)
+pres.addSection({ title: 'The ask' });
+function ownerBanner(s, msg) {
+  s.hidden = !SHOW_HIDDEN;
+  card(s, M, 1.78, W - 2 * M, 0.5, TINT, HEX.accent5);
+  text(s, msg, { x: M + 0.3, y: 1.89, w: 11.6, h: 0.3, fontSize: 13, bold: true, color: AMBER });
+}
+{
+  const s = content('The ask', 'The ask', 'Funding the proof points',
+    'Owner to complete: the amount, instrument, runway and the percentage split are not in the repository. Tie every amount to a milestone. Do not present placeholders or targets as commitments.');
+  ownerBanner(s, 'Hidden until the amber fields are filled. Then unhide it (right-click the slide, Hide Slide).');
+  card(s, M, 2.5, 4.0, 3.95, TINT, HEX.accent1);
+  text(s, 'RAISING', { x: M + 0.3, y: 2.72, w: 3.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  text(s, '[Amount, SAR or USD]', { x: M + 0.3, y: 3.07, w: 3.5, h: 0.7, fontSize: 26, bold: true, color: AMBER });
+  text(s, 'Instrument', { x: M + 0.3, y: 3.95, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
+  text(s, '[Seed, SAFE or other]', { x: M + 0.3, y: 4.25, w: 3.4, h: 0.4, fontSize: 17, bold: true, color: AMBER });
+  text(s, 'Runway', { x: M + 0.3, y: 4.8, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
+  text(s, '[Months]', { x: M + 0.3, y: 5.1, w: 3.4, h: 0.4, fontSize: 17, bold: true, color: AMBER });
+  text(s, 'USE OF FUNDS', { x: 4.95, y: 2.5, w: 3.6, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  [['Product', 'Etimad intake, SSO, OCR'], ['Saudi hosting and security', 'KSA region, PDPL and NCA review'], ['Pilots and sales', '3 to 5 design partners'], ['Team', 'Hires named on the team slide']].forEach(([h, b], i) => {
+    const y = 2.9 + i * 0.9;
+    card(s, 4.95, y, 3.75, 0.78);
+    text(s, '[__%]', { x: 5.12, y: y + 0.2, w: 0.85, h: 0.4, fontSize: 16, bold: true, color: AMBER });
+    text(s, h, { x: 6.0, y: y + 0.1, w: 2.6, h: 0.3, fontSize: 14, bold: true });
+    text(s, b, { x: 6.0, y: y + 0.4, w: 2.6, h: 0.3, fontSize: 12, color: MUTED });
   });
-  return s;
+  text(s, 'WHAT IT BUYS (TARGETS)', { x: 9.0, y: 2.5, w: 3.7, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  ['Live demo on Saudi hosting', '3 to 5 design partners with letters of intent', 'Paid pilots with measured hours saved', 'PDPL and NCA review completed', 'Etimad tender intake shipped'].forEach((t, i) => {
+    const y = 2.9 + i * 0.72;
+    numberDot(s, i + 1, 9.0, y, 0.42);
+    text(s, t, { x: 9.55, y: y + 0.04, w: 3.2, h: 0.62, fontSize: 13.5 });
+  });
 }
-fillIn('Team', 'The team', 'Investors back people first. One line each: role, relevant experience, why this problem.',
-  [['Founder / CEO', 'Name, background in bidding, IT services or the KSA market'], ['Technical lead', 'Name, what they have built and shipped before'], ['Commercial lead or advisor', 'Name, relevant customer or sector relationships'], ['Gaps and planned hires', 'Roles the raise will fund']],
-  'Owner to complete: real names, roles and backgrounds only.');
-fillIn('Market', 'Market size', 'Use sourced figures only and cite each one on the slide.',
-  [['Target firms in KSA', 'Number of IT services, SI and engineering consultancies; source'], ['Tenders per firm per year', 'From design-partner interviews; note the sample size'], ['Value per bid team', 'Expected annual contract value, once pricing is tested'], ['Serviceable market', 'Firms x price, with every assumption stated']],
-  'Owner to complete with sourced numbers. Public procurement portals and official statistics are suitable sources; do not present estimates as facts.');
-fillIn('The ask', 'Funding the proof points', 'State the round and tie every amount to a milestone on the previous slide.',
-  [['Raise', 'Amount and instrument'], ['Runway', 'Months, and the milestone it reaches'], ['Use of funds', 'Split across product, pilots and security assessment'], ['Milestones', 'Signed design partners, paid pilots, measured outcomes']],
-  'Owner to complete. Do not present placeholders as commitments.');
+{
+  const s = content('The ask', 'Team', 'The people building it',
+    'Owner to complete: real names, roles and backgrounds only.');
+  ownerBanner(s, 'Hidden until filled. Investors back people first: one line each on role, experience and why this problem.');
+  [['Founder / CEO', 'Name, background in bidding, IT services or the KSA market'], ['Technical lead', 'Name, what they have built and shipped before'], ['Commercial lead or advisor', 'Name, relevant customer or sector relationships'], ['Gaps and planned hires', 'Roles the raise will fund']].forEach(([label, hint], i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = M + col * 6.14, y = 2.6 + row * 1.9;
+    card(s, x, y, 5.99, 1.65);
+    numberDot(s, i + 1, x + 0.3, y + 0.3);
+    text(s, label, { x: x + 1.0, y: y + 0.3, w: 4.7, h: 0.4, fontSize: 18, bold: true });
+    text(s, '[' + hint + ']', { x: x + 1.0, y: y + 0.75, w: 4.75, h: 0.75, fontSize: 13, color: AMBER });
+  });
+}
 
-// ------------------------------------------------------------------ 17. Close
+// ------------------------------------------------------------------ 20. Close
 pres.addSection({ title: 'Close' });
 {
-  const s = pres.addSlide({ masterName: 'DARK', sectionTitle: 'Close' });
-  text(s, 'NEXT STEP', { x: M, y: 1.7, w: 8, h: 0.3, fontSize: 12, bold: true, color: C.accent2, charSpacing: 2 });
-  s.addText('Better bid decisions start with better bid preparation', { placeholder: 'title' });
-  s.addText('We are looking for design partners and investors to validate the first governed proposal workflow for KSA service firms. Next: agree a pilot scope, a baseline and measurable success criteria.', { placeholder: 'body' });
+  const s = pres.addSlide({ masterName: 'COVER', sectionTitle: 'Close' });
+  text(s, 'NEXT STEP', { x: M, y: 1.6, w: 8, h: 0.3, fontSize: 12, bold: true, color: CYAN, charSpacing: 3 });
+  s.addText('Better preparation, better bids', { placeholder: 'title' });
+  s.addText('We are looking for design partners and investors to prove the first governed bid workspace for Saudi and Gulf tenders. Next: agree a pilot scope, a baseline and measurable success criteria.', { placeholder: 'body' });
   s.addNotes('Close on the concrete next step: a pilot scope with a baseline and success criteria. No financing or customers are committed.');
 }
 

@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Changed
+- Investor pitch deck (`BidForge_AI_Investor_Pitch.pptx`, built by `docs/deck/build-deck.cjs`) moved to the
+  night theme and updated: Gulf rules for seven buyers, the six-step bid agent, a defensibility slide, a
+  sourced market slide (figures and links in `docs/deck/facts.json`), competitor positioning from public
+  pages, and a funding ask slide that stays hidden, with the team slide, until the owner fills in the
+  amber fields. No traction, customers or revenue are claimed.
 - New look across the app: a night theme by default (near-black background, faint grid, electric blue to
   cyan accent), lit card edges, numbered home tiles, small mono labels above page titles and calm
   entrance motion that switches off for people who ask for reduced motion. The sun and moon button keeps
