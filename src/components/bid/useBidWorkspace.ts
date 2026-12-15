@@ -13,8 +13,9 @@ import type {
   StepKey,
   WorkspaceData,
 } from './types';
-import { DOC_LABEL, docTypeOf, parseJsonArray } from './types';
+import { DOC_LABEL, STAGE_LABEL, docTypeOf, parseJsonArray } from './types';
 import { gateFor, summarizeWorkflow } from './workflow';
+import { useI18n } from '@/lib/i18n';
 
 const STEP_KEYS: StepKey[] = [
   'overview',
@@ -68,6 +69,7 @@ export function useBidWorkspace({
   initialData: WorkspaceData;
   initialKnowledge: KnowledgeAsset[];
 }) {
+  const { tr } = useI18n();
   const toast = useToast();
   const [data, setData] = useState<WorkspaceData>(initialData);
   const [knowledge, setKnowledge] = useState<KnowledgeAsset[]>(initialKnowledge);
@@ -186,7 +188,7 @@ export function useBidWorkspace({
       try {
         const [res, kRes] = await Promise.all([fetch(`/api/bids/${bidId}`), fetch('/api/knowledge')]);
         if (!res.ok) {
-          toast.error('The change was saved, but the page could not be refreshed. Reload to see the latest state.');
+          toast.error(tr('The change was saved, but the page could not be refreshed. Reload to see the latest state.'));
           return null;
         }
         const next = (await readJson(res)) as unknown as WorkspaceData;
@@ -209,7 +211,7 @@ export function useBidWorkspace({
         }
         return next;
       } catch {
-        toast.error('The change was saved, but the page could not be refreshed. Reload to see the latest state.');
+        toast.error(tr('The change was saved, but the page could not be refreshed. Reload to see the latest state.'));
         return null;
       }
     },
@@ -291,15 +293,15 @@ export function useBidWorkspace({
       if (!upRes.ok) {
         toast.error(
           upRes.status === 413
-            ? `“${file.name}” is larger than the server accepts. Split it or upload a smaller file.`
-            : apiErrorText(upData, `“${file.name}” was rejected. Check the file type and size.`)
+            ? tr('“{0}” is larger than the server accepts. Split it or upload a smaller file.', file.name)
+            : apiErrorText(upData, tr('“{0}” was rejected. Check the file type and size.', file.name))
         );
         return;
       }
       const uploaded = upData.file as { id: string };
       const { res, out } = await sendJson(`/api/bids/${bidId}/files/${uploaded.id}/process`, 'POST');
       if (!res.ok) {
-        toast.error(apiErrorText(out, `“${file.name}” was uploaded but could not be read.`));
+        toast.error(apiErrorText(out, tr('“{0}” was uploaded but could not be read.', file.name)));
         await refresh();
         return;
       }
@@ -309,16 +311,16 @@ export function useBidWorkspace({
       const notes: string[] = [];
       if (dropped > 0) {
         notes.push(
-          `${dropped} more candidate ${dropped === 1 ? 'requirement was' : 'requirements were'} left out because one file can add at most 200. Split the document to capture them.`
+          tr('{0, plural, one {# more candidate requirement was} other {# more candidate requirements were}} left out because one file can add at most 200. Split the document to capture them.', dropped)
         );
       }
       if (typeof out.ocrNote === 'string' && out.ocrNote) notes.push(out.ocrNote);
       setIntakeNotice(notes.length > 0 ? notes.join(' ') : null);
       if (out.alreadyProcessed === true) {
-        toast.success(`“${file.name}” was already processed. No requirements were added.`);
+        toast.success(tr('“{0}” was already processed. No requirements were added.', file.name));
       } else {
         toast.success(
-          `“${file.name}” read: ${pages} ${pages === 1 ? 'page' : 'pages'}, ${inserted} ${inserted === 1 ? 'requirement' : 'requirements'} found by rule-based extraction.`
+          tr('“{0}” read: {1, plural, one {# page} other {# pages}}, {2, plural, one {# requirement} other {# requirements}} found by rule-based extraction.', file.name, pages, inserted)
         );
       }
       await refresh();
@@ -328,11 +330,11 @@ export function useBidWorkspace({
     run('profile', async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}`, 'PATCH', { companyProfileId: profileId });
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t change the branding profile.'));
+        toast.error(apiErrorText(out, tr('We couldn’t change the branding profile.')));
         return;
       }
       setBrandingPreviewHtml(null);
-      toast.success('Branding profile updated for this bid.');
+      toast.success(tr('Branding profile updated for this bid.'));
       await refresh();
     });
 
@@ -341,7 +343,7 @@ export function useBidWorkspace({
       const res = await fetch(`/api/bids/${bidId}/branding-preview`);
       const out = await readJson(res);
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t load the branding preview.'));
+        toast.error(apiErrorText(out, tr('We couldn’t load the branding preview.')));
         return;
       }
       setBrandingPreviewHtml(typeof out.previewHtml === 'string' ? out.previewHtml : null);
@@ -351,10 +353,10 @@ export function useBidWorkspace({
     run(`template-${dt}`, async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}`, 'PATCH', { templateId, documentType: dt });
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t apply the template.'));
+        toast.error(apiErrorText(out, tr('We couldn’t apply the template.')));
         return;
       }
-      toast.success(`${DOC_LABEL[dt]} template applied. Sections and requirement mappings were updated.`);
+      toast.success(tr('{0} template applied. Sections and requirement mappings were updated.', tr(DOC_LABEL[dt])));
       await refresh({ resetEditor: true });
     });
 
@@ -373,10 +375,10 @@ export function useBidWorkspace({
     run(`req-${reqId}`, async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}/requirements/${reqId}`, 'PATCH', patch);
       if (!res.ok) {
-        toast.error(apiErrorText(out, `We couldn’t update ${code ?? 'the requirement'}.`));
+        toast.error(apiErrorText(out, tr('We couldn’t update {0}.', code ?? 'the requirement')));
         return;
       }
-      toast.success(`${code ?? 'Requirement'} updated.`);
+      toast.success(tr('{0} updated.', code ?? 'Requirement'));
       await refresh();
     });
 
@@ -384,15 +386,15 @@ export function useBidWorkspace({
     run('automap', async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}/requirements/map`, 'POST');
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t map the requirements.'));
+        toast.error(apiErrorText(out, tr('We couldn’t map the requirements.')));
         return;
       }
       const mapped = Number(out.mappedCount ?? 0);
       const unmapped = Number(out.unmappedCount ?? 0);
       toast.success(
         unmapped > 0
-          ? `${mapped} mapped to sections. ${unmapped} need a section chosen by hand.`
-          : `${mapped} ${mapped === 1 ? 'requirement' : 'requirements'} mapped to sections.`
+          ? tr('{0} mapped to sections. {1} need a section chosen by hand.', mapped, unmapped)
+          : tr('{0, plural, one {# requirement} other {# requirements}} mapped to sections.', mapped)
       );
       await refresh();
     });
@@ -410,7 +412,7 @@ export function useBidWorkspace({
         isOptional: true,
       });
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t add the section.'));
+        toast.error(apiErrorText(out, tr('We couldn’t add the section.')));
         return;
       }
       if (opts.mapReqId && typeof out.sectionKey === 'string') {
@@ -419,12 +421,12 @@ export function useBidWorkspace({
           mappedDocumentType: dt,
         });
         if (!mapped.res.ok) {
-          toast.error(apiErrorText(mapped.out, `Section “${clean}” was added, but the requirement could not be mapped to it.`));
+          toast.error(apiErrorText(mapped.out, tr('Section “{0}” was added, but the requirement could not be mapped to it.', clean)));
           await refresh();
           return;
         }
       }
-      toast.success(`Section “${clean}” added to the ${dt} proposal.`);
+      toast.success(tr('Section “{0}” added to the {1} proposal.', clean, dt));
       await refresh({
         selectSectionId: !opts.mapReqId && typeof out.sectionId === 'string' ? out.sectionId : undefined,
       });
@@ -438,7 +440,7 @@ export function useBidWorkspace({
     run(`section-meta-${Object.keys(patch)[0] ?? 'x'}`, async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}/sections`, 'PATCH', { sectionId, ...patch });
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t update the section.'));
+        toast.error(apiErrorText(out, tr('We couldn’t update the section.')));
         return;
       }
       toast.success(okText);
@@ -449,10 +451,10 @@ export function useBidWorkspace({
     run('delete-section', async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}/sections`, 'DELETE', { sectionId });
       if (!res.ok) {
-        toast.error(apiErrorText(out, `We couldn’t remove “${title}”.`));
+        toast.error(apiErrorText(out, tr('We couldn’t remove “{0}”.', title)));
         return;
       }
-      toast.success(`Section “${title}” removed.`);
+      toast.success(tr('Section “{0}” removed.', title));
       await refresh({ resetEditor: true });
     });
 
@@ -460,7 +462,7 @@ export function useBidWorkspace({
     run('draft-all', async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}/draft-runs`, 'POST', { documentType: dt });
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'The draft run failed. Nothing was changed.'));
+        toast.error(apiErrorText(out, tr('The draft run failed. Nothing was changed.')));
         return;
       }
       const runs = (Array.isArray(out.runs) ? out.runs : []) as Array<{ modelFallbackReason?: string | null }>;
@@ -468,10 +470,10 @@ export function useBidWorkspace({
       const fallbacks = runs.map((r) => r.modelFallbackReason).filter((r): r is string => Boolean(r));
       setDraftNotice(
         fallbacks.length > 0
-          ? `${fallbacks.length} of ${n} ${n === 1 ? 'section was' : 'sections were'} written by the template engine because the configured model could not be used. ${fallbacks[0]}`
+          ? tr('{0} of {1, plural, one {# section was} other {# sections were}} written by the template engine because the configured model could not be used. {2}', fallbacks.length, n, fallbacks[0])
           : null
       );
-      toast.success(`${n} ${n === 1 ? 'section' : 'sections'} of the ${dt} proposal drafted from approved sources.`);
+      toast.success(tr('{0, plural, one {# section} other {# sections}} of the {1} proposal drafted from approved sources.', n, dt));
       setDiff(null);
       await refresh({ resetEditor: true });
     });
@@ -485,14 +487,14 @@ export function useBidWorkspace({
         rtlDirection,
       });
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t save the section. Your text is still in the editor.'));
+        toast.error(apiErrorText(out, tr('We couldn’t save the section. Your text is still in the editor.')));
         return;
       }
       const snapshot = out.snapshot as { versionNumber?: number } | undefined;
       toast.success(
         rtlDirection
-          ? `Text direction set to ${rtlDirection === 'rtl' ? 'right-to-left' : 'left-to-right'}.`
-          : `Section saved${snapshot?.versionNumber ? ` (document version ${snapshot.versionNumber})` : ''}. Approvals on the previous version no longer apply.`
+          ? tr('Text direction set to {0}.', rtlDirection === 'rtl' ? 'right-to-left' : 'left-to-right')
+          : tr('Section saved{0}. Approvals on the previous version no longer apply.', snapshot?.versionNumber ? ` (document version ${snapshot.versionNumber})` : '')
       );
       await refresh({ resetEditor: true });
     });
@@ -503,7 +505,7 @@ export function useBidWorkspace({
       if (!id) return;
       const { res, out } = await sendJson(`/api/bids/${bidId}/sections/${id}/regenerate`, 'POST');
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t regenerate the section. The current text is unchanged.'));
+        toast.error(apiErrorText(out, tr('We couldn’t regenerate the section. The current text is unchanged.')));
         return;
       }
       const prev = typeof out.previousContent === 'string' ? out.previousContent : '';
@@ -511,10 +513,10 @@ export function useBidWorkspace({
       setDiff(prev.trim() ? { prev, next } : null);
       setDraftNotice(
         typeof out.modelFallbackReason === 'string' && out.modelFallbackReason
-          ? `This section was written by the template engine because the configured model could not be used. ${out.modelFallbackReason}`
+          ? tr('This section was written by the template engine because the configured model could not be used. {0}', out.modelFallbackReason)
           : null
       );
-      toast.success('Section regenerated from approved sources.');
+      toast.success(tr('Section regenerated from approved sources.'));
       await refresh({ resetEditor: true });
     });
 
@@ -525,11 +527,11 @@ export function useBidWorkspace({
         disabled: !currentlyDisabled,
       });
       if (!res.ok) {
-        toast.error(apiErrorText(out, `We couldn’t change “${title}” for this bid.`));
+        toast.error(apiErrorText(out, tr('We couldn’t change “{0}” for this bid.', title)));
         return;
       }
       toast.success(
-        currentlyDisabled ? `“${title}” can be cited in this bid again.` : `“${title}” is excluded from this bid.`
+        currentlyDisabled ? tr('“{0}” can be cited in this bid again.', title) : tr('“{0}” is excluded from this bid.', title)
       );
       await refresh();
     });
@@ -557,18 +559,18 @@ export function useBidWorkspace({
     run('boq', async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}/boq`, 'POST', {});
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'Could not extract BOQ items from uploaded documents.'));
+        toast.error(apiErrorText(out, tr('Could not extract BOQ items from uploaded documents.')));
         return;
       }
       const extracted = Array.isArray(out.lineItems) ? (out.lineItems as EstimateLine[]) : [];
       if (extracted.length === 0) {
-        toast.error('No BOQ items, packages, or mandatory deliverables were found in the uploaded documents.');
+        toast.error(tr('No BOQ items, packages, or mandatory deliverables were found in the uploaded documents.'));
         return;
       }
       setLineItemsState(extracted);
       setEstimateDirty(true);
       toast.success(
-        `Loaded ${extracted.length} BOQ line items from uploaded documents. Enter quantities/rates and save.`
+        tr('Loaded {0} BOQ line items from uploaded documents. Enter quantities/rates and save.', extracted.length)
       );
     });
 
@@ -583,7 +585,7 @@ export function useBidWorkspace({
         lineItems: lineItems.map((l) => ({ ...l, sourceRef: l.sourceRef || 'Manual scope input' })),
       });
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'We couldn’t calculate the estimate. Check the quantities, rates and discounts.'));
+        toast.error(apiErrorText(out, tr('We couldn’t calculate the estimate. Check the quantities, rates and discounts.')));
         return;
       }
       const computed = out.computed as
@@ -592,9 +594,9 @@ export function useBidWorkspace({
       const manual = Number(out.manualCostLineCount ?? 0);
       setWithholdingTaxAmount(computed?.withholdingTaxAmount ?? null);
       toast.success(
-        `Estimate saved: total ${data.bid.currency} ${formatAmount(computed?.totalPrice)}, gross margin ${computed?.grossMarginPct ?? '—'}%.` +
+        tr('Estimate saved: total {0} {1}, gross margin {2}%.', data.bid.currency, formatAmount(computed?.totalPrice), computed?.grossMarginPct ?? '—') +
           (manual > 0
-            ? ` ${manual} ${manual === 1 ? 'line uses' : 'lines use'} a manual cost and will need an executive exception.`
+            ? ' ' + tr('{0, plural, one {# line uses} other {# lines use}} a manual cost and will need an executive exception.', manual)
             : '')
       );
       const next = await refresh();
@@ -610,13 +612,13 @@ export function useBidWorkspace({
     run('compliance', async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}/compliance`, 'POST');
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'The checks could not be run.'));
+        toast.error(apiErrorText(out, tr('The checks could not be run.')));
         return;
       }
       const blockers = Number(out.blockerCount ?? 0);
       const warnings = Number(out.warningCount ?? 0);
       toast.success(
-        `Checks complete: ${blockers} ${blockers === 1 ? 'blocker' : 'blockers'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}.`
+        tr('Checks complete: {0, plural, one {# blocker} other {# blockers}}, {1, plural, one {# warning} other {# warnings}}.', blockers, warnings)
       );
       await refresh();
     });
@@ -631,7 +633,7 @@ export function useBidWorkspace({
   }): Promise<boolean> => {
     const version = (data.versions ?? []).find((v) => docTypeOf(v) === args.docType);
     if (!version) {
-      toast.error(`The ${args.docType} proposal has no saved version to approve yet.`);
+      toast.error(tr('The {0} proposal has no saved version to approve yet.', args.docType));
       return false;
     }
     let ok = false;
@@ -646,15 +648,15 @@ export function useBidWorkspace({
         versionHash: version.content_hash,
       });
       if (!res.ok) {
-        toast.error(apiErrorText(out, 'The decision was not recorded.'));
+        toast.error(apiErrorText(out, tr('The decision was not recorded.')));
         if (res.status === 409) await refresh();
         return;
       }
       ok = true;
       toast.success(
         args.decision === 'approved'
-          ? `${DOC_LABEL[args.docType]} approved at the ${args.stage.replace(/_/g, ' ')} stage.`
-          : `Changes requested on the ${args.docType} proposal.`
+          ? tr('{0} approved at the {1} stage.', tr(DOC_LABEL[args.docType]), tr(STAGE_LABEL[args.stage] ?? args.stage.replace(/_/g, ' ')))
+          : tr('Changes requested on the {0} proposal.', args.docType)
       );
       await refresh();
     });
@@ -666,7 +668,7 @@ export function useBidWorkspace({
       const res = await fetch(`/api/bids/${bidId}/preview?documentType=${dt}`);
       const out = await readJson(res);
       if (!res.ok || typeof out.html !== 'string') {
-        toast.error(apiErrorText(out, `We couldn’t build the ${dt} proposal preview.`));
+        toast.error(apiErrorText(out, tr('We couldn’t build the {0} proposal preview.', dt)));
         return;
       }
       setPreview({ docType: dt, html: out.html });
@@ -680,7 +682,7 @@ export function useBidWorkspace({
         mode,
       });
       if (!res.ok) {
-        toast.error(`Export blocked. ${apiErrorText(out, 'The server refused the export.')}`);
+        toast.error(tr('Export blocked. {0}', apiErrorText(out, tr('The server refused the export.'))));
         await refresh();
         return;
       }
@@ -690,13 +692,13 @@ export function useBidWorkspace({
         setLastExport({ fileName, url, docType: dt });
         triggerDownload(url);
       }
-      toast.success(`${fileName} is ready. Your download should start now.`);
+      toast.success(tr('{0} is ready. Your download should start now.', fileName));
       await refresh();
     });
 
   // ------------------------------------------------------------------ derived
 
-  const workflow = useMemo(() => summarizeWorkflow(data), [data]);
+  const workflow = useMemo(() => summarizeWorkflow(data, tr), [data, tr]);
   const docSections = sectionsFor(docType);
   const activeSection = docSections.find((s) => s.id === activeSectionId) ?? docSections[0] ?? null;
   const sourceLookup = useMemo(() => {

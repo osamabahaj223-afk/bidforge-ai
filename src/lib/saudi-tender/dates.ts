@@ -119,16 +119,21 @@ export function formatHijriNumeric(iso: string | null | undefined): string | nul
   }
 }
 
-export function formatGregorian(iso: string | null | undefined): string | null {
+export function formatGregorian(iso: string | null | undefined, lang: 'en' | 'ar' = 'en'): string | null {
   const d = parseIsoDate(iso);
   if (!d) return null;
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-arab' : 'en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(d);
 }
 
 /** "4 Sept 2026 (22/03/1448H)" */
-export function formatDualDate(iso: string | null | undefined): string | null {
-  const g = formatGregorian(iso);
+export function formatDualDate(iso: string | null | undefined, lang: 'en' | 'ar' = 'en'): string | null {
+  const g = formatGregorian(iso, lang);
   if (!g) return null;
+  if (lang === 'ar') {
+    // Arabic screens show the Umm al-Qura date in words, the way Saudi documents write it.
+    const h = formatHijri(iso, 'ar');
+    return h ? `${g} (${h})` : g;
+  }
   const h = formatHijriNumeric(iso);
   return h ? `${g} (${h}H)` : g;
 }

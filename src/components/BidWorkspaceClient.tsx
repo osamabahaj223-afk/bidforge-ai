@@ -19,6 +19,7 @@ import { NextActionBar, StepPanel, WorkflowSidebar, WorkspaceHeader } from './bi
 import type { KnowledgeAsset, WorkspaceData } from './bid/types';
 import { useBidWorkspace } from './bid/useBidWorkspace';
 import { ConfirmDialog } from './ui/Dialog';
+import { useI18n } from '@/lib/i18n';
 
 interface BidWorkspaceProps {
   session: SessionContext;
@@ -35,6 +36,7 @@ interface BidWorkspaceProps {
  * State and server actions live in `useBidWorkspace`; each step renders from it.
  */
 export function BidWorkspaceClient({ session, bidId, initialData, initialKnowledge }: BidWorkspaceProps) {
+  const { tr } = useI18n();
   const ws = useBidWorkspace({
     session,
     bidId,
@@ -140,9 +142,9 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
 
       <ConfirmDialog
         open={ws.pendingDocSwitch !== null}
-        title="Discard unsaved edits?"
-        confirmLabel="Discard and switch"
-        cancelLabel="Keep editing"
+        title={tr('Discard unsaved edits?')}
+        confirmLabel={tr('Discard and switch')}
+        cancelLabel={tr('Keep editing')}
         tone="danger"
         onCancel={() => {
           ws.cancelDocSwitch();
@@ -153,8 +155,7 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
         }}
       >
         <p>
-          You changed <strong dir="auto">{ws.activeSection?.title ?? 'a section'}</strong> without saving. Switching
-          document discards those edits.
+          {tr('You changed')} <strong dir="auto">{ws.activeSection?.title ?? tr('a section')}</strong> {tr('without saving. Switching document discards those edits.')}
         </p>
       </ConfirmDialog>
     </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useI18n } from '@/lib/i18n';
 
 /**
  * Last-resort boundary: replaces the root layout when it fails, so it cannot rely on
@@ -13,6 +14,7 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { tr } = useI18n();
   return (
     <html lang="en">
       <body
@@ -30,15 +32,14 @@ export default function GlobalError({
         }}
       >
         <main role="alert" style={{ maxWidth: '28rem', textAlign: 'center' }}>
-          <title>Something went wrong · BidForge AI</title>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 600, margin: 0 }}>BidForge AI failed to load</h1>
+          <title>{tr('Something went wrong · BidForge AI')}</title>
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 600, margin: 0 }}>{tr('BidForge AI failed to load')}</h1>
           <p style={{ fontSize: '0.875rem', color: '#a6b2c1', lineHeight: 1.6, marginTop: '0.75rem' }}>
-            Something went wrong on our side. Your saved work is not affected. Try again, and if it keeps
-            happening give your administrator the reference below.
+            {tr('Something went wrong on our side. Your saved work is not affected. Try again, and if it keeps happening give your administrator the reference below.')}
           </p>
           {error.digest && (
             <p style={{ fontFamily: 'ui-monospace, Consolas, monospace', fontSize: '0.75rem', color: '#92a0b2' }}>
-              Reference: {error.digest}
+              {tr('Reference:')} {error.digest}
             </p>
           )}
           <button
@@ -57,7 +58,7 @@ export default function GlobalError({
               cursor: 'pointer',
             }}
           >
-            Try again
+            {tr('Try again')}
           </button>
         </main>
       </body>

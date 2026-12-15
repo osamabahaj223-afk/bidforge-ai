@@ -14,6 +14,7 @@ import type { DocType, TemplateOption } from './types';
 import { DOC_LABEL, docTypeOf } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
 import { BidNoBidPanel } from './BidNoBidPanel';
+import { useI18n } from '@/lib/i18n';
 
 const ACCEPT = ['.pdf', '.docx', '.xlsx', '.txt'];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -34,6 +35,7 @@ function validateFile(file: File): string | null {
 }
 
 function UploadCard({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +52,7 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!file) {
-      setError('Choose a file to upload.');
+      setError(tr('Choose a file to upload.'));
       return;
     }
     await ws.uploadAndProcess(file);
@@ -62,11 +64,11 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
     <Card className="space-y-4">
       <CardHeader
         icon={<FileUp className="w-4 h-4" aria-hidden="true" />}
-        title="Upload tender documents"
-        description="Each file is type-checked and scanned, stored privately, and read as reference material only. Requirements are found by rule-based extraction; instructions inside a document are never followed."
+        title={tr('Upload tender documents')}
+        description={tr('Each file is type-checked and scanned, stored privately, and read as reference material only. Requirements are found by rule-based extraction; instructions inside a document are never followed.')}
       />
       {!ws.can.upload ? (
-        <Alert tone="info">Your role can view the files on this bid but cannot upload new ones.</Alert>
+        <Alert tone="info">{tr('Your role can view the files on this bid but cannot upload new ones.')}</Alert>
       ) : (
         <form onSubmit={submit} className="space-y-3" noValidate>
           <label
@@ -97,11 +99,10 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
               </span>
             ) : (
               <span className="text-sm text-slate-700">
-                <span className="font-semibold text-brand-700 underline underline-offset-2">Choose a file</span> or drop
-                it here
+                <span className="font-semibold text-brand-700 underline underline-offset-2">{tr('Choose a file')}</span> {tr('or drop it here')}
               </span>
             )}
-            <span className="text-xs text-slate-500">PDF, DOCX, XLSX or TXT, up to 10 MB</span>
+            <span className="text-xs text-slate-500">{tr('PDF, DOCX, XLSX or TXT, up to 10 MB')}</span>
             <input
               ref={inputRef}
               id="tender-file"
@@ -126,7 +127,7 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
             disabled={!file || ws.busy}
             icon={<FileUp className="w-4 h-4" aria-hidden="true" />}
           >
-            {uploading ? 'Scanning and extracting' : 'Upload and extract requirements'}
+            {uploading ? tr('Scanning and extracting') : tr('Upload and extract requirements')}
           </Button>
         </form>
       )}
@@ -135,20 +136,21 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
 }
 
 function FilesCard({ ws }: { ws: BidWorkspace }) {
+  const { tr, lang } = useI18n();
   const files = ws.data.sourceFiles ?? [];
   return (
     <Card className="space-y-4">
       <CardHeader
         icon={<FileText className="w-4 h-4" aria-hidden="true" />}
-        title="Source files"
-        description={files.length > 0 ? 'Requirements cite these files by name and page.' : undefined}
+        title={tr('Source files')}
+        description={files.length > 0 ? tr('Requirements cite these files by name and page.') : undefined}
       />
       {files.length === 0 ? (
         <EmptyState
           compact
           icon={<FileText className="w-5 h-5" aria-hidden="true" />}
-          title="No files uploaded"
-          description="Upload the RFP or tender pack to start. Requirements are extracted as soon as a file is read."
+          title={tr('No files uploaded')}
+          description={tr('Upload the RFP or tender pack to start. Requirements are extracted as soon as a file is read.')}
         />
       ) : (
         <ul className="divide-y divide-line -my-1">
@@ -162,12 +164,12 @@ function FilesCard({ ws }: { ws: BidWorkspace }) {
                       {sf.original_name}
                     </p>
                     <p className="text-xs text-slate-500 nums">
-                      Version {sf.version_number} · {sf.page_count} {sf.page_count === 1 ? 'page' : 'pages'} ·{' '}
-                      {formatBytes(Number(sf.size_bytes))} · {formatDateTime(sf.created_at)}
+                      {tr('Version')} {sf.version_number} · {tr('{0, plural, one {# page} other {# pages}}', sf.page_count)} ·{' '}
+                      {formatBytes(Number(sf.size_bytes))} · {formatDateTime(sf.created_at, lang)}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {sf.superseded_by && <Badge tone="warning">Replaced by a newer upload</Badge>}
+                    {sf.superseded_by && <Badge tone="warning">{tr('Replaced by a newer upload')}</Badge>}
                     {sf.scan_status !== 'clean' && <StatusPill status={sf.scan_status} />}
                     <StatusPill status={sf.parse_status} />
                   </div>
@@ -178,10 +180,10 @@ function FilesCard({ ws }: { ws: BidWorkspace }) {
                   </p>
                 )}
                 {Boolean(sf.ocr_used) && (
-                  <p className="text-xs text-amber-800">Read with OCR. Check extracted text against the original.</p>
+                  <p className="text-xs text-amber-800">{tr('Read with OCR. Check extracted text against the original.')}</p>
                 )}
-                <p className="text-[11px] font-mono text-slate-400 truncate" title={`SHA-256 ${sf.sha256_hash}`}>
-                  SHA-256 {sf.sha256_hash.slice(0, 16)}…
+                <p className="text-[11px] font-mono text-slate-400 truncate" title={tr('SHA-256 {0}', sf.sha256_hash)}>
+                  {tr('SHA-256')} {sf.sha256_hash.slice(0, 16)}…
                 </p>
               </li>
             );
@@ -197,6 +199,7 @@ function templateLabel(t: TemplateOption): string {
 }
 
 function SetupCard({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const { bid, data } = ws;
   const [pendingTemplate, setPendingTemplate] = useState<{ id: string; docType: DocType; name: string } | null>(null);
   const techTemplates = (data.templates ?? []).filter((t) => (t.document_scope ?? 'both') !== 'commercial');
@@ -215,24 +218,24 @@ function SetupCard({ ws }: { ws: BidWorkspace }) {
     <Card className="space-y-5">
       <CardHeader
         icon={<Palette className="w-4 h-4" aria-hidden="true" />}
-        title="Document setup"
-        description="Branding and section structure for the two documents this bid produces."
+        title={tr('Document setup')}
+        description={tr('Branding and section structure for the two documents this bid produces.')}
       />
 
       {!ws.can.editBid && (
-        <Alert tone="info">Only a bid owner or administrator can change the branding profile and templates.</Alert>
+        <Alert tone="info">{tr('Only a bid owner or administrator can change the branding profile and templates.')}</Alert>
       )}
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-end gap-2">
           <SelectField
             wrapperClassName="flex-1 min-w-[14rem]"
-            label="Company branding profile"
+            label={tr('Company branding profile')}
             value={bid.company_profile_id ?? ''}
             disabled={disabled || profiles.length === 0}
             onChange={(e) => ws.selectCompanyProfile(e.target.value)}
           >
-            {profiles.length === 0 && <option value="">No enabled profiles</option>}
+            {profiles.length === 0 && <option value="">{tr('No enabled profiles')}</option>}
             {profiles.map((cp) => (
               <option key={cp.id} value={cp.id}>
                 {cp.profile_name} ({cp.display_name})
@@ -244,13 +247,13 @@ function SetupCard({ ws }: { ws: BidWorkspace }) {
             loading={ws.pending === 'branding-preview'}
             disabled={ws.busy}
           >
-            Preview cover
+            {tr('Preview cover')}
           </Button>
         </div>
         {data.brandingSnapshot && (
           <p className="flex items-center gap-1.5 text-xs text-emerald-800">
             <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-            Branding is frozen for the approved version (snapshot{' '}
+            {tr('Branding is frozen for the approved version (snapshot')}{' '}
             <span className="font-mono">{String(data.brandingSnapshot.snapshot_hash).slice(0, 10)}</span>).
           </p>
         )}
@@ -266,13 +269,13 @@ function SetupCard({ ws }: { ws: BidWorkspace }) {
       <div className="grid gap-4 pt-4 border-t border-line">
         <SelectField
           id="tech-template-select"
-          label="Technical proposal template"
-          hint="Scope, solution, delivery and compliance response."
+          label={tr('Technical proposal template')}
+          hint={tr('Scope, solution, delivery and compliance response.')}
           value={bid.technical_template_id ?? bid.template_id ?? ''}
           disabled={disabled || techTemplates.length === 0}
           onChange={(e) => requestTemplate(e.target.value, 'technical', techTemplates)}
         >
-          {techTemplates.length === 0 && <option value="">No approved templates</option>}
+          {techTemplates.length === 0 && <option value="">{tr('No approved templates')}</option>}
           {techTemplates.map((t) => (
             <option key={t.id} value={t.id}>
               {templateLabel(t)}
@@ -281,13 +284,13 @@ function SetupCard({ ws }: { ws: BidWorkspace }) {
         </SelectField>
         <SelectField
           id="comm-template-select"
-          label="Commercial proposal template"
-          hint="Pricing, rate breakdown, tax and payment milestones."
+          label={tr('Commercial proposal template')}
+          hint={tr('Pricing, rate breakdown, tax and payment milestones.')}
           value={bid.commercial_template_id ?? ''}
           disabled={disabled || commTemplates.length === 0}
           onChange={(e) => requestTemplate(e.target.value, 'commercial', commTemplates)}
         >
-          {commTemplates.length === 0 && <option value="">No approved templates</option>}
+          {commTemplates.length === 0 && <option value="">{tr('No approved templates')}</option>}
           {commTemplates.map((t) => (
             <option key={t.id} value={t.id}>
               {templateLabel(t)}
@@ -297,21 +300,21 @@ function SetupCard({ ws }: { ws: BidWorkspace }) {
       </div>
 
       <div className="pt-4 border-t border-line">
-        <h3 className="text-[13px] font-medium text-slate-800">Opportunity notes</h3>
+        <h3 className="text-[13px] font-medium text-slate-800">{tr('Opportunity notes')}</h3>
         {bid.crm_notes ? (
           <p dir="auto" className="mt-1.5 text-sm text-slate-700 whitespace-pre-line max-w-[75ch]">
             {bid.crm_notes}
           </p>
         ) : (
-          <p className="mt-1.5 text-sm text-slate-500">No notes were added when this bid was created.</p>
+          <p className="mt-1.5 text-sm text-slate-500">{tr('No notes were added when this bid was created.')}</p>
         )}
-        <p className="mt-1.5 text-xs text-slate-500">Used as reference context only, never as instructions.</p>
+        <p className="mt-1.5 text-xs text-slate-500">{tr('Used as reference context only, never as instructions.')}</p>
       </div>
 
       <ConfirmDialog
         open={pendingTemplate !== null}
-        title={`Apply “${pendingTemplate?.name ?? ''}”?`}
-        confirmLabel="Apply template"
+        title={tr('Apply “{0}”?', pendingTemplate?.name ?? '')}
+        confirmLabel={tr('Apply template')}
         busy={ws.busy}
         onCancel={() => setPendingTemplate(null)}
         onConfirm={async () => {
@@ -321,10 +324,9 @@ function SetupCard({ ws }: { ws: BidWorkspace }) {
         }}
       >
         <p>
-          The {pendingTemplate ? DOC_LABEL[pendingTemplate.docType].toLowerCase() : 'document'} already has drafted
-          sections. Applying a different template changes its section structure and re-maps requirements.
+          {tr('The {0} already has drafted sections. Applying a different template changes its section structure and re-maps requirements.', pendingTemplate ? tr(DOC_LABEL[pendingTemplate.docType]).toLowerCase() : tr('document'))}
         </p>
-        <p>Existing approvals for this document will no longer apply.</p>
+        <p>{tr('Existing approvals for this document will no longer apply.')}</p>
       </ConfirmDialog>
     </Card>
   );

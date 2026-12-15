@@ -163,7 +163,7 @@ export const DICTIONARY = {
       title: 'لوحة التحكم',
       subtitle: 'مؤشرات الأداء الحية، نسبة الجاهزية، المناقصات عالية المخاطر، والقيمة التقديرية.',
       activeTenders: 'المناقصات النشطة',
-      upcomingDeadlines: 'مواعيد قريبة (١٤ يوم)',
+      upcomingDeadlines: 'مواعيد قريبة (١٤ يوماً)',
       avgCompletion: 'متوسط الإنجاز',
       highRiskTenders: 'مناقصات عالية المخاطر',
       estimatedPipeline: 'القيمة التقديرية',

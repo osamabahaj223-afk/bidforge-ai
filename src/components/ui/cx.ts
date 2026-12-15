@@ -57,11 +57,14 @@ export async function readJson(res: Response): Promise<Record<string, unknown>> 
 }
 
 /** Short, locale-stable date such as "30 Dec 2026" (Riyadh time). Falls back to the raw value. */
-export function formatDate(value: string | null | undefined): string {
+/** Arabic screens keep the Gregorian calendar (as the English ones do) with Arabic month names and digits. */
+const DATE_LOCALE = { en: 'en-GB', ar: 'ar-SA-u-ca-gregory-nu-arab' } as const;
+
+export function formatDate(value: string | null | undefined, lang: 'en' | 'ar' = 'en'): string {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(DATE_LOCALE[lang], {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -70,11 +73,11 @@ export function formatDate(value: string | null | undefined): string {
 }
 
 /** "26 Nov 2026, 14:05" in Riyadh time. */
-export function formatDateTime(value: string | null | undefined): string {
+export function formatDateTime(value: string | null | undefined, lang: 'en' | 'ar' = 'en'): string {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return String(value).slice(0, 19);
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(DATE_LOCALE[lang], {
     day: '2-digit',
     month: 'short',
     year: 'numeric',

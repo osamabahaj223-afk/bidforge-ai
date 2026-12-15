@@ -9,6 +9,7 @@ import { Card, CardHeader } from '../ui/Card';
 import { controlClass } from '../ui/FormField';
 
 export function TenderAssistantPanel({ bidId }: { bidId: string }) {
+  const { tr } = useI18n();
   const { lang } = useI18n();
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState<string | null>(null);
@@ -37,11 +38,11 @@ export function TenderAssistantPanel({ bidId }: { bidId: string }) {
         const json = await res.json().catch(() => null);
         setError(
           (json && typeof json.error === 'string' && json.error) ||
-            (lang === 'ar' ? 'تعذر الحصول على إجابة. حاول مرة أخرى.' : 'The assistant could not answer. Please try again.')
+            (lang === 'ar' ? 'تعذر الحصول على إجابة. حاول مرة أخرى.' : tr('The assistant could not answer. Please try again.'))
         );
       }
     } catch {
-      setError(lang === 'ar' ? 'تعذر الاتصال بالخادم. حاول مرة أخرى.' : 'Could not reach the server. Please try again.');
+      setError(lang === 'ar' ? 'تعذر الاتصال بالخادم. حاول مرة أخرى.' : tr('Could not reach the server. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -51,11 +52,11 @@ export function TenderAssistantPanel({ bidId }: { bidId: string }) {
     <Card className="space-y-4">
       <CardHeader
         icon={<Bot className="w-4 h-4" aria-hidden="true" />}
-        title={lang === 'ar' ? 'مساعد المناقصات السياقي (أسئلة وأجوبة موثقة)' : 'Contextual Tender Assistant (Read-Only Grounded Q&A)'}
+        title={lang === 'ar' ? 'مساعد المناقصات السياقي (أسئلة وأجوبة موثقة)' : tr('Contextual Tender Assistant (Read-Only Grounded Q&A)')}
         description={
           lang === 'ar'
             ? 'اطرح أسئلة حول مستندات المناقصة وجدول الكميات والمعرفة المعتمدة مع إظهار الاستشهادات دائماً.'
-            : 'Ask questions about uploaded tender documents, BOQ items, and approved company knowledge. Citations are always shown.'
+            : tr('Ask questions about uploaded tender documents, BOQ items, and approved company knowledge. Citations are always shown.')
         }
         actions={mode ? <Badge tone="neutral">{modeLabel(mode, lang)}</Badge> : undefined}
       />
@@ -68,13 +69,13 @@ export function TenderAssistantPanel({ bidId }: { bidId: string }) {
           placeholder={
             lang === 'ar'
               ? 'اسأل عن الجدول الزمني، الضمانات، بنود الكميات، أو المتطلبات الفنية…'
-              : 'Ask about delivery timeline, bonds, BOQ items, security controls, or scope…'
+              : tr('Ask about delivery timeline, bonds, BOQ items, security controls, or scope…')
           }
           className={`${controlClass} h-9 flex-1 text-xs`}
         />
         <Button type="submit" size="sm" loading={busy} disabled={!question.trim()}>
           <Send className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{lang === 'ar' ? 'اسأل' : 'Ask'}</span>
+          <span>{lang === 'ar' ? 'اسأل' : tr('Ask')}</span>
         </Button>
       </form>
 

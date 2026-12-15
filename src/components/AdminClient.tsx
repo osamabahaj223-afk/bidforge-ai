@@ -19,6 +19,7 @@ import type {
 import { TabPanel, Tabs, type TabItem } from './ui/Tabs';
 import { useToast } from './ui/Toast';
 import { readJson } from './ui/cx';
+import { useI18n } from '@/lib/i18n';
 
 export type {
   AdminSettingsBundle,
@@ -52,6 +53,7 @@ export function AdminClient({
   initialProfiles: CompanyProfileRow[];
   initialTemplates: TemplateRow[];
 }) {
+  const { tr } = useI18n();
   const toast = useToast();
   const isAdmin = session.role === 'admin';
   const [tab, setTab] = useState<AdminTab>(isAdmin ? 'branding' : 'audit');
@@ -62,7 +64,7 @@ export function AdminClient({
   const [profiles, setProfiles] = useState<CompanyProfileRow[]>(initialProfiles);
   const [templates, setTemplates] = useState<TemplateRow[]>(initialTemplates);
 
-  const refreshFailed = () => toast.error('The latest data could not be loaded. Reload the page to see the current state.');
+  const refreshFailed = () => toast.error(tr('The latest data could not be loaded. Reload the page to see the current state.'));
 
   async function refreshAudit() {
     try {
@@ -100,30 +102,30 @@ export function AdminClient({
 
   const tabs: Array<TabItem<AdminTab>> = isAdmin
     ? [
-        { key: 'branding', label: 'Company profiles', icon: <Building2 className="w-4 h-4" aria-hidden="true" /> },
-        { key: 'templates', label: 'Templates', icon: <FileStack className="w-4 h-4" aria-hidden="true" /> },
-        { key: 'users', label: 'Users', icon: <Users className="w-4 h-4" aria-hidden="true" /> },
-        { key: 'settings', label: 'Settings', icon: <SlidersHorizontal className="w-4 h-4" aria-hidden="true" /> },
-        { key: 'privacy', label: 'Privacy register', icon: <ClipboardList className="w-4 h-4" aria-hidden="true" /> },
-        { key: 'audit', label: 'Audit trail', icon: <ScrollText className="w-4 h-4" aria-hidden="true" /> },
+        { key: 'branding', label: tr('Company profiles'), icon: <Building2 className="w-4 h-4" aria-hidden="true" /> },
+        { key: 'templates', label: tr('Templates'), icon: <FileStack className="w-4 h-4" aria-hidden="true" /> },
+        { key: 'users', label: tr('Users'), icon: <Users className="w-4 h-4" aria-hidden="true" /> },
+        { key: 'settings', label: tr('Settings'), icon: <SlidersHorizontal className="w-4 h-4" aria-hidden="true" /> },
+        { key: 'privacy', label: tr('Privacy register'), icon: <ClipboardList className="w-4 h-4" aria-hidden="true" /> },
+        { key: 'audit', label: tr('Audit trail'), icon: <ScrollText className="w-4 h-4" aria-hidden="true" /> },
       ]
-    : [{ key: 'audit', label: 'Audit trail', icon: <ScrollText className="w-4 h-4" aria-hidden="true" /> }];
+    : [{ key: 'audit', label: tr('Audit trail'), icon: <ScrollText className="w-4 h-4" aria-hidden="true" /> }];
 
   return (
     <div className="space-y-6">
       <div>
-        <p className="eyebrow">Administration</p>
+        <p className="eyebrow">{tr('Administration')}</p>
         <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">
-          {isAdmin ? 'Administration' : 'Audit trail'}
+          {isAdmin ? tr('Administration') : tr('Audit trail')}
         </h1>
         <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">
           {isAdmin
-            ? 'Company branding, proposal templates, users, workspace controls, the privacy register and the audit trail.'
-            : 'A read-only record of activity in this workspace.'}
+            ? tr('Company branding, proposal templates, users, workspace controls, the privacy register and the audit trail.')
+            : tr('A read-only record of activity in this workspace.')}
         </p>
       </div>
 
-      {tabs.length > 1 && <Tabs idBase={ID_BASE} label="Administration sections" items={tabs} value={tab} onChange={setTab} />}
+      {tabs.length > 1 && <Tabs idBase={ID_BASE} label={tr('Administration sections')} items={tabs} value={tab} onChange={setTab} />}
 
       {isAdmin && (
         <>

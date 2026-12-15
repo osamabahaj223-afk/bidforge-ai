@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ModelOption, PipelineAgentKey, PipelineAgentOutput, PipelineRunView } from '@/lib/bid-agent/pipeline';
+import { useI18n } from '@/lib/i18n';
 
 export interface PipelineState {
   run: PipelineRunView | null;
@@ -18,6 +19,7 @@ export interface PipelineState {
 
 /** Loads the latest three-agent pipeline run of a bid. */
 export function usePipeline(bidId: string): PipelineState {
+  const { tr } = useI18n();
   const [run, setRun] = useState<PipelineRunView | null>(null);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelNote, setModelNote] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export function usePipeline(bidId: string): PipelineState {
     try {
       const res = await fetch(`/api/bids/${bidId}/pipeline`);
       if (!res.ok) {
-        setError('The agent pipeline could not be loaded.');
+        setError(tr('The agent pipeline could not be loaded.'));
         return;
       }
       const json = (await res.json()) as { run: PipelineRunView | null; models: ModelOption[]; modelNote: string | null };
@@ -37,7 +39,7 @@ export function usePipeline(bidId: string): PipelineState {
       setModelNote(json.modelNote ?? null);
       setError(null);
     } catch {
-      setError('The agent pipeline could not be loaded. Check your connection and try again.');
+      setError(tr('The agent pipeline could not be loaded. Check your connection and try again.'));
     } finally {
       setLoaded(true);
     }

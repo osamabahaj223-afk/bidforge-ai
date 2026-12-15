@@ -26,6 +26,8 @@ import { TabPanel, Tabs } from '../ui/Tabs';
 import { cx } from '../ui/cx';
 import { TenderAssistantPanel } from './TenderAssistantPanel';
 import type { PipelineState } from './usePipeline';
+import { useI18n } from '@/lib/i18n';
+import { ArabicTitle } from '@/components/ui/ArabicTitle';
 
 const AGENT_ICONS: Record<PipelineAgentKey, React.ReactNode> = {
   tender_analyst: <FileSearch className="w-4 h-4" aria-hidden="true" />,
@@ -60,21 +62,15 @@ export function speakerName(s: Speaker): string {
   return PIPELINE_AGENTS[s].titleEn;
 }
 
-function ArabicTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <span dir="rtl" lang="ar" className="block text-xs font-normal text-slate-500">
-      {children}
-    </span>
-  );
-}
 
 function Findings({ findings }: { findings: AgentFinding[] }) {
+  const { tr } = useI18n();
   if (findings.length === 0) return null;
   return (
     <ul className="space-y-1 text-[13px]">
       {findings.slice(0, 8).map((f, idx) => (
         <li key={idx} className={FINDING_TONES[f.severity]}>
-          {f.text}
+          {tr(f.text)}
         </li>
       ))}
     </ul>
@@ -82,6 +78,7 @@ function Findings({ findings }: { findings: AgentFinding[] }) {
 }
 
 function ProgressBar({ agent, running }: { agent: PipelineAgentView | undefined; running: boolean }) {
+  const { tr } = useI18n();
   const status = agent?.status ?? 'idle';
   const pct = running ? 60 : status === 'idle' ? 0 : 100;
   const color =
@@ -97,12 +94,12 @@ function ProgressBar({ agent, running }: { agent: PipelineAgentView | undefined;
     <div className="min-w-0 flex-1">
       <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
         <span className="truncate">{label}</span>
-        <span className="nums shrink-0 whitespace-nowrap">{running ? 'Working…' : STATUS_TEXT[status]}</span>
+        <span className="nums shrink-0 whitespace-nowrap">{running ? tr('Working…') : tr(STATUS_TEXT[status])}</span>
       </div>
       <div
         className="mt-1 h-1.5 rounded-full bg-slate-100 overflow-hidden"
         role="progressbar"
-        aria-label={`${label} progress`}
+        aria-label={tr('{0} progress', label)}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={pct}
@@ -128,6 +125,7 @@ interface CardProps {
 }
 
 function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy, canRun, onRun, onDecide }: CardProps) {
+  const { tr, bi, lang } = useI18n();
   const info = PIPELINE_AGENTS[agentKey];
   const output = agent?.output ?? null;
   const facts = output?.facts ?? [];
@@ -165,17 +163,17 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
             {AGENT_ICONS[agentKey]}
           </span>
           <h3 id={`pipeline-${agentKey}-title`} className="text-sm font-semibold text-slate-900">
-            {info.titleEn}
+            {bi(info.titleEn, info.titleAr)}
             <ArabicTitle>{info.titleAr}</ArabicTitle>
           </h3>
         </div>
         {running ? (
           <Badge tone="success" dot>
-            LIVE
+            {tr('LIVE')}
           </Badge>
         ) : (
           <Badge tone={STATUS_TONE[agent?.status ?? 'idle']} dot>
-            {STATUS_TEXT[agent?.status ?? 'idle']}
+            {tr(STATUS_TEXT[agent?.status ?? 'idle'])}
           </Badge>
         )}
       </div>
@@ -191,7 +189,7 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
         <div className="min-w-[10rem] flex-1">
           <SelectField
             id={selectId}
-            label="Model"
+            label={tr('Model')}
             value={model}
             disabled={!canRun || busy || decided}
             onChange={(e) => onModel(e.target.value)}
@@ -212,7 +210,7 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
             onClick={onRun}
             icon={<Play className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            {agent && agent.status !== 'idle' && !decided ? 'Run again' : info.runLabel}
+            {agent && agent.status !== 'idle' && !decided ? tr('Run again') : info.runLabel}
           </Button>
         )}
       </div>
@@ -221,21 +219,21 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
         <div className="mt-4 space-y-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
             <span>{agent?.modelLabel}</span>
-            {output.wording === 'model' && <Badge tone="brand">Worded by the AI model</Badge>}
+            {output.wording === 'model' && <Badge tone="brand">{tr('Worded by the AI model')}</Badge>}
           </div>
-          <p className="text-[13px] text-slate-800">{output.summary}</p>
+          <p className="text-[13px] text-slate-800">{tr(output.summary)}</p>
           <Findings findings={output.findings} />
 
           {agentKey === 'tender_analyst' && facts.length > 0 && (
             <fieldset className="space-y-2" disabled={!proposed || !canRun}>
-              <legend className="text-[13px] font-medium text-slate-800">Facts found, with their page</legend>
+              <legend className="text-[13px] font-medium text-slate-800">{tr('Facts found, with their page')}</legend>
               {facts.map((f) => {
-                const dated = /^\d{4}-\d{2}-\d{2}$/.test(String(f.value)) ? formatDualDate(String(f.value)) : null;
+                const dated = /^\d{4}-\d{2}-\d{2}$/.test(String(f.value)) ? formatDualDate(String(f.value), lang) : null;
                 return (
                   <CheckboxField
                     key={f.key}
-                    label={`${f.label}: ${dated ?? f.display}${f.current && f.current !== f.display ? ` (saved: ${f.current})` : ''}`}
-                    hint={`${f.evidence.fileName}, page ${f.evidence.page} · ${f.confidence} confidence`}
+                    label={`${tr(f.label)}: ${dated ?? f.display}${f.current && f.current !== f.display ? tr(' (saved: {0})', f.current) : ''}`}
+                    hint={tr('{0}, page {1} · {2} confidence', f.evidence.fileName, f.evidence.page, f.confidence)}
                     checked={selectedFacts.has(f.key)}
                     onChange={(e) => {
                       const next = new Set(selectedFacts);
@@ -259,23 +257,23 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
             <>
               {output.pricing && (
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-slate-50 p-2.5 text-xs">
-                  <dt className="text-slate-500">BOQ lines</dt>
+                  <dt className="text-slate-500">{tr('BOQ lines')}</dt>
                   <dd className="nums text-slate-800">{output.pricing.lineCount}</dd>
-                  <dt className="text-slate-500">VAT</dt>
-                  <dd className="nums text-slate-800">{output.pricing.vatRatePct ? `${output.pricing.vatRatePct}%` : 'Not set'}</dd>
-                  <dt className="text-slate-500">Total with VAT</dt>
+                  <dt className="text-slate-500">{tr('VAT')}</dt>
+                  <dd className="nums text-slate-800">{output.pricing.vatRatePct ? `${output.pricing.vatRatePct}%` : tr('Not set')}</dd>
+                  <dt className="text-slate-500">{tr('Total with VAT')}</dt>
                   <dd className="nums text-slate-800">
-                    {output.pricing.hidden ? 'Hidden for your role' : `${output.pricing.total} ${output.pricing.currency}`}
+                    {output.pricing.hidden ? tr('Hidden for your role') : `${output.pricing.total} ${output.pricing.currency}`}
                   </dd>
                 </dl>
               )}
               {sections.length > 0 && (
                 <fieldset className="space-y-2" disabled={!proposed || !canRun}>
-                  <legend className="text-[13px] font-medium text-slate-800">Sections to draft</legend>
+                  <legend className="text-[13px] font-medium text-slate-800">{tr('Sections to draft')}</legend>
                   {sections.map((s) => (
                     <CheckboxField
                       key={s.sectionKey}
-                      label={`${s.title}${s.empty ? '' : ' (has text)'}`}
+                      label={`${s.title}${s.empty ? '' : tr(' (has text)')}`}
                       hint={
                         [
                           s.documentType === 'technical' ? 'Technical' : 'Financial',
@@ -319,10 +317,10 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
               )}
               {output.fixes && output.fixes.length > 0 && (
                 <div>
-                  <p className="text-[13px] font-medium text-slate-800">Suggested fixes</p>
+                  <p className="text-[13px] font-medium text-slate-800">{tr('Suggested fixes')}</p>
                   <ol className="mt-1 space-y-1 list-decimal ps-5 text-[13px] text-slate-700">
                     {output.fixes.slice(0, 6).map((f, i) => (
-                      <li key={i}>{f.text}</li>
+                      <li key={i}>{tr(f.text)}</li>
                     ))}
                   </ol>
                 </div>
@@ -330,14 +328,14 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
             </>
           )}
 
-          {agent?.note && <p className="text-xs text-slate-500">Your note: {agent.note}</p>}
+          {agent?.note && <p className="text-xs text-slate-500">{tr('Your note:')} {agent.note}</p>}
 
           {proposed && canRun && runOpen && (
             <div className="space-y-2">
-              <TextAreaField label="Note (optional)" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+              <TextAreaField label={tr('Note (optional)')} rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
               <div className="flex flex-wrap justify-end gap-2">
                 <Button size="sm" variant="secondary" disabled={busy} onClick={() => onDecide('skip', { note, applyFacts: [], draftSections: [] })}>
-                  Skip
+                  {tr('Skip')}
                 </Button>
                 <Button
                   size="sm"
@@ -346,10 +344,10 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
                   onClick={() => onDecide('accept', { note, applyFacts: [...selectedFacts], draftSections: [...selectedSections] })}
                 >
                   {agentKey === 'tender_analyst' && selectedFacts.size > 0
-                    ? `Save ${selectedFacts.size} and accept`
+                    ? tr('Save {0} and accept', selectedFacts.size)
                     : agentKey === 'proposal_writer' && selectedSections.size > 0
-                      ? `Draft ${selectedSections.size} and accept`
-                      : 'Accept'}
+                      ? tr('Draft {0} and accept', selectedSections.size)
+                      : tr('Accept')}
                 </Button>
               </div>
             </div>
@@ -361,24 +359,25 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
 }
 
 export function DiscussionTrace({ messages }: { messages: DiscussionMessage[] }) {
+  const { tr } = useI18n();
   if (messages.length === 0) {
     return (
       <p className="py-6 text-center text-sm text-slate-500">
-        No inter-agent messages yet. Run an agent or ask a question to start the trace.
+        {tr('No inter-agent messages yet. Run an agent or ask a question to start the trace.')}
       </p>
     );
   }
   return (
-    <ol className="space-y-2.5" aria-label="Messages between the agents">
+    <ol className="space-y-2.5" aria-label={tr('Messages between the agents')}>
       {messages.map((m) => (
         <li key={m.seq} className={cx('rounded-lg border p-3', m.from === 'user' ? 'border-brand-200 bg-brand-50/60' : 'border-line')}>
           <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-600">
             <span className="text-slate-900">{speakerName(m.from)}</span>
-            <ArrowRight className="w-3 h-3 rtl:-scale-x-100" aria-label="to" />
+            <ArrowRight className="w-3 h-3 rtl:-scale-x-100" aria-label={tr('to')} />
             <span>{speakerName(m.to)}</span>
           </p>
           <p dir="auto" className="mt-1 text-[13px] text-slate-800">
-            {m.text}
+            {tr(m.text)}
           </p>
         </li>
       ))}
@@ -404,6 +403,7 @@ export function PipelinePanel({
   canDraft: boolean;
   onDrafted: () => Promise<unknown>;
 }) {
+  const { tr } = useI18n();
   const { run, models, modelNote, loaded, error, setRun, setError, reload } = pipeline;
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState<PipelineAgentKey | null>(null);
@@ -430,7 +430,7 @@ export function PipelinePanel({
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const json = (await res.json().catch(() => null)) as { run?: PipelineRunView; error?: string } | null;
     if (!res.ok || !json?.run) {
-      setError(json?.error ?? 'The agent could not continue. Try again.');
+      setError(json?.error ?? tr('The agent could not continue. Try again.'));
       if (res.status === 409) void reload();
       return null;
     }
@@ -460,7 +460,7 @@ export function PipelinePanel({
     try {
       await fn();
     } catch {
-      setError('The agent could not continue. Check your connection and try again.');
+      setError(tr('The agent could not continue. Check your connection and try again.'));
     } finally {
       setBusy(false);
       setWorking(null);
@@ -500,7 +500,7 @@ export function PipelinePanel({
               body: JSON.stringify({ documentType: docType, sectionKeys: keys.slice(i, i + 25) }),
             });
             if (!res.ok) {
-              setError('The plan was accepted, but some sections could not be drafted. Draft them from the proposal page.');
+              setError(tr('The plan was accepted, but some sections could not be drafted. Draft them from the proposal page.'));
               break;
             }
           }
@@ -516,7 +516,7 @@ export function PipelinePanel({
       if (!run) return;
       const res = await fetch(`/api/bids/${bidId}/pipeline/${run.id}`, { method: 'DELETE' });
       const json = (await res.json().catch(() => null)) as { run?: PipelineRunView; error?: string } | null;
-      if (!res.ok || !json?.run) setError(json?.error ?? 'The pipeline could not be stopped.');
+      if (!res.ok || !json?.run) setError(json?.error ?? tr('The pipeline could not be stopped.'));
       else setRun(json.run);
     });
 
@@ -531,31 +531,30 @@ export function PipelinePanel({
           </span>
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-slate-900 tracking-tight">
-              AI agent pipeline
+              {tr('AI agent pipeline')}
               <ArabicTitle>مسار الوكلاء الذكيين</ArabicTitle>
             </h2>
             <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">
-              Three agents work in sequence and pass notes to each other. Each one proposes; nothing is saved until you accept it.
-              They never submit, send or change prices.
+              {tr('Three agents work in sequence and pass notes to each other. Each one proposes; nothing is saved until you accept it. They never submit, send or change prices.')}
             </p>
           </div>
         </div>
       </div>
 
-      <section aria-label="Auto-run pipeline" className="@container rounded-lg border border-line bg-slate-50/60 p-3">
+      <section aria-label={tr('Auto-run pipeline')} className="@container rounded-lg border border-line bg-slate-50/60 p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[13px] font-medium text-slate-800">
-            Auto-run pipeline <span className="text-slate-500">· 3 agents in sequence</span>
+            {tr('Auto-run pipeline')} <span className="text-slate-500">{tr('· 3 agents in sequence')}</span>
           </p>
           <div className="flex flex-wrap gap-2">
             {inProgress && canRun && (
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => void stop()} icon={<Square className="w-3.5 h-3.5" aria-hidden="true" />}>
-                Stop
+                {tr('Stop')}
               </Button>
             )}
             {canRun && (
               <Button size="sm" variant="primary" loading={busy && working !== null} disabled={busy} onClick={() => void runAll()} icon={<Play className="w-3.5 h-3.5" aria-hidden="true" />}>
-                {inProgress ? 'Run pipeline' : run ? 'Start a new run' : 'Run pipeline'}
+                {inProgress ? tr('Run pipeline') : run ? tr('Start a new run') : tr('Run pipeline')}
               </Button>
             )}
           </div>
@@ -569,10 +568,10 @@ export function PipelinePanel({
 
       {error && <Alert tone="danger">{error}</Alert>}
       {modelNote && <p className="text-xs text-slate-500">{modelNote}</p>}
-      {!loaded && <p className="text-sm text-slate-500">Loading…</p>}
-      {loaded && !canRun && !run && <p className="text-sm text-slate-600">No pipeline run yet. A bid owner can start one.</p>}
-      {run?.status === 'cancelled' && <p className="text-sm text-slate-600">This run was stopped. Start a new run to go again.</p>}
-      {run?.status === 'completed' && <p className="text-sm text-emerald-700">All three agents are done for this run.</p>}
+      {!loaded && <p className="text-sm text-slate-500">{tr('Loading…')}</p>}
+      {loaded && !canRun && !run && <p className="text-sm text-slate-600">{tr('No pipeline run yet. A bid owner can start one.')}</p>}
+      {run?.status === 'cancelled' && <p className="text-sm text-slate-600">{tr('This run was stopped. Start a new run to go again.')}</p>}
+      {run?.status === 'completed' && <p className="text-sm text-emerald-700">{tr('All three agents are done for this run.')}</p>}
 
       {/* Sized by the panel's own width, not the screen's: on wide screens the panel sits between the
           sidebar and Bid intelligence, so three cards side by side only fit when the panel itself is wide. */}
@@ -584,7 +583,7 @@ export function PipelinePanel({
               agentKey={k}
               agent={agentOf(k)}
               run={run}
-              models={models.length > 0 ? models : [{ id: RULES_MODEL_ID, label: 'Built-in rules (no model)' }]}
+              models={models.length > 0 ? models : [{ id: RULES_MODEL_ID, label: tr('Built-in rules (no model)') }]}
               model={modelFor[k]}
               onModel={(m) => setModelFor((prev) => ({ ...prev, [k]: m }))}
               running={working === k}
@@ -600,17 +599,17 @@ export function PipelinePanel({
       <div>
         <Tabs
           idBase="pipeline-trace"
-          label="Agent conversation"
+          label={tr('Agent conversation')}
           value={tab}
           onChange={setTab}
           items={[
             {
               key: 'discussion',
-              label: 'Agent discussion',
+              label: tr('Agent discussion'),
               icon: <MessagesSquare className="w-4 h-4" aria-hidden="true" />,
-              badge: <Badge tone="neutral">{`${turns} ${turns === 1 ? 'TURN' : 'TURNS'}`}</Badge>,
+              badge: <Badge tone="neutral">{tr('{0, plural, one {# TURN} other {# TURNS}}', turns)}</Badge>,
             },
-            { key: 'chat', label: 'User chat' },
+            { key: 'chat', label: tr('User chat') },
           ]}
         />
         <TabPanel idBase="pipeline-trace" tabKey="discussion" active={tab === 'discussion'} className="pt-4">
@@ -620,7 +619,7 @@ export function PipelinePanel({
           {canDraft ? (
             <TenderAssistantPanel bidId={bidId} />
           ) : (
-            <p className="text-sm text-slate-600">Your role can read the trace but cannot ask the assistant.</p>
+            <p className="text-sm text-slate-600">{tr('Your role can read the trace but cannot ask the assistant.')}</p>
           )}
         </TabPanel>
       </div>

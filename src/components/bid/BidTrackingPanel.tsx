@@ -24,6 +24,8 @@ import { Badge, type Tone } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../ui/FormField';
+import { useI18n, type TrFunction } from '@/lib/i18n';
+import { ArabicTitle } from '@/components/ui/ArabicTitle';
 
 interface Payload {
   today: string;
@@ -36,12 +38,12 @@ interface Payload {
   pricesRedacted: boolean;
 }
 
-const URGENCY: Record<DateUrgency, { tone: Tone; text: (d: number | null) => string }> = {
-  overdue: { tone: 'danger', text: (d) => `${Math.abs(d ?? 0)} days ago` },
-  today: { tone: 'danger', text: () => 'Today' },
-  soon: { tone: 'warning', text: (d) => `In ${d} days` },
-  later: { tone: 'neutral', text: (d) => (d === null ? '' : `In ${d} days`) },
-  done: { tone: 'success', text: () => 'Done' },
+const URGENCY: Record<DateUrgency, { tone: Tone; text: (d: number | null, tr: TrFunction) => string }> = {
+  overdue: { tone: 'danger', text: (d, tr) => tr('{0, plural, one {# day ago} other {# days ago}}', Math.abs(d ?? 0)) },
+  today: { tone: 'danger', text: (_d, tr) => tr('Today') },
+  soon: { tone: 'warning', text: (d, tr) => tr('{0, plural, one {In # day} other {In # days}}', d ?? 0) },
+  later: { tone: 'neutral', text: (d, tr) => (d === null ? '' : tr('{0, plural, one {In # day} other {In # days}}', d)) },
+  done: { tone: 'success', text: (_d, tr) => tr('Done') },
 };
 
 const RESULT_TONES: Record<OutcomeResult, Tone> = {
@@ -54,13 +56,6 @@ const RESULT_TONES: Record<OutcomeResult, Tone> = {
   no_bid: 'neutral',
 };
 
-function ArabicLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <span dir="rtl" lang="ar" className="block text-xs text-slate-500">
-      {children}
-    </span>
-  );
-}
 
 function errorFrom(json: unknown, fallback: string): string {
   const j = json as { error?: string; details?: { fieldErrors?: Record<string, string[]>; formErrors?: string[] } } | null;
@@ -76,6 +71,7 @@ function KeyDatesEditor({
   onSave: (dates: KeyDate[]) => Promise<string | null>;
   onCancel: () => void;
 }) {
+  const { tr, bi, lang } = useI18n();
   const [rows, setRows] = useState<KeyDate[]>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,28 +91,28 @@ function KeyDatesEditor({
 
   return (
     <form onSubmit={(e) => void save(e)} className="space-y-3 rounded-lg bg-slate-50 p-3">
-      {rows.length === 0 && <p className="text-sm text-slate-600">No dates yet. Add the dates from the tender announcement.</p>}
+      {rows.length === 0 && <p className="text-sm text-slate-600">{tr('No dates yet. Add the dates from the tender announcement.')}</p>}
       {rows.map((row, i) => (
         <div key={i} className="grid gap-2 sm:grid-cols-[1.2fr_1fr_1.4fr_auto_auto] items-end">
-          <SelectField label="What" value={row.kind} onChange={(e) => update(i, { kind: e.target.value as KeyDateKind })}>
+          <SelectField label={tr('What')} value={row.kind} onChange={(e) => update(i, { kind: e.target.value as KeyDateKind })}>
             {KEY_DATE_KINDS.map((k) => (
               <option key={k} value={k}>
-                {KEY_DATE_LABELS[k].en}
+                {bi(KEY_DATE_LABELS[k].en, KEY_DATE_LABELS[k].ar)}
               </option>
             ))}
           </SelectField>
           <TextField
-            label="Date"
+            label={tr('Date')}
             type="date"
             required
             value={row.date}
-            hint={row.date ? formatDualDate(row.date) ?? undefined : undefined}
+            hint={row.date ? formatDualDate(row.date, lang) ?? undefined : undefined}
             onChange={(e) => update(i, { date: e.target.value })}
           />
-          <TextField label="Note" maxLength={200} value={row.label} onChange={(e) => update(i, { label: e.target.value })} />
-          <CheckboxField label="Done" checked={row.done} onChange={(e) => update(i, { done: e.target.checked })} />
+          <TextField label={tr('Note')} maxLength={200} value={row.label} onChange={(e) => update(i, { label: e.target.value })} />
+          <CheckboxField label={tr('Done')} checked={row.done} onChange={(e) => update(i, { done: e.target.checked })} />
           <Button type="button" size="sm" variant="ghost" onClick={() => setRows((prev) => prev.filter((_, idx) => idx !== i))}>
-            Remove
+            {tr('Remove')}
           </Button>
         </div>
       ))}
@@ -133,14 +129,14 @@ function KeyDatesEditor({
           disabled={rows.length >= 20}
           onClick={() => setRows((prev) => [...prev, { kind: 'enquiry_deadline', date: '', label: '', done: false }])}
         >
-          Add a date
+          {tr('Add a date')}
         </Button>
         <div className="flex gap-2">
           <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-            Cancel
+            {tr('Cancel')}
           </Button>
           <Button type="submit" size="sm" variant="primary" loading={busy}>
-            Save dates
+            {tr('Save dates')}
           </Button>
         </div>
       </div>
@@ -159,6 +155,7 @@ function OutcomeEditor({
   onSave: (outcome: BidOutcome) => Promise<string | null>;
   onCancel: () => void;
 }) {
+  const { tr } = useI18n();
   const [draft, setDraft] = useState<BidOutcome>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -179,7 +176,7 @@ function OutcomeEditor({
 
   return (
     <form onSubmit={(e) => void save(e)} className="grid gap-3 sm:grid-cols-2 rounded-lg bg-slate-50 p-3">
-      <SelectField label="Result" value={draft.result} onChange={(e) => setDraft({ ...draft, result: e.target.value as OutcomeResult })}>
+      <SelectField label={tr('Result')} value={draft.result} onChange={(e) => setDraft({ ...draft, result: e.target.value as OutcomeResult })}>
         {OUTCOME_RESULTS.map((r) => (
           <option key={r} value={r}>
             {OUTCOME_LABELS[r].en}
@@ -187,14 +184,14 @@ function OutcomeEditor({
         ))}
       </SelectField>
       <TextField
-        label="Submitted on"
+        label={tr('Submitted on')}
         type="date"
         value={draft.submittedOn ?? ''}
         onChange={(e) => setDraft({ ...draft, submittedOn: e.target.value || null })}
       />
       {decided && (
         <TextField
-          label="Award date"
+          label={tr('Award date')}
           type="date"
           value={draft.decidedOn ?? ''}
           onChange={(e) => setDraft({ ...draft, decidedOn: e.target.value || null })}
@@ -202,7 +199,7 @@ function OutcomeEditor({
       )}
       {!pricesRedacted && (
         <TextField
-          label="Our offer price (SAR, incl. VAT)"
+          label={tr('Our offer price (SAR, incl. VAT)')}
           inputMode="decimal"
           maxLength={30}
           value={draft.ourPriceSar ?? ''}
@@ -212,15 +209,15 @@ function OutcomeEditor({
       {draft.result === 'lost' && (
         <>
           <TextField
-            label="Winning bidder"
+            label={tr('Winning bidder')}
             maxLength={200}
             value={draft.winningBidder}
-            hint="As published in the award notice"
+            hint={tr('As published in the award notice')}
             onChange={(e) => setDraft({ ...draft, winningBidder: e.target.value })}
           />
           {!pricesRedacted && (
             <TextField
-              label="Winning price (SAR)"
+              label={tr('Winning price (SAR)')}
               inputMode="decimal"
               maxLength={30}
               value={draft.winningPriceSar ?? ''}
@@ -228,7 +225,7 @@ function OutcomeEditor({
             />
           )}
           <fieldset className="sm:col-span-2">
-            <legend className="text-sm font-medium text-slate-800">Why we lost</legend>
+            <legend className="text-sm font-medium text-slate-800">{tr('Why we lost')}</legend>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {LOSS_REASONS.map((r) => (
                 <CheckboxField
@@ -243,7 +240,7 @@ function OutcomeEditor({
         </>
       )}
       <TextAreaField
-        label="Lessons for the next bid"
+        label={tr('Lessons for the next bid')}
         wrapperClassName="sm:col-span-2"
         rows={3}
         maxLength={4000}
@@ -257,10 +254,10 @@ function OutcomeEditor({
       )}
       <div className="sm:col-span-2 flex justify-end gap-2">
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr('Cancel')}
         </Button>
         <Button type="submit" size="sm" variant="primary" loading={busy}>
-          Save result
+          {tr('Save result')}
         </Button>
       </div>
     </form>
@@ -272,6 +269,7 @@ function OutcomeEditor({
  * enquiry deadline and site visit early and records the award once the buyer decides.
  */
 export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: boolean }) {
+  const { tr, bi, lang } = useI18n();
   const [data, setData] = useState<Payload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<'dates' | 'outcome' | null>(null);
@@ -280,13 +278,13 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
     try {
       const res = await fetch(`/api/bids/${bidId}/tracking`);
       if (!res.ok) {
-        setLoadError('The key dates and result could not be loaded.');
+        setLoadError(tr('The key dates and result could not be loaded.'));
         return;
       }
       setData((await res.json()) as Payload);
       setLoadError(null);
     } catch {
-      setLoadError('The key dates and result could not be loaded.');
+      setLoadError(tr('The key dates and result could not be loaded.'));
     }
   }, [bidId]);
 
@@ -317,7 +315,7 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
   if (!data) {
     return (
       <Card>
-        <p className="text-sm text-slate-500">Loading key dates…</p>
+        <p className="text-sm text-slate-500">{tr('Loading key dates…')}</p>
       </Card>
     );
   }
@@ -332,15 +330,15 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
           icon={<CalendarClock className="w-4 h-4" aria-hidden="true" />}
           title={
             <>
-              Key dates
-              <ArabicLabel>المواعيد الرئيسية</ArabicLabel>
+              {tr('Key dates')}
+              <ArabicTitle className="block text-xs text-slate-500">المواعيد الرئيسية</ArabicTitle>
             </>
           }
-          description="Enquiry deadline, site visit, submission, envelope opening and award, from the tender announcement."
+          description={tr('Enquiry deadline, site visit, submission, envelope opening and award, from the tender announcement.')}
           actions={
             canEdit && editing !== 'dates' ? (
               <Button size="sm" variant="secondary" onClick={() => setEditing('dates')}>
-                {data.keyDates.length === 0 ? 'Add dates' : 'Edit dates'}
+                {data.keyDates.length === 0 ? tr('Add dates') : tr('Edit dates')}
               </Button>
             ) : undefined
           }
@@ -354,12 +352,11 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
         ) : (
           <>
             {data.bidDeadline && (
-              <p className="text-xs text-slate-500">Bid deadline in this workspace: {formatDualDate(data.bidDeadline)}</p>
+              <p className="text-xs text-slate-500">{tr('Bid deadline in this workspace:')} {formatDualDate(data.bidDeadline, lang)}</p>
             )}
             {data.keyDates.length === 0 ? (
               <p className="text-sm text-slate-600">
-                No key dates yet. Saudi tenders usually set a last day for enquiries and an envelope opening date; add them so
-                they show on the dashboard.
+                {tr('No key dates yet. Saudi tenders usually set a last day for enquiries and an envelope opening date; add them so they show on the dashboard.')}
               </p>
             ) : (
               <ol className="divide-y divide-line">
@@ -367,13 +364,13 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
                   <li key={`${d.kind}-${d.date}-${i}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <div className="min-w-0 text-start">
                       <div className="text-sm font-medium text-slate-900">
-                        {KEY_DATE_LABELS[d.kind].en}
+                        {bi(KEY_DATE_LABELS[d.kind].en, KEY_DATE_LABELS[d.kind].ar)}
                         {d.label && <span className="font-normal text-slate-600"> · {d.label}</span>}
                       </div>
-                      <div className="text-xs text-slate-500">{formatDualDate(d.date)}</div>
+                      <div className="text-xs text-slate-500">{formatDualDate(d.date, lang)}</div>
                     </div>
                     <Badge tone={URGENCY[d.urgency].tone} dot>
-                      {URGENCY[d.urgency].text(d.daysLeft)}
+                      {URGENCY[d.urgency].text(d.daysLeft, tr)}
                     </Badge>
                   </li>
                 ))}
@@ -381,7 +378,7 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
             )}
             {nextOpen && (
               <p className="text-xs text-slate-600">
-                Next: {KEY_DATE_LABELS[nextOpen.kind].en}, {URGENCY[nextOpen.urgency].text(nextOpen.daysLeft).toLowerCase()}.
+                {tr('Next: {0}, {1}.', bi(KEY_DATE_LABELS[nextOpen.kind].en, KEY_DATE_LABELS[nextOpen.kind].ar), URGENCY[nextOpen.urgency].text(nextOpen.daysLeft, tr).toLowerCase())}
               </p>
             )}
           </>
@@ -393,17 +390,17 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
           icon={<Trophy className="w-4 h-4" aria-hidden="true" />}
           title={
             <>
-              Bid result
-              <ArabicLabel>نتيجة المنافسة</ArabicLabel>
+              {tr('Bid result')}
+              <ArabicTitle className="block text-xs text-slate-500">نتيجة المنافسة</ArabicTitle>
             </>
           }
-          description="Record the award once the buyer decides, so win rate and loss reasons build up across bids."
+          description={tr('Record the award once the buyer decides, so win rate and loss reasons build up across bids.')}
           actions={
             <>
               <Badge tone={RESULT_TONES[o.result]}>{OUTCOME_LABELS[o.result].en}</Badge>
               {canEdit && editing !== 'outcome' && (
                 <Button size="sm" variant="secondary" onClick={() => setEditing('outcome')}>
-                  {o.saved ? 'Update result' : 'Record result'}
+                  {o.saved ? tr('Update result') : tr('Record result')}
                 </Button>
               )}
             </>
@@ -421,19 +418,19 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
             <dl className="grid gap-2 sm:grid-cols-2 text-start">
               {o.submittedOn && (
                 <div>
-                  <dt className="text-xs text-slate-500">Submitted on</dt>
-                  <dd className="text-sm text-slate-900">{formatDualDate(o.submittedOn)}</dd>
+                  <dt className="text-xs text-slate-500">{tr('Submitted on')}</dt>
+                  <dd className="text-sm text-slate-900">{formatDualDate(o.submittedOn, lang)}</dd>
                 </div>
               )}
               {o.decidedOn && (
                 <div>
-                  <dt className="text-xs text-slate-500">Award date</dt>
-                  <dd className="text-sm text-slate-900">{formatDualDate(o.decidedOn)}</dd>
+                  <dt className="text-xs text-slate-500">{tr('Award date')}</dt>
+                  <dd className="text-sm text-slate-900">{formatDualDate(o.decidedOn, lang)}</dd>
                 </div>
               )}
               {o.winningBidder && (
                 <div>
-                  <dt className="text-xs text-slate-500">Winning bidder</dt>
+                  <dt className="text-xs text-slate-500">{tr('Winning bidder')}</dt>
                   <dd className="text-sm text-slate-900" dir="auto">
                     {o.winningBidder}
                   </dd>
@@ -441,9 +438,9 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
               )}
               {data.priceGapPct !== null && (
                 <div>
-                  <dt className="text-xs text-slate-500">Our price compared with the winner</dt>
+                  <dt className="text-xs text-slate-500">{tr('Our price compared with the winner')}</dt>
                   <dd className="text-sm text-slate-900">
-                    {Number(data.priceGapPct) > 0 ? `${data.priceGapPct}% higher` : `${data.priceGapPct.replace('-', '')}% lower`}
+                    {Number(data.priceGapPct) > 0 ? tr('{0}% higher', data.priceGapPct) : tr('{0}% lower', data.priceGapPct.replace('-', ''))}
                   </dd>
                 </div>
               )}
@@ -462,12 +459,12 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
               <ul className="space-y-1">
                 {data.issues.map((i) => (
                   <li key={`${i.field}-${i.message}`} className="text-xs font-medium text-amber-700">
-                    {i.message}
+                    {tr(i.message)}
                   </li>
                 ))}
               </ul>
             )}
-            {!o.saved && <p className="text-sm text-slate-600">No result recorded yet.</p>}
+            {!o.saved && <p className="text-sm text-slate-600">{tr('No result recorded yet.')}</p>}
           </>
         )}
       </Card>

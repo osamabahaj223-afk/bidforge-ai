@@ -13,6 +13,7 @@ import { useToast } from '../ui/Toast';
 import { apiErrorText, readJson } from '../ui/cx';
 import type { CompanyProfileRow } from './types';
 import { OFFLINE_MESSAGE } from './types';
+import { useI18n } from '@/lib/i18n';
 
 const LOGO_TYPES = ['.png', '.jpg', '.jpeg', '.svg'];
 
@@ -27,6 +28,7 @@ function ProfileCard({
   onPatch: (patch: { status?: string; showRegistrationId?: boolean; showTaxId?: boolean }, okText: string) => void;
   onLogo: (file: File) => void;
 }) {
+  const { tr } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const showReg = Boolean(profile.show_registration_id);
   const showTax = Boolean(profile.show_tax_id);
@@ -45,25 +47,25 @@ function ProfileCard({
             </p>
             <p dir="auto" className="text-[13px] text-slate-600">
               {profile.legal_name}
-              {profile.display_name && profile.display_name !== profile.legal_name ? ` · shown as ${profile.display_name}` : ''}
+              {profile.display_name && profile.display_name !== profile.legal_name ? tr(' · shown as {0}', profile.display_name) : ''}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
-          {Boolean(profile.is_default) && <Badge tone="brand">Default</Badge>}
+          {Boolean(profile.is_default) && <Badge tone="brand">{tr('Default')}</Badge>}
           <StatusPill status={profile.status} />
         </div>
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
         <div>
-          <dt className="text-slate-500">Logo</dt>
+          <dt className="text-slate-500">{tr('Logo')}</dt>
           <dd dir="auto" className="text-slate-800 truncate">
-            {profile.logo_name ?? 'Not uploaded'}
+            {profile.logo_name ?? tr('Not uploaded')}
           </dd>
         </div>
         <div>
-          <dt className="text-slate-500">Version</dt>
+          <dt className="text-slate-500">{tr('Version')}</dt>
           <dd className="text-slate-800 nums">{profile.version_number ?? 1}</dd>
         </div>
       </dl>
@@ -78,7 +80,7 @@ function ProfileCard({
               showReg ? 'Registration ID hidden on exported documents.' : 'Registration ID will be shown on exported documents.'
             )
           }
-          label="Show registration (CR) ID on exported documents"
+          label={tr('Show registration (CR) ID on exported documents')}
         />
         <CheckboxField
           checked={showTax}
@@ -89,7 +91,7 @@ function ProfileCard({
               showTax ? 'Tax ID hidden on exported documents.' : 'Tax ID will be shown on exported documents.'
             )
           }
-          label="Show tax ID on exported documents"
+          label={tr('Show tax ID on exported documents')}
         />
       </div>
 
@@ -112,9 +114,9 @@ function ProfileCard({
           disabled={busy}
           onClick={() => fileRef.current?.click()}
           icon={<ImageUp className="w-4 h-4" aria-hidden="true" />}
-          aria-label={`Upload logo for ${profile.profile_name}`}
+          aria-label={tr('Upload logo for {0}', profile.profile_name)}
         >
-          {profile.logo_name ? 'Replace logo' : 'Upload logo'}
+          {profile.logo_name ? tr('Replace logo') : tr('Upload logo')}
         </Button>
         {profile.status !== 'enabled' && (
           <Button
@@ -123,7 +125,7 @@ function ProfileCard({
             disabled={busy}
             onClick={() => onPatch({ status: 'enabled' }, `“${profile.profile_name}” is enabled and can be chosen on bids.`)}
           >
-            Enable profile
+            {tr('Enable profile')}
           </Button>
         )}
       </div>
@@ -139,6 +141,7 @@ export function BrandingPanel({
   /** Reload profiles and the audit trail after a change. */
   onChanged: () => Promise<void>;
 }) {
+  const { tr } = useI18n();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [showNew, setShowNew] = useState(false);
@@ -181,7 +184,7 @@ export function BrandingPanel({
         }),
       });
       if (!res.ok) {
-        setFormError(apiErrorText(await readJson(res), 'We couldn’t create the profile.'));
+        setFormError(apiErrorText(await readJson(res), tr('We couldn’t create the profile.')));
         return;
       }
       setShowNew(false);
@@ -190,7 +193,7 @@ export function BrandingPanel({
       setPDisplay('');
       setPRegId('');
       setPTaxId('');
-      toast.success('Profile created as a draft. Upload a logo, then enable it.');
+      toast.success(tr('Profile created as a draft. Upload a logo, then enable it.'));
       await onChanged();
     } catch {
       setFormError(OFFLINE_MESSAGE);
@@ -212,7 +215,7 @@ export function BrandingPanel({
         body: JSON.stringify({ id, ...patch }),
       });
       if (!res.ok) {
-        toast.error(apiErrorText(await readJson(res), 'We couldn’t update the profile.'));
+        toast.error(apiErrorText(await readJson(res), tr('We couldn’t update the profile.')));
         return;
       }
       toast.success(okText);
@@ -227,7 +230,7 @@ export function BrandingPanel({
   async function uploadLogo(profile: CompanyProfileRow, file: File) {
     const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
     if (!LOGO_TYPES.includes(ext)) {
-      toast.error(`“${file.name}” is not a supported logo type. Use PNG, JPG or SVG.`);
+      toast.error(tr('“{0}” is not a supported logo type. Use PNG, JPG or SVG.', file.name));
       return;
     }
     setBusy(true);
@@ -237,10 +240,10 @@ export function BrandingPanel({
       const res = await fetch(`/api/admin/company-profiles/${profile.id}/logo`, { method: 'POST', body: fd });
       const out = await readJson(res);
       if (!res.ok) {
-        toast.error(`Logo rejected. ${apiErrorText(out, 'The file did not pass validation.')}`);
+        toast.error(tr('Logo rejected. {0}', apiErrorText(out, tr('The file did not pass validation.'))));
         return;
       }
-      toast.success(`Logo saved for “${profile.profile_name}” (profile version ${String(out.versionNumber ?? '')}).`);
+      toast.success(tr('Logo saved for “{0}” (profile version {1}).', profile.profile_name, String(out.versionNumber ?? '')));
       await onChanged();
     } catch {
       toast.error(OFFLINE_MESSAGE);
@@ -253,8 +256,8 @@ export function BrandingPanel({
     <Card className="space-y-5">
       <CardHeader
         icon={<Building2 className="w-4 h-4" aria-hidden="true" />}
-        title="Company profiles"
-        description="Name, logo and colour used on proposal covers and headers. Registration and tax IDs stay off documents unless you turn them on. Editing a profile never changes a bid that is already approved."
+        title={tr('Company profiles')}
+        description={tr('Name, logo and colour used on proposal covers and headers. Registration and tax IDs stay off documents unless you turn them on. Editing a profile never changes a bid that is already approved.')}
         actions={
           <Button
             variant="primary"
@@ -266,7 +269,7 @@ export function BrandingPanel({
             }}
             icon={<Plus className="w-4 h-4" aria-hidden="true" />}
           >
-            New profile
+            {tr('New profile')}
           </Button>
         }
       />
@@ -275,8 +278,8 @@ export function BrandingPanel({
         <EmptyState
           compact
           icon={<Building2 className="w-5 h-5" aria-hidden="true" />}
-          title="No company profiles"
-          description="Create a profile so exported proposals carry your company name and logo."
+          title={tr('No company profiles')}
+          description={tr('Create a profile so exported proposals carry your company name and logo.')}
         />
       ) : (
         <ul className="grid md:grid-cols-2 gap-4">
@@ -295,16 +298,16 @@ export function BrandingPanel({
       <Dialog
         open={showNew}
         onClose={() => !saving && setShowNew(false)}
-        title="New company profile"
-        description="Profiles start as drafts. Enable one to make it selectable on bids."
+        title={tr('New company profile')}
+        description={tr('Profiles start as drafts. Enable one to make it selectable on bids.')}
         size="lg"
         footer={
           <>
             <Button onClick={() => setShowNew(false)} disabled={saving}>
-              Cancel
+              {tr('Cancel')}
             </Button>
             <Button type="submit" form="new-profile-form" variant="primary" loading={saving}>
-              Create draft profile
+              {tr('Create draft profile')}
             </Button>
           </>
         }
@@ -317,17 +320,17 @@ export function BrandingPanel({
           )}
           <TextField
             wrapperClassName="sm:col-span-2"
-            label="Profile label"
+            label={tr('Profile label')}
             required
             dir="auto"
             value={pName}
             error={fieldErrors.name}
             onChange={(e) => setPName(e.target.value)}
-            placeholder="KSA consulting brand"
-            hint="Only shown inside BidForge, to tell profiles apart."
+            placeholder={tr('KSA consulting brand')}
+            hint={tr('Only shown inside BidForge, to tell profiles apart.')}
           />
           <TextField
-            label="Legal entity name"
+            label={tr('Legal entity name')}
             required
             dir="auto"
             value={pLegal}
@@ -335,7 +338,7 @@ export function BrandingPanel({
             onChange={(e) => setPLegal(e.target.value)}
           />
           <TextField
-            label="Name shown on documents"
+            label={tr('Name shown on documents')}
             required
             dir="auto"
             value={pDisplay}
@@ -343,15 +346,15 @@ export function BrandingPanel({
             onChange={(e) => setPDisplay(e.target.value)}
           />
           <TextField
-            label="Registration (CR) ID"
+            label={tr('Registration (CR) ID')}
             value={pRegId}
             maxLength={80}
             onChange={(e) => setPRegId(e.target.value)}
           />
-          <TextField label="Tax ID" value={pTaxId} maxLength={80} onChange={(e) => setPTaxId(e.target.value)} />
+          <TextField label={tr('Tax ID')} value={pTaxId} maxLength={80} onChange={(e) => setPTaxId(e.target.value)} />
           <div>
             <label htmlFor="profile-color" className="block text-[13px] font-medium text-slate-800 mb-1.5">
-              Brand colour
+              {tr('Brand colour')}
             </label>
             <div className="flex items-center gap-3">
               <input
@@ -368,12 +371,12 @@ export function BrandingPanel({
             <CheckboxField
               checked={pShowReg}
               onChange={(e) => setPShowReg(e.target.checked)}
-              label="Show registration ID on exports"
+              label={tr('Show registration ID on exports')}
             />
             <CheckboxField
               checked={pShowTax}
               onChange={(e) => setPShowTax(e.target.checked)}
-              label="Show tax ID on exports"
+              label={tr('Show tax ID on exports')}
             />
           </div>
         </form>

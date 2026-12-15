@@ -13,6 +13,7 @@ import { Skeleton } from '../ui/Skeleton';
 import { useToast } from '../ui/Toast';
 import { apiErrorText, cx, formatDate, humanize, readJson } from '../ui/cx';
 import { OFFLINE_MESSAGE } from './types';
+import { useI18n } from '@/lib/i18n';
 
 interface UserRow {
   id: string;
@@ -63,6 +64,7 @@ function TemporaryPassword({
   secret: { email: string; password: string } | null;
   onClose: () => void;
 }) {
+  const { tr } = useI18n();
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [secret]);
   return (
@@ -70,11 +72,11 @@ function TemporaryPassword({
       open={secret !== null}
       onClose={onClose}
       size="sm"
-      title="Temporary password"
-      description={secret ? `For ${secret.email}. It is shown only this once.` : undefined}
+      title={tr('Temporary password')}
+      description={secret ? tr('For {0}. It is shown only this once.', secret.email) : undefined}
       footer={
         <Button variant="primary" onClick={onClose}>
-          I have stored it
+          {tr('I have stored it')}
         </Button>
       }
     >
@@ -82,7 +84,7 @@ function TemporaryPassword({
         <div className="space-y-4">
           <div className="flex items-center gap-2">
             <label htmlFor="temp-password" className="sr-only">
-              Temporary password
+              {tr('Temporary password')}
             </label>
             <input
               id="temp-password"
@@ -93,7 +95,7 @@ function TemporaryPassword({
             />
             <Button
               iconOnly
-              aria-label={copied ? 'Copied' : 'Copy password'}
+              aria-label={copied ? tr('Copied') : tr('Copy password')}
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(secret.password);
@@ -112,11 +114,10 @@ function TemporaryPassword({
             />
           </div>
           <p role="status" className="text-xs text-emerald-700 min-h-4">
-            {copied ? 'Copied to the clipboard.' : ''}
+            {copied ? tr('Copied to the clipboard.') : ''}
           </p>
           <Alert tone="warning">
-            Give it to the person through a secure channel, not email or chat. Closing this dialog discards it; you
-            can always reset the password again.
+            {tr('Give it to the person through a secure channel, not email or chat. Closing this dialog discards it; you can always reset the password again.')}
           </Alert>
         </div>
       )}
@@ -132,6 +133,7 @@ export function UsersPanel({
   /** Reload the audit trail after a change. */
   onChanged: () => Promise<void>;
 }) {
+  const { tr, lang } = useI18n();
   const toast = useToast();
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -151,7 +153,7 @@ export function UsersPanel({
       const res = await fetch('/api/admin/users');
       const out = await readJson(res);
       if (!res.ok) {
-        setLoadError(apiErrorText(out, 'We couldn’t load the users of this workspace.'));
+        setLoadError(apiErrorText(out, tr('We couldn’t load the users of this workspace.')));
         return;
       }
       setLoadError(null);
@@ -183,7 +185,7 @@ export function UsersPanel({
       });
       const out = await readJson(res);
       if (!res.ok) {
-        setFormError(apiErrorText(out, 'We couldn’t add the user.'));
+        setFormError(apiErrorText(out, tr('We couldn’t add the user.')));
         return;
       }
       setShowNew(false);
@@ -213,7 +215,7 @@ export function UsersPanel({
       });
       const out = await readJson(res);
       if (!res.ok) {
-        toast.error(apiErrorText(out, `We couldn’t update ${user.name}.`));
+        toast.error(apiErrorText(out, tr('We couldn’t update {0}.', user.name)));
         return;
       }
       if (typeof out.temporaryPassword === 'string') setSecret({ email: user.email, password: out.temporaryPassword });
@@ -231,8 +233,8 @@ export function UsersPanel({
     <Card className="space-y-5">
       <CardHeader
         icon={<Users className="w-4 h-4" aria-hidden="true" />}
-        title="Users and roles"
-        description="Who can sign in to this workspace and what they may do. Changing a role, deactivating an account or resetting a password signs the person out everywhere."
+        title={tr('Users and roles')}
+        description={tr('Who can sign in to this workspace and what they may do. Changing a role, deactivating an account or resetting a password signs the person out everywhere.')}
         actions={
           <Button
             variant="primary"
@@ -244,7 +246,7 @@ export function UsersPanel({
             }}
             icon={<UserPlus className="w-4 h-4" aria-hidden="true" />}
           >
-            Add user
+            {tr('Add user')}
           </Button>
         }
       />
@@ -254,14 +256,14 @@ export function UsersPanel({
           tone="danger"
           action={
             <Button size="sm" onClick={() => void load()}>
-              Try again
+              {tr('Try again')}
             </Button>
           }
         >
           {loadError}
         </Alert>
       ) : users === null ? (
-        <div className="space-y-2" role="status" aria-label="Loading users">
+        <div className="space-y-2" role="status" aria-label={tr('Loading users')}>
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />
@@ -270,8 +272,8 @@ export function UsersPanel({
         <EmptyState
           compact
           icon={<Users className="w-5 h-5" aria-hidden="true" />}
-          title="No users"
-          description="Add the people who work on bids in this workspace."
+          title={tr('No users')}
+          description={tr('Add the people who work on bids in this workspace.')}
         />
       ) : (
         <ul className="divide-y divide-line rounded-lg border border-line">
@@ -284,31 +286,31 @@ export function UsersPanel({
                 <div className="min-w-0">
                   <p dir="auto" className={cx('text-sm font-medium', active ? 'text-slate-900' : 'text-slate-500')}>
                     {u.name}
-                    {self && <span className="ms-1.5 text-xs font-normal text-slate-500">(you)</span>}
+                    {self && <span className="ms-1.5 text-xs font-normal text-slate-500">{tr('(you)')}</span>}
                   </p>
                   <p className="text-xs text-slate-500 break-all">
-                    {u.email} · since {formatDate(u.member_since)}
+                    {u.email} {tr('· since')} {formatDate(u.member_since, lang)}
                   </p>
                   <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
-                    {!active && <Badge>Deactivated</Badge>}
-                    {locked && <Badge tone="warning">Locked after failed sign-ins</Badge>}
+                    {!active && <Badge>{tr('Deactivated')}</Badge>}
+                    {locked && <Badge tone="warning">{tr('Locked after failed sign-ins')}</Badge>}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor={`role-${u.id}`} className="sr-only">
-                    Role of {u.name}
+                    {tr('Role of')} {u.name}
                   </label>
                   <select
                     id={`role-${u.id}`}
                     value={u.role}
                     disabled={busy || !active}
-                    title={ROLE_HELP[u.role]}
+                    title={tr(ROLE_HELP[u.role] ?? '')}
                     onChange={(e) => setConfirm({ kind: 'role', user: u, role: e.target.value })}
                     className={cx(controlClass, 'h-8 !w-48 text-[13px] pe-7')}
                   >
                     {ROLE_OPTIONS.map((r) => (
                       <option key={r} value={r}>
-                        {humanize(r)}
+                        {tr(humanize(r))}
                       </option>
                     ))}
                   </select>
@@ -319,7 +321,7 @@ export function UsersPanel({
                       loading={pending === u.id}
                       onClick={() => patchUser(u, { unlock: true }, `${u.name} can sign in again.`)}
                     >
-                      Unlock
+                      {tr('Unlock')}
                     </Button>
                   )}
                   <Button
@@ -328,11 +330,11 @@ export function UsersPanel({
                     onClick={() => setConfirm({ kind: 'reset', user: u })}
                     icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
                   >
-                    Reset password
+                    {tr('Reset password')}
                   </Button>
                   {active ? (
                     <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" disabled={busy || self} onClick={() => setConfirm({ kind: 'deactivate', user: u })}>
-                      Deactivate
+                      {tr('Deactivate')}
                     </Button>
                   ) : (
                     <Button
@@ -341,7 +343,7 @@ export function UsersPanel({
                       loading={pending === u.id}
                       onClick={() => patchUser(u, { isActive: true }, `${u.name} is active again.`)}
                     >
-                      Reactivate
+                      {tr('Reactivate')}
                     </Button>
                   )}
                 </div>
@@ -353,31 +355,31 @@ export function UsersPanel({
 
       <ConfirmDialog
         open={confirm?.kind === 'role'}
-        title="Change this person’s role?"
-        confirmLabel="Change role"
+        title={tr('Change this person’s role?')}
+        confirmLabel={tr('Change role')}
         busy={busy}
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
           if (confirm?.kind === 'role') {
-            void patchUser(confirm.user, { role: confirm.role }, `${confirm.user.name} is now ${humanize(confirm.role).toLowerCase()}.`);
+            void patchUser(confirm.user, { role: confirm.role }, tr('{0} is now {1}.', confirm.user.name, tr(humanize(confirm.role)).toLowerCase()));
           }
         }}
       >
         {confirm?.kind === 'role' && (
           <>
             <p>
-              <strong dir="auto">{confirm.user.name}</strong> changes from {humanize(confirm.user.role).toLowerCase()} to{' '}
-              <strong>{humanize(confirm.role).toLowerCase()}</strong>: {(ROLE_HELP[confirm.role] ?? '').toLowerCase()}.
+              <strong dir="auto">{confirm.user.name}</strong> {tr('changes from')} {tr(humanize(confirm.user.role)).toLowerCase()} {tr('to')}{' '}
+              <strong>{tr(humanize(confirm.role))}</strong>: {tr(ROLE_HELP[confirm.role] ?? '')}.
             </p>
-            <p>They are signed out and the new role applies when they sign in again.</p>
+            <p>{tr('They are signed out and the new role applies when they sign in again.')}</p>
           </>
         )}
       </ConfirmDialog>
 
       <ConfirmDialog
         open={confirm?.kind === 'deactivate'}
-        title="Deactivate this account?"
-        confirmLabel="Deactivate"
+        title={tr('Deactivate this account?')}
+        confirmLabel={tr('Deactivate')}
         tone="danger"
         busy={busy}
         onCancel={() => setConfirm(null)}
@@ -388,16 +390,14 @@ export function UsersPanel({
         }}
       >
         <p>
-          <strong dir="auto">{confirm?.kind === 'deactivate' ? confirm.user.name : ''}</strong> is signed out
-          immediately and cannot sign in until an administrator reactivates the account. Their past approvals and
-          audit entries are kept.
+          <strong dir="auto">{confirm?.kind === 'deactivate' ? confirm.user.name : ''}</strong> {tr('is signed out immediately and cannot sign in until an administrator reactivates the account. Their past approvals and audit entries are kept.')}
         </p>
       </ConfirmDialog>
 
       <ConfirmDialog
         open={confirm?.kind === 'reset'}
-        title="Reset this password?"
-        confirmLabel="Reset password"
+        title={tr('Reset this password?')}
+        confirmLabel={tr('Reset password')}
         busy={busy}
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
@@ -405,23 +405,23 @@ export function UsersPanel({
         }}
       >
         <p>
-          The current password of <strong dir="auto">{confirm?.kind === 'reset' ? confirm.user.name : ''}</strong>{' '}
-          stops working and they are signed out. You will be shown a temporary password once, to pass on securely.
+          {tr('The current password of')} <strong dir="auto">{confirm?.kind === 'reset' ? confirm.user.name : ''}</strong>{' '}
+          {tr('stops working and they are signed out. You will be shown a temporary password once, to pass on securely.')}
         </p>
       </ConfirmDialog>
 
       <Dialog
         open={showNew}
         onClose={() => pending !== 'create' && setShowNew(false)}
-        title="Add user"
-        description="A temporary password is generated and shown to you once."
+        title={tr('Add user')}
+        description={tr('A temporary password is generated and shown to you once.')}
         footer={
           <>
             <Button onClick={() => setShowNew(false)} disabled={pending === 'create'}>
-              Cancel
+              {tr('Cancel')}
             </Button>
             <Button type="submit" form="new-user-form" variant="primary" loading={pending === 'create'}>
-              Add user
+              {tr('Add user')}
             </Button>
           </>
         }
@@ -429,7 +429,7 @@ export function UsersPanel({
         <form id="new-user-form" onSubmit={createUser} noValidate className="space-y-5">
           {formError && <Alert tone="danger">{formError}</Alert>}
           <TextField
-            label="Name"
+            label={tr('Name')}
             required
             dir="auto"
             autoComplete="off"
@@ -438,19 +438,19 @@ export function UsersPanel({
             onChange={(e) => setName(e.target.value)}
           />
           <TextField
-            label="Work email"
+            label={tr('Work email')}
             type="email"
             required
             autoComplete="off"
             value={email}
             error={fieldErrors.email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@company.com"
+            placeholder={tr('name@company.com')}
           />
-          <SelectField label="Role" value={role} onChange={(e) => setRole(e.target.value)} hint={ROLE_HELP[role]}>
+          <SelectField label={tr('Role')} value={role} onChange={(e) => setRole(e.target.value)} hint={tr(ROLE_HELP[role] ?? '')}>
             {ROLE_OPTIONS.map((r) => (
               <option key={r} value={r}>
-                {humanize(r)}
+                {tr(humanize(r))}
               </option>
             ))}
           </SelectField>
