@@ -62,6 +62,33 @@ export function daysBetween(fromIso: string, toIso: string): number | null {
   return Math.round((b.getTime() - a.getTime()) / 86_400_000);
 }
 
+/** Riyadh is UTC+03:00 all year (no daylight saving). */
+export const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * The calendar date in Riyadh (YYYY-MM-DD) of a timestamp, or of a plain ISO date. Saudi tender
+ * deadlines are Riyadh times, so a deadline late on the 20th in UTC can already be the 21st here.
+ */
+export function riyadhDate(value: string | Date): string | null {
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getTime() + RIYADH_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Whole calendar days from today in Riyadh to the deadline's calendar date in Riyadh: 0 on the
+ * day itself, negative once it has passed. Every screen that shows "days left" uses this, so the
+ * bid header, the bids list and Bid intelligence always agree, whatever the browser's time zone
+ * and whatever the time of day.
+ */
+export function daysLeftInRiyadh(deadline: string | Date | null | undefined, now: Date = new Date()): number | null {
+  if (!deadline) return null;
+  const target = riyadhDate(deadline);
+  const today = riyadhDate(now);
+  if (!target || !today) return null;
+  return daysBetween(today, target);
+}
+
 /** e.g. "22 Rabiʻ I 1448 AH" (lang en) or "٢٢ ربيع الأول ١٤٤٨ هـ" (lang ar). */
 export function formatHijri(iso: string | null | undefined, lang: 'en' | 'ar' = 'en'): string | null {
   const d = parseIsoDate(iso);

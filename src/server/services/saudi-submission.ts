@@ -2,7 +2,7 @@ import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { requirementByKey } from '@/lib/saudi-tender/catalogue';
 import { gulfDocumentByKey } from '@/lib/gulf-tender/countries';
-import { suggestRegime } from '@/lib/saudi-tender/dates';
+import { riyadhDate, suggestRegime } from '@/lib/saudi-tender/dates';
 import {
   DEFAULT_PROFILE,
   evaluateSubmissionReadiness,
@@ -13,14 +13,8 @@ import {
   type SubmissionProfile,
 } from '@/lib/saudi-tender/readiness';
 
-const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000;
-
-/** Calendar date in Riyadh (UTC+3, no daylight saving) for an instant. */
-export function riyadhDate(value: string | Date): string | null {
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  return new Date(d.getTime() + RIYADH_OFFSET_MS).toISOString().slice(0, 10);
-}
+// One Riyadh-date helper for the whole app lives in lib, so screens and services agree.
+export { riyadhDate };
 
 function flag(v: unknown): boolean {
   return v === true || v === 1 || v === '1' || v === 't' || v === 'true';

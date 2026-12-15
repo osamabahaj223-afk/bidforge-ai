@@ -16,6 +16,7 @@ import { rankKnowledgeHybrid, type HybridAssetInput } from './hybrid-retrieval';
 import { callChatCompletion, resolveLlmTarget, type LlmTarget } from './llm';
 import { getTenantProviderPolicy } from './orchestrator';
 import { riyadhDate } from './saudi-submission';
+import { plural } from '@/lib/plural';
 import { isCountryCode } from '@/lib/gulf-tender/countries';
 import type { AgentFinding, PlanAction, ProposedFact } from '@/lib/bid-agent/steps';
 import {
@@ -66,10 +67,6 @@ export async function findPipelineBid(db: DatabaseAdapter, tenantId: string, bid
 export type PipelineResult = { ok: true; run: PipelineRunView } | { ok: false; status: number; error: string };
 
 const RISK_ORDER = { critical: 0, high: 1, medium: 2, low: 3 } as const;
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
 
 function isTrue(v: unknown): boolean {
   return v === true || v === 1 || v === '1' || v === 't';
@@ -422,7 +419,7 @@ async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, useModel: b
     output: {
       summary:
         facts.length > 0
-          ? `I read the tender pack and found ${plural(facts.length, 'fact', 'facts')} with their pages, ${plural(topRisks.length, 'risk', 'risks')} for the register and ${plural(questions.length, 'clarification question', 'clarification questions')}. Tick the facts to save, then accept.`
+          ? `I read the tender pack and found ${plural(facts.length, 'fact', 'facts')} with ${facts.length === 1 ? 'its page' : 'their pages'}, ${plural(topRisks.length, 'risk', 'risks')} for the register and ${plural(questions.length, 'clarification question', 'clarification questions')}. Tick the facts to save, then accept.`
           : `I read the tender pack but found none of the key facts. ${plural(topRisks.length, 'risk', 'risks')} and ${plural(questions.length, 'question', 'questions')} are ready for you.`,
       findings,
       facts,
@@ -613,8 +610,8 @@ async function runComplianceReviewer(
   ];
   let summary =
     blockers > 0
-      ? `${plural(blockers, 'thing blocks', 'things block')} the submission and ${plural(warnings, 'needs', 'need')} a check. ${matrix.missing} of ${matrix.total} requirements have no answer yet.`
-      : `Nothing blocks the submission in the checks I can run. ${matrix.missing} of ${matrix.total} requirements still have no answer; a person must still approve the bid.`;
+      ? `${plural(blockers, 'thing blocks', 'things block')} the submission and ${plural(warnings, 'needs', 'need')} a check. ${matrix.missing} of ${matrix.total} requirements ${matrix.missing === 1 ? 'has' : 'have'} no answer yet.`
+      : `Nothing blocks the submission in the checks I can run. ${matrix.missing} of ${matrix.total} requirements still ${matrix.missing === 1 ? 'has' : 'have'} no answer; a person must still approve the bid.`;
   let wording: PipelineAgentOutput['wording'] = 'deterministic';
   if (target) {
     // The model sees only the counts and check sentences the server wrote, never tender text or prices.

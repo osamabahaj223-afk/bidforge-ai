@@ -9,6 +9,8 @@
  * the server and the browser, so they can be tested without a database.
  */
 
+import { plural } from '../plural';
+import { daysBetween } from '../saudi-tender/dates';
 import type {
   AgentFinding,
   ClarificationQuestion,
@@ -518,12 +520,14 @@ export interface BidIntelligence {
   matchCount: number;
 }
 
-/** Whole days from today to a YYYY-MM-DD date, both read as calendar dates. */
+/** Whole days from today to a YYYY-MM-DD date, both read as calendar dates (same rule as `daysLeftInRiyadh`). */
 export function daysUntil(today: string, date: string): number | null {
-  const a = Date.parse(`${today}T00:00:00Z`);
-  const b = Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  return Math.round((b - a) / 86_400_000);
+  return daysBetween(today, date.slice(0, 10));
+}
+
+/** "1 risk goes to the risk register and 2 questions to Clarifications." */
+export function riskQuestionNote(risks: number, questions: number): string {
+  return `${plural(risks, 'risk goes', 'risks go')} to the risk register and ${plural(questions, 'question', 'questions')} to Clarifications.`;
 }
 
 /** Alerts for one dated milestone: passed, within a week, or nothing. */
