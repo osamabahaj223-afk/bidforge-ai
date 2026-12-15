@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useI18n } from '@/lib/i18n';
 import {
   normalizeCitationsToEndnotes,
   parseRichBlocks,
@@ -63,6 +64,7 @@ export function RichSectionView({
   /** Draw the page-like frame around the content. */
   framed?: boolean;
 }) {
+  const { tr } = useI18n();
   if (!content.trim()) {
     return (
       <div className="px-6 py-10 rounded-lg border border-dashed border-line-strong bg-slate-50/60 text-center">
@@ -87,7 +89,7 @@ export function RichSectionView({
         if (block.type === 'pageBreak') {
           return (
             <div key={bIdx} className="border-t border-dashed border-slate-300 my-4 pt-1 text-center text-[10px] text-slate-400">
-              Page Break
+              {tr('Page Break')}
             </div>
           );
         }
@@ -169,7 +171,7 @@ export function RichSectionView({
 
       {citations.length > 0 && (
         <div dir="ltr" className="border-t border-line pt-4 mt-6">
-          <div className="text-xs font-semibold text-slate-700 mb-2">Sources cited in this section</div>
+          <div className="text-xs font-semibold text-slate-700 mb-2">{tr('Sources cited in this section')}</div>
           <ol className="space-y-1.5 text-[13px] text-slate-600">
             {citations.map((c) => (
               <li key={c.number} className="flex gap-2 break-words">

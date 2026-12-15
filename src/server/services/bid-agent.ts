@@ -1,4 +1,5 @@
 import type { DatabaseAdapter } from '../db/adapter';
+import { isManualReviewMarker } from './text-quality';
 import { randomId } from '../security/crypto';
 import { scanAndFrameUntrustedText } from '../security/injection';
 import { recordAuditEvent } from './audit';
@@ -66,7 +67,10 @@ export async function loadTenderPages(db: DatabaseAdapter, tenantId: string, bid
       const parsed = JSON.parse(f.extracted_pages_json) as unknown;
       if (!Array.isArray(parsed)) continue;
       for (const p of parsed as Array<{ page?: unknown; text?: unknown }>) {
-        if (typeof p?.text === 'string') pages.push({ fileName: f.original_name, page: Number(p.page) || 1, text: p.text });
+        // Pages with no usable text carry a manual-review marker; they are not tender wording.
+        if (typeof p?.text === 'string' && !isManualReviewMarker(p.text)) {
+          pages.push({ fileName: f.original_name, page: Number(p.page) || 1, text: p.text });
+        }
       }
     } catch {
       // A file whose text cannot be read is reported at intake.

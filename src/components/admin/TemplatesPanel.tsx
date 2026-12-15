@@ -13,6 +13,7 @@ import { useToast } from '../ui/Toast';
 import { apiErrorText, readJson } from '../ui/cx';
 import type { AnalyzedTemplateDraft, TemplateRow } from './types';
 import { OFFLINE_MESSAGE } from './types';
+import { useI18n } from '@/lib/i18n';
 
 const SCOPE_LABEL: Record<string, string> = {
   technical: 'Technical',
@@ -36,6 +37,7 @@ export function TemplatesPanel({
   templates: TemplateRow[];
   onChanged: () => Promise<void>;
 }) {
+  const { tr } = useI18n();
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<AnalyzedTemplateDraft | null>(null);
@@ -47,7 +49,7 @@ export function TemplatesPanel({
 
   async function analyze(file: File) {
     if (!file.name.toLowerCase().endsWith('.docx')) {
-      toast.error(`“${file.name}” is not a Word document. Upload a .docx file.`);
+      toast.error(tr('“{0}” is not a Word document. Upload a .docx file.', file.name));
       return;
     }
     setPending('analyze');
@@ -57,7 +59,7 @@ export function TemplatesPanel({
       const res = await fetch('/api/admin/templates/analyze-docx', { method: 'POST', body: fd });
       const out = await readJson(res);
       if (!res.ok) {
-        toast.error(`We couldn’t read “${file.name}”. ${apiErrorText(out, 'Check that it is a valid .docx file.')}`);
+        toast.error(tr('We couldn’t read “{0}”. {1}', file.name, apiErrorText(out, tr('Check that it is a valid .docx file.'))));
         return;
       }
       const scope = (out.suggestedScope as AnalyzedTemplateDraft['documentScope'] | undefined) ?? 'both';
@@ -85,7 +87,7 @@ export function TemplatesPanel({
   async function save(approve: boolean) {
     if (!draft) return;
     if (draft.name.trim().length < 3) {
-      setNameError('Enter a template name of at least 3 characters.');
+      setNameError(tr('Enter a template name of at least 3 characters.'));
       return;
     }
     setPending(approve ? 'save-approve' : 'save-draft');
@@ -106,13 +108,13 @@ export function TemplatesPanel({
         }),
       });
       if (!res.ok) {
-        toast.error(apiErrorText(await readJson(res), 'We couldn’t save the template.'));
+        toast.error(apiErrorText(await readJson(res), tr('We couldn’t save the template.')));
         return;
       }
       toast.success(
         approve
-          ? `Template “${draft.name}” saved and approved. It can now be chosen on bids.`
-          : `Template “${draft.name}” saved as a draft.`
+          ? tr('Template “{0}” saved and approved. It can now be chosen on bids.', draft.name)
+          : tr('Template “{0}” saved as a draft.', draft.name)
       );
       setDraft(null);
       await onChanged();
@@ -132,13 +134,13 @@ export function TemplatesPanel({
         body: JSON.stringify({ id: template.id, status }),
       });
       if (!res.ok) {
-        toast.error(apiErrorText(await readJson(res), `We couldn’t update “${template.name}”.`));
+        toast.error(apiErrorText(await readJson(res), tr('We couldn’t update “{0}”.', template.name)));
         return;
       }
       toast.success(
         status === 'approved'
-          ? `Template “${template.name}” approved.`
-          : `Template “${template.name}” retired. Bids that already use it are unchanged.`
+          ? tr('Template “{0}” approved.', template.name)
+          : tr('Template “{0}” retired. Bids that already use it are unchanged.', template.name)
       );
       await onChanged();
     } catch {
@@ -153,8 +155,8 @@ export function TemplatesPanel({
     <Card className="space-y-5">
       <CardHeader
         icon={<FileStack className="w-4 h-4" aria-hidden="true" />}
-        title="Proposal templates"
-        description="A template sets the section structure, numbering, page size and text direction of a proposal. Upload one of your own approved proposals to derive a template from it."
+        title={tr('Proposal templates')}
+        description={tr('A template sets the section structure, numbering, page size and text direction of a proposal. Upload one of your own approved proposals to derive a template from it.')}
         actions={
           <>
             <input
@@ -178,7 +180,7 @@ export function TemplatesPanel({
               onClick={() => fileRef.current?.click()}
               icon={<FileUp className="w-4 h-4" aria-hidden="true" />}
             >
-              Create from a DOCX
+              {tr('Create from a DOCX')}
             </Button>
           </>
         }
@@ -188,8 +190,8 @@ export function TemplatesPanel({
         <EmptyState
           compact
           icon={<FileStack className="w-5 h-5" aria-hidden="true" />}
-          title="No templates"
-          description="Upload a reference proposal in DOCX format to create the first template."
+          title={tr('No templates')}
+          description={tr('Upload a reference proposal in DOCX format to create the first template.')}
         />
       ) : (
         <ul className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -204,16 +206,16 @@ export function TemplatesPanel({
                   <StatusPill status={t.status} className="shrink-0" />
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  <Badge tone="brand">{SCOPE_LABEL[t.document_scope ?? 'both'] ?? 'Both'}</Badge>
-                  <Badge>{t.language_mode === 'bilingual' ? 'Bilingual' : t.language_mode.toUpperCase()}</Badge>
-                  {Boolean(t.is_default) && <Badge>Default</Badge>}
+                  <Badge tone="brand">{tr(SCOPE_LABEL[t.document_scope ?? 'both'] ?? 'Both')}</Badge>
+                  <Badge>{t.language_mode === 'bilingual' ? tr('Bilingual') : t.language_mode.toUpperCase()}</Badge>
+                  {Boolean(t.is_default) && <Badge>{tr('Default')}</Badge>}
                 </div>
                 <p dir="auto" className="mt-2 text-[13px] text-slate-600">
                   {t.industry} · {t.client_segment}
                 </p>
                 {cfg && (
                   <p className="mt-1 text-xs text-slate-500 nums">
-                    {cfg.pageSize} · {cfg.sections?.length ?? 0} sections · version {t.version_number ?? 1}
+                    {cfg.pageSize} · {cfg.sections?.length ?? 0} {tr('sections · version')} {t.version_number ?? 1}
                   </p>
                 )}
                 <div className="mt-auto pt-4 flex gap-2">
@@ -225,17 +227,17 @@ export function TemplatesPanel({
                       loading={pending === `status-${t.id}`}
                       onClick={() => setStatus(t, 'approved')}
                     >
-                      Approve
+                      {tr('Approve')}
                     </Button>
                   )}
                   {t.status !== 'retired' && (
                     <Button size="sm" disabled={busy} onClick={() => setRetireTarget(t)}>
-                      Retire
+                      {tr('Retire')}
                     </Button>
                   )}
                   {t.status === 'retired' && (
                     <Button size="sm" disabled={busy} loading={pending === `status-${t.id}`} onClick={() => setStatus(t, 'approved')}>
-                      Restore
+                      {tr('Restore')}
                     </Button>
                   )}
                 </div>
@@ -247,35 +249,34 @@ export function TemplatesPanel({
 
       <ConfirmDialog
         open={retireTarget !== null}
-        title="Retire this template?"
-        confirmLabel="Retire template"
+        title={tr('Retire this template?')}
+        confirmLabel={tr('Retire template')}
         tone="danger"
         busy={busy}
         onCancel={() => setRetireTarget(null)}
         onConfirm={() => retireTarget && setStatus(retireTarget, 'retired')}
       >
         <p>
-          <strong dir="auto">{retireTarget?.name}</strong> will no longer be offered when creating or setting up a
-          bid. Bids that already use it keep their structure.
+          <strong dir="auto">{retireTarget?.name}</strong> {tr('will no longer be offered when creating or setting up a bid. Bids that already use it keep their structure.')}
         </p>
       </ConfirmDialog>
 
       <Dialog
         open={draft !== null}
         onClose={() => !busy && setDraft(null)}
-        title="Review the detected template"
-        description={draft ? `From ${draft.sourceDocxName ?? 'the uploaded file'}. ${summary ?? ''}` : undefined}
+        title={tr('Review the detected template')}
+        description={draft ? tr('From {0}. {1}', draft.sourceDocxName ?? 'the uploaded file', summary ?? '') : undefined}
         size="lg"
         footer={
           <>
             <Button onClick={() => setDraft(null)} disabled={busy}>
-              Cancel
+              {tr('Cancel')}
             </Button>
             <Button onClick={() => save(false)} loading={pending === 'save-draft'} disabled={busy}>
-              Save as draft
+              {tr('Save as draft')}
             </Button>
             <Button variant="primary" onClick={() => save(true)} loading={pending === 'save-approve'} disabled={busy}>
-              Save and approve
+              {tr('Save and approve')}
             </Button>
           </>
         }
@@ -285,7 +286,7 @@ export function TemplatesPanel({
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-5">
               <TextField
                 wrapperClassName="sm:col-span-2"
-                label="Template name"
+                label={tr('Template name')}
                 required
                 dir="auto"
                 value={draft.name}
@@ -296,18 +297,18 @@ export function TemplatesPanel({
                 }}
               />
               <SelectField
-                label="Used for"
+                label={tr('Used for')}
                 value={draft.documentScope}
                 onChange={(e) =>
                   setDraft({ ...draft, documentScope: e.target.value as AnalyzedTemplateDraft['documentScope'] })
                 }
               >
-                <option value="technical">Technical proposal</option>
-                <option value="commercial">Commercial proposal</option>
-                <option value="both">Technical and commercial</option>
+                <option value="technical">{tr('Technical proposal')}</option>
+                <option value="commercial">{tr('Commercial proposal')}</option>
+                <option value="both">{tr('Technical and commercial')}</option>
               </SelectField>
               <SelectField
-                label="Date format"
+                label={tr('Date format')}
                 value={draft.config.dateFormat}
                 onChange={(e) =>
                   setDraft({
@@ -316,18 +317,18 @@ export function TemplatesPanel({
                   })
                 }
               >
-                <option value="DD MMM YYYY">30 Dec 2026</option>
+                <option value="DD MMM YYYY">{tr('30 Dec 2026')}</option>
                 <option value="DD/MM/YYYY">30/12/2026</option>
                 <option value="YYYY-MM-DD">2026-12-30</option>
               </SelectField>
               <TextField
-                label="Industry"
+                label={tr('Industry')}
                 dir="auto"
                 value={draft.industry}
                 onChange={(e) => setDraft({ ...draft, industry: e.target.value })}
               />
               <TextField
-                label="Client segment"
+                label={tr('Client segment')}
                 dir="auto"
                 value={draft.clientSegment}
                 onChange={(e) => setDraft({ ...draft, clientSegment: e.target.value })}
@@ -336,30 +337,30 @@ export function TemplatesPanel({
 
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg bg-slate-50 border border-line p-3 text-xs">
               <div>
-                <dt className="text-slate-500">Page</dt>
+                <dt className="text-slate-500">{tr('Page')}</dt>
                 <dd className="font-medium text-slate-800">{draft.config.pageSize}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">Top margin</dt>
-                <dd className="font-medium text-slate-800 nums">{draft.config.marginsMm.top} mm</dd>
+                <dt className="text-slate-500">{tr('Top margin')}</dt>
+                <dd className="font-medium text-slate-800 nums">{draft.config.marginsMm.top} {tr('mm')}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">Font</dt>
+                <dt className="text-slate-500">{tr('Font')}</dt>
                 <dd className="font-medium text-slate-800">{draft.config.fontFamily}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">Language</dt>
+                <dt className="text-slate-500">{tr('Language')}</dt>
                 <dd className="font-medium text-slate-800">{draft.config.languageMode}</dd>
               </div>
             </dl>
 
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
-                Detected sections <span className="font-normal text-slate-500 nums">({draft.config.sections.length})</span>
+                {tr('Detected sections')} <span className="font-normal text-slate-500 nums">({draft.config.sections.length})</span>
               </h3>
               {draft.config.sections.length === 0 ? (
                 <p className="mt-2 text-[13px] text-amber-800">
-                  No headings were detected. Check that the document uses Word heading styles.
+                  {tr('No headings were detected. Check that the document uses Word heading styles.')}
                 </p>
               ) : (
                 <ol className="mt-2 divide-y divide-line rounded-lg border border-line max-h-64 overflow-y-auto">
@@ -369,7 +370,7 @@ export function TemplatesPanel({
                         {s.numberPrefix ? <span className="nums text-slate-500">{s.numberPrefix} </span> : null}
                         {s.title}
                       </span>
-                      {s.rtlDirection === 'rtl' && <Badge>Right-to-left</Badge>}
+                      {s.rtlDirection === 'rtl' && <Badge>{tr('Right-to-left')}</Badge>}
                     </li>
                   ))}
                 </ol>

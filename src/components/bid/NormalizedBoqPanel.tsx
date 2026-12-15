@@ -56,6 +56,7 @@ export function NormalizedBoqPanel({
   currency: string;
   disabled: boolean;
 }) {
+  const { tr } = useI18n();
   const { lang, t } = useI18n();
   const [data, setData] = useState<BoqPayload | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,14 +87,14 @@ export function NormalizedBoqPanel({
       const res = await fetch(`/api/bids/${bidId}/boq`, { method: 'POST' });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error ?? 'BOQ extraction failed');
+        setError(json.error ?? tr('BOQ extraction failed'));
       } else if (json.normalized) {
         setData(json.normalized);
       } else {
         await load();
       }
     } catch {
-      setError('Network error while extracting BOQ');
+      setError(tr('Network error while extracting BOQ'));
     } finally {
       setBusy(false);
     }
@@ -110,12 +111,12 @@ export function NormalizedBoqPanel({
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error ?? 'Failed to update BOQ');
+        setError(json.error ?? tr('Failed to update BOQ'));
       } else {
         setData(json);
       }
     } catch {
-      setError('Network error while updating BOQ');
+      setError(tr('Network error while updating BOQ'));
     } finally {
       setBusy(false);
     }
@@ -140,7 +141,7 @@ export function NormalizedBoqPanel({
           title={t.boq.title}
           description={
             data?.revision
-              ? `${data.revision.title} · ${data.items.length} items · ${data.revision.currency}`
+              ? tr('{0} · {1} items · {2}', data.revision.title, data.items.length, data.revision.currency)
               : undefined
           }
           actions={

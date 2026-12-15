@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import { THEME_COOKIE, resolveTheme } from '@/lib/theme';
+import { LANGUAGE_COOKIE, resolveLanguage } from '@/lib/i18n/language';
+import { makeTr } from '@/lib/i18n/translate';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -27,12 +29,16 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Night is the default look; a person's choice is kept in a cookie so the server renders it
   // straight away, with no flash of the other theme.
-  const theme = resolveTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const jar = await cookies();
+  const theme = resolveTheme(jar.get(THEME_COOKIE)?.value);
+  // The last chosen language is kept in a cookie too, so Arabic pages arrive right to left.
+  const lang = process.env.NEXT_PUBLIC_ENABLE_ARABIC === 'false' ? 'en' : resolveLanguage(jar.get(LANGUAGE_COOKIE)?.value);
+  const tr = makeTr(lang);
   return (
-    <html lang="en" dir="ltr" data-scroll-behavior="smooth" data-theme={theme}>
+    <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-scroll-behavior="smooth" data-theme={theme}>
       <body className="min-h-dvh antialiased">
         <a href="#main-content" className="skip-link">
-          Skip to main content
+          {tr('Skip to main content')}
         </a>
         {children}
       </body>

@@ -11,6 +11,8 @@ import { Badge, type Tone } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../ui/FormField';
+import { useI18n } from '@/lib/i18n';
+import { ArabicTitle } from '@/components/ui/ArabicTitle';
 
 interface ProfileView extends SubmissionProfile {
   notes: string;
@@ -74,13 +76,6 @@ function severityTone(s: ReadinessIssue['severity']): 'danger' | 'warning' | 'in
   return s === 'blocker' ? 'danger' : s === 'warning' ? 'warning' : 'info';
 }
 
-function ArabicTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <span dir="rtl" lang="ar" className="block text-xs text-slate-500">
-      {children}
-    </span>
-  );
-}
 
 export function ItemEditor({
   item,
@@ -91,6 +86,7 @@ export function ItemEditor({
   canEdit: boolean;
   onSave: (next: EvaluatedItem['state']) => Promise<string | null>;
 }) {
+  const { tr, lang } = useI18n();
   const [draft, setDraft] = useState(item.state);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,42 +111,42 @@ export function ItemEditor({
   return (
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
       <SelectField
-        label="Status"
+        label={tr('Status')}
         value={draft.status}
         disabled={!canEdit}
         onChange={(e) => setDraft({ ...draft, status: e.target.value as ItemStatus })}
       >
         {(Object.keys(STATUS_LABELS) as ItemStatus[]).map((s) => (
           <option key={s} value={s}>
-            {STATUS_LABELS[s]}
+            {tr(STATUS_LABELS[s])}
           </option>
         ))}
       </SelectField>
       <TextField
-        label="Reference or certificate number"
+        label={tr('Reference or certificate number')}
         value={draft.referenceNo}
         maxLength={200}
         disabled={!canEdit}
         onChange={(e) => setDraft({ ...draft, referenceNo: e.target.value })}
       />
       <TextField
-        label="Issue date"
+        label={tr('Issue date')}
         type="date"
         value={draft.issueDate ?? ''}
         disabled={!canEdit}
-        hint={draft.issueDate ? formatDualDate(draft.issueDate) : undefined}
+        hint={draft.issueDate ? formatDualDate(draft.issueDate, lang) : undefined}
         onChange={(e) => setDraft({ ...draft, issueDate: e.target.value || null })}
       />
       <TextField
-        label="Expiry date"
+        label={tr('Expiry date')}
         type="date"
         value={draft.expiryDate ?? ''}
         disabled={!canEdit}
-        hint={draft.expiryDate ? formatDualDate(draft.expiryDate) : undefined}
+        hint={draft.expiryDate ? formatDualDate(draft.expiryDate, lang) : undefined}
         onChange={(e) => setDraft({ ...draft, expiryDate: e.target.value || null })}
       />
       <TextAreaField
-        label="Notes"
+        label={tr('Notes')}
         wrapperClassName="sm:col-span-2"
         rows={2}
         maxLength={2000}
@@ -166,7 +162,7 @@ export function ItemEditor({
       {canEdit && (
         <div className="sm:col-span-2 flex justify-end">
           <Button size="sm" variant="primary" loading={busy} disabled={!dirty} onClick={() => void save()}>
-            Save item
+            {tr('Save item')}
           </Button>
         </div>
       )}
@@ -183,6 +179,7 @@ function ItemRow({
   canEdit: boolean;
   onSave: (next: EvaluatedItem['state']) => Promise<string | null>;
 }) {
+  const { tr, bi, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const blocker = item.issues.find((i) => i.severity === 'blocker');
   const warning = item.issues.find((i) => i.severity === 'warning');
@@ -192,33 +189,33 @@ function ItemRow({
     <li className="border-t border-line first:border-t-0 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 text-start">
-          <div className="text-sm font-medium text-slate-900">{item.titleEn}</div>
+          <div className="text-sm font-medium text-slate-900">{bi(item.titleEn, item.titleAr)}</div>
           <ArabicTitle>{item.titleAr}</ArabicTitle>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <Badge tone={item.applicability === 'mandatory' ? 'brand' : 'neutral'}>{APPLICABILITY_LABELS[item.applicability]}</Badge>
+            <Badge tone={item.applicability === 'mandatory' ? 'brand' : 'neutral'}>{tr(APPLICABILITY_LABELS[item.applicability])}</Badge>
             <Badge tone={STATUS_TONES[item.state.status]} dot>
-              {STATUS_LABELS[item.state.status]}
+              {tr(STATUS_LABELS[item.state.status])}
             </Badge>
-            {item.effectiveExpiry && <Badge tone="neutral">Valid to {formatDualDate(item.effectiveExpiry)}</Badge>}
+            {item.effectiveExpiry && <Badge tone="neutral">{tr('Valid to')} {formatDualDate(item.effectiveExpiry, lang)}</Badge>}
             {item.mentionedInTender.length > 0 && (
               <Badge tone="brand">
-                In tender: {item.mentionedInTender[0]!.fileName} p.{item.mentionedInTender[0]!.page}
+                {tr('In tender:')} {item.mentionedInTender[0]!.fileName} {tr('p.')}{item.mentionedInTender[0]!.page}
               </Badge>
             )}
-            {item.verification === 'requires_authorized_review' && <Badge tone="warning">Requires authorized review</Badge>}
+            {item.verification === 'requires_authorized_review' && <Badge tone="warning">{tr('Requires authorized review')}</Badge>}
           </div>
           {(blocker ?? warning) && (
             <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{(blocker ?? warning)!.message}</p>
           )}
         </div>
         <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
-          {open ? 'Close' : canEdit ? 'Update' : 'Details'}
+          {open ? tr('Close') : canEdit ? tr('Update') : tr('Details')}
         </Button>
       </div>
       {open && (
         <div id={panelId} className="mt-2 rounded-lg bg-slate-50 p-3">
           <p className="text-[13px] text-slate-700">{item.guidance}</p>
-          {item.issuedBy && <p className="mt-1 text-xs text-slate-500">Issued by: {item.issuedBy}</p>}
+          {item.issuedBy && <p className="mt-1 text-xs text-slate-500">{tr('Issued by:')} {item.issuedBy}</p>}
           <ul className="mt-1 text-xs text-slate-500 list-disc ps-5">
             {item.sources.map((s) => (
               <li key={s.citation}>
@@ -241,15 +238,16 @@ function ItemRow({
 }
 
 function TermsTable({ terms }: { terms: readonly StandardTerm[] }) {
+  const { tr, bi } = useI18n();
   if (terms.length === 0) return null;
   return (
     <details className="rounded-lg border border-line p-3">
-      <summary className="cursor-pointer text-sm font-medium text-slate-900">Standard terms under this law ({terms.length})</summary>
+      <summary className="cursor-pointer text-sm font-medium text-slate-900">{tr('Standard terms under this law (')}{terms.length})</summary>
       <dl className="mt-3 space-y-3">
         {terms.map((t) => (
           <div key={t.key}>
             <dt className="text-[13px] font-medium text-slate-900">
-              {t.labelEn}
+              {bi(t.labelEn, t.labelAr)}
               <ArabicTitle>{t.labelAr}</ArabicTitle>
             </dt>
             <dd className="text-[13px] text-slate-700">
@@ -262,7 +260,7 @@ function TermsTable({ terms }: { terms: readonly StandardTerm[] }) {
                 ) : (
                   t.source.citation
                 )}
-                {t.verification === 'requires_authorized_review' && ' · Requires authorized review'}
+                {t.verification === 'requires_authorized_review' && tr(' · Requires authorized review')}
               </span>
             </dd>
           </div>
@@ -273,6 +271,7 @@ function TermsTable({ terms }: { terms: readonly StandardTerm[] }) {
 }
 
 export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; canEdit: boolean }) {
+  const { tr, bi, lang } = useI18n();
   const [data, setData] = useState<Payload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profileDraft, setProfileDraft] = useState<ProfileView | null>(null);
@@ -289,15 +288,15 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
     try {
       const res = await fetch(`/api/bids/${bidId}/submission-readiness`);
       if (!res.ok) {
-        setLoadError('The submission checklist could not be loaded.');
+        setLoadError(tr('The submission checklist could not be loaded.'));
         return;
       }
       apply((await res.json()) as Payload);
       setLoadError(null);
     } catch {
-      setLoadError('The submission checklist could not be loaded.');
+      setLoadError(tr('The submission checklist could not be loaded.'));
     }
-  }, [bidId, apply]);
+  }, [bidId, apply, tr]);
 
   useEffect(() => {
     void load();
@@ -343,7 +342,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        setProfileError('Check the tender details: one of the values is not valid.');
+        setProfileError(tr('Check the tender details: one of the values is not valid.'));
         return;
       }
       apply((await res.json()) as Payload);
@@ -376,7 +375,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
   if (!data || !profileDraft) {
     return (
       <Card>
-        <p className="text-sm text-slate-500">Loading the submission checklist…</p>
+        <p className="text-sm text-slate-500">{tr('Loading the submission checklist…')}</p>
       </Card>
     );
   }
@@ -392,128 +391,128 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
         icon={<ClipboardCheck className="w-4 h-4" aria-hidden="true" />}
         title={
           <>
-            Saudi submission readiness
+            {tr('Saudi submission readiness')}
             <ArabicTitle>جاهزية تقديم العرض</ArabicTitle>
           </>
         }
-        description="Company documents, guarantees and bid files that Saudi buyers ask for, checked against the bid opening date."
+        description={tr('Company documents, guarantees and bid files that Saudi buyers ask for, checked against the bid opening date.')}
         actions={
           <>
             <Badge tone={blockers > 0 ? 'danger' : r.readinessPct === 100 ? 'success' : 'warning'}>
-              {r.counts.readyMandatory} of {r.counts.mandatory} required items ready
+              {r.counts.readyMandatory} {tr('of')} {r.counts.mandatory} {tr('required items ready')}
             </Badge>
-            {blockers > 0 && <Badge tone="danger">{blockers} to fix</Badge>}
+            {blockers > 0 && <Badge tone="danger">{blockers} {tr('to fix')}</Badge>}
           </>
         }
       />
 
       <div className="grid gap-3 sm:grid-cols-3 text-start">
         <div className="rounded-lg border border-line p-3">
-          <div className="text-xs text-slate-500">Bid opening</div>
-          <div className="text-sm font-medium text-slate-900">{r.keyDates.openingDateDisplay ?? 'Not set'}</div>
+          <div className="text-xs text-slate-500">{tr('Bid opening')}</div>
+          <div className="text-sm font-medium text-slate-900">{r.keyDates.openingDateDisplay ?? tr('Not set')}</div>
           {r.keyDates.daysToOpening !== null && r.keyDates.daysToOpening >= 0 && (
-            <div className="text-xs text-slate-500">{r.keyDates.daysToOpening} days from today</div>
+            <div className="text-xs text-slate-500">{r.keyDates.daysToOpening} {tr('days from today')}</div>
           )}
         </div>
         <div className="rounded-lg border border-line p-3">
-          <div className="text-xs text-slate-500">Offer must stay valid until</div>
+          <div className="text-xs text-slate-500">{tr('Offer must stay valid until')}</div>
           <div className="text-sm font-medium text-slate-900">{r.keyDates.offerValidUntilDisplay ?? '—'}</div>
           {r.keyDates.offerValidityApproximate && (
-            <div className="text-xs text-slate-500">Counts Friday and Saturday as weekend only; add official holidays.</div>
+            <div className="text-xs text-slate-500">{tr('Counts Friday and Saturday as weekend only; add official holidays.')}</div>
           )}
         </div>
         <div className="rounded-lg border border-line p-3">
-          <div className="text-xs text-slate-500">Guarantees{r.sector === 'private' ? ' (if the RFP asks)' : ''}</div>
+          <div className="text-xs text-slate-500">{tr('Guarantees')}{r.sector === 'private' ? tr(' (if the RFP asks)') : ''}</div>
           <div className="text-sm text-slate-900">
-            Initial: {r.guarantees.initialRequired ? `${money(r.guarantees.initialAmountSar, hidden)} (${r.guarantees.initialPct}%)` : 'not required'}
+            {tr('Initial:')} {r.guarantees.initialRequired ? `${money(r.guarantees.initialAmountSar, hidden)} (${r.guarantees.initialPct}%)` : tr('not required')}
           </div>
           <div className="text-sm text-slate-900">
-            Final: {money(r.guarantees.finalAmountSar, hidden)} ({r.guarantees.finalPct}%)
+            {tr('Final:')} {money(r.guarantees.finalAmountSar, hidden)} ({r.guarantees.finalPct}%)
           </div>
           {r.keyDates.initialGuaranteeMinExpiryDisplay && (
-            <div className="text-xs text-slate-500">Initial guarantee valid to at least {r.keyDates.initialGuaranteeMinExpiryDisplay}</div>
+            <div className="text-xs text-slate-500">{tr('Initial guarantee valid to at least')} {r.keyDates.initialGuaranteeMinExpiryDisplay}</div>
           )}
-          {r.twoFilesRequired && <div className="text-xs text-slate-500">Separate technical and financial files required.</div>}
+          {r.twoFilesRequired && <div className="text-xs text-slate-500">{tr('Separate technical and financial files required.')}</div>}
         </div>
       </div>
 
       {generalIssues.map((issue, idx) => (
         <Alert key={idx} tone={severityTone(issue.severity)}>
-          {issue.message}
+          {tr(issue.message)}
         </Alert>
       ))}
 
       <div className="rounded-lg border border-line p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm text-slate-700 text-start">
-            {r.sector === 'government' ? 'Government tender' : 'Private sector tender'} ·{' '}
-            {r.regime === 'gtpl_1440' ? 'Tenders law 1440H (M/128)' : 'Tenders law 1448H (M/76)'}
-            {!data.profile.saved && <span className="text-slate-500"> · defaults, not saved yet</span>}
+            {r.sector === 'government' ? tr('Government tender') : tr('Private sector tender')} ·{' '}
+            {r.regime === 'gtpl_1440' ? tr('Tenders law 1440H (M/128)') : tr('Tenders law 1448H (M/76)')}
+            {!data.profile.saved && <span className="text-slate-500"> {tr('· defaults, not saved yet')}</span>}
           </div>
           <Button size="sm" variant="secondary" aria-expanded={showProfile} onClick={() => setShowProfile((v) => !v)}>
-            {showProfile ? 'Close tender details' : canEdit ? 'Edit tender details' : 'Tender details'}
+            {showProfile ? tr('Close tender details') : canEdit ? tr('Edit tender details') : tr('Tender details')}
           </Button>
         </div>
         {showProfile && (
           <form onSubmit={saveProfile} className="mt-3 grid gap-3 sm:grid-cols-2">
             <SelectField
-              label="Buyer"
+              label={tr('Buyer')}
               value={profileDraft.sector}
               disabled={!canEdit}
               onChange={(e) => setProfileDraft({ ...profileDraft, sector: e.target.value as ProfileView['sector'] })}
             >
-              <option value="government">Government entity (Etimad)</option>
-              <option value="private">Private company</option>
+              <option value="government">{tr('Government entity (Etimad)')}</option>
+              <option value="private">{tr('Private company')}</option>
             </SelectField>
             <SelectField
-              label="Law the tender booklet cites"
+              label={tr('Law the tender booklet cites')}
               value={profileDraft.regime}
               disabled={!canEdit}
-              hint={r.suggestedRegime !== profileDraft.regime ? 'The announcement date suggests the other law; check the booklet.' : undefined}
+              hint={r.suggestedRegime !== profileDraft.regime ? tr('The announcement date suggests the other law; check the booklet.') : undefined}
               onChange={(e) => setProfileDraft({ ...profileDraft, regime: e.target.value as ProfileView['regime'] })}
             >
-              <option value="gtpl_1440">Government Tenders and Procurement Law 1440H (M/128)</option>
-              <option value="gtpl_1448">Government Tenders and Procurement Law 1448H (M/76)</option>
+              <option value="gtpl_1440">{tr('Government Tenders and Procurement Law 1440H (M/128)')}</option>
+              <option value="gtpl_1448">{tr('Government Tenders and Procurement Law 1448H (M/76)')}</option>
             </SelectField>
             <TextField
-              label="Announcement date"
+              label={tr('Announcement date')}
               type="date"
               value={profileDraft.announcementDate ?? ''}
               disabled={!canEdit}
-              hint={formatDualDate(profileDraft.announcementDate) ?? undefined}
+              hint={formatDualDate(profileDraft.announcementDate, lang) ?? undefined}
               onChange={(e) => setProfileDraft({ ...profileDraft, announcementDate: e.target.value || null })}
             />
             <TextField
-              label="Bid opening date"
+              label={tr('Bid opening date')}
               type="date"
               value={profileDraft.openingDate ?? ''}
               disabled={!canEdit}
-              hint={formatDualDate(profileDraft.openingDate) ?? undefined}
+              hint={formatDualDate(profileDraft.openingDate, lang) ?? undefined}
               onChange={(e) => setProfileDraft({ ...profileDraft, openingDate: e.target.value || null })}
             />
             <TextField
-              label="Offer value including VAT (SAR)"
+              label={tr('Offer value including VAT (SAR)')}
               inputMode="decimal"
               value={profileDraft.offerValueSar ?? ''}
               disabled={!canEdit || hidden}
-              hint={hidden ? 'Hidden for your role. Someone who can see prices enters it.' : undefined}
+              hint={hidden ? tr('Hidden for your role. Someone who can see prices enters it.') : undefined}
               onChange={(e) => setProfileDraft({ ...profileDraft, offerValueSar: e.target.value || null })}
             />
             <TextField
-              label="Initial guarantee (%)"
+              label={tr('Initial guarantee (%)')}
               inputMode="decimal"
               value={profileDraft.initialGuaranteePct}
               disabled={!canEdit}
-              hint="Use the percentage in the tender booklet (1% to 2%)."
+              hint={tr('Use the percentage in the tender booklet (1% to 2%).')}
               onChange={(e) => setProfileDraft({ ...profileDraft, initialGuaranteePct: e.target.value })}
             />
             <fieldset className="sm:col-span-2 grid gap-2 sm:grid-cols-2">
-              <legend className="text-[13px] font-medium text-slate-800 mb-1.5">What applies to this tender</legend>
+              <legend className="text-[13px] font-medium text-slate-800 mb-1.5">{tr('What applies to this tender')}</legend>
               {PROFILE_FLAGS.map((f) => (
                 <CheckboxField
                   key={f.key}
-                  label={f.label}
-                  hint={f.hint}
+                  label={tr(f.label)}
+                  hint={tr(f.hint)}
                   checked={Boolean(profileDraft[f.key])}
                   disabled={!canEdit}
                   onChange={(e) => setProfileDraft({ ...profileDraft, [f.key]: e.target.checked })}
@@ -521,7 +520,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
               ))}
             </fieldset>
             <TextAreaField
-              label="Notes"
+              label={tr('Notes')}
               wrapperClassName="sm:col-span-2"
               rows={2}
               maxLength={4000}
@@ -537,7 +536,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
             {canEdit && (
               <div className="sm:col-span-2 flex justify-end">
                 <Button type="submit" variant="primary" size="sm" loading={profileBusy}>
-                  Save tender details
+                  {tr('Save tender details')}
                 </Button>
               </div>
             )}
@@ -548,7 +547,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
       {grouped.map((g) => (
         <section key={g.cat} aria-labelledby={`submission-cat-${g.cat}`}>
           <h3 id={`submission-cat-${g.cat}`} className="text-sm font-semibold text-slate-900 text-start">
-            {CATEGORY_LABELS[g.cat].en}
+            {bi(CATEGORY_LABELS[g.cat].en, CATEGORY_LABELS[g.cat].ar)}
             <ArabicTitle>{CATEGORY_LABELS[g.cat].ar}</ArabicTitle>
           </h3>
           <ul className="mt-1">

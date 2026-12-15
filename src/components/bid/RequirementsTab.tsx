@@ -12,6 +12,7 @@ import { cx } from '../ui/cx';
 import type { DocType, RequirementRow, SectionRow } from './types';
 import { docTypeOf } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
+import { useI18n } from '@/lib/i18n';
 
 type Filter = 'all' | 'review' | 'unmapped' | 'stale';
 
@@ -43,6 +44,7 @@ function RequirementItem({
   sections: SectionRow[];
   readOnly: boolean;
 }) {
+  const { tr } = useI18n();
   const docType = reqDocType(req);
   const mandatory = Boolean(req.mandatory);
   const needsReview = mandatory && req.review_status === 'unreviewed';
@@ -66,19 +68,19 @@ function RequirementItem({
         <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-canvas">
           {req.stable_code}
         </span>
-        {mandatory ? <Badge tone="danger">Mandatory</Badge> : <Badge>Optional</Badge>}
+        {mandatory ? <Badge tone="danger">{tr('Mandatory')}</Badge> : <Badge>{tr('Optional')}</Badge>}
         <Badge>{req.category}</Badge>
         {req.origin_type !== 'source_extracted' && (
-          <Badge tone="warning" title="Not a direct quotation from the tender. Verify against the source.">
-            Inferred, verify
+          <Badge tone="warning" title={tr('Not a direct quotation from the tender. Verify against the source.')}>
+            {tr('Inferred, verify')}
           </Badge>
         )}
         {Boolean(req.stale) && (
-          <Badge tone="warning" title="The source file was replaced after this requirement was extracted.">
-            Re-check against new upload
+          <Badge tone="warning" title={tr('The source file was replaced after this requirement was extracted.')}>
+            {tr('Re-check against new upload')}
           </Badge>
         )}
-        {unmapped && <Badge tone="warning">No section assigned</Badge>}
+        {unmapped && <Badge tone="warning">{tr('No section assigned')}</Badge>}
       </div>
 
       <p dir="auto" className="text-[15px] text-slate-900 leading-relaxed max-w-[85ch]">
@@ -92,7 +94,7 @@ function RequirementItem({
             {req.citation_quote}
           </blockquote>
           <figcaption dir="auto" className="mt-1 text-xs text-slate-500">
-            {sourceName}, page {req.location_page}
+            {sourceName}{tr(', page')} {req.location_page}
             {req.location_section ? `, ${req.location_section}` : ''}
           </figcaption>
         </div>
@@ -101,7 +103,7 @@ function RequirementItem({
       {unmapped && req.suggested_section_title && !readOnly && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-950">
           <span>
-            No existing section fits. Suggested new section in the {docType} proposal:{' '}
+            {tr('No existing section fits. Suggested new section in the')} {docType} {tr('proposal:')}{' '}
             <strong dir="auto">{req.suggested_section_title}</strong>
           </span>
           <Button
@@ -110,7 +112,7 @@ function RequirementItem({
             loading={ws.pending === 'add-section'}
             onClick={() => ws.addSection(req.suggested_section_title ?? '', { mapReqId: req.id, docType })}
           >
-            Add section and map
+            {tr('Add section and map')}
           </Button>
         </div>
       )}
@@ -118,7 +120,7 @@ function RequirementItem({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[13rem_minmax(0,1fr)_13rem]">
         <div>
           <label htmlFor={`doc-${req.id}`} className="block text-xs font-medium text-slate-600 mb-1">
-            Answered in
+            {tr('Answered in')}
           </label>
           <select
             id={`doc-${req.id}`}
@@ -133,14 +135,14 @@ function RequirementItem({
               )
             }
           >
-            <option value="technical">Technical proposal</option>
-            <option value="commercial">Commercial proposal</option>
-            <option value="both">Both documents</option>
+            <option value="technical">{tr('Technical proposal')}</option>
+            <option value="commercial">{tr('Commercial proposal')}</option>
+            <option value="both">{tr('Both documents')}</option>
           </select>
         </div>
         <div>
           <label htmlFor={`sec-${req.id}`} className="block text-xs font-medium text-slate-600 mb-1">
-            Section
+            {tr('Section')}
           </label>
           <select
             id={`sec-${req.id}`}
@@ -151,9 +153,9 @@ function RequirementItem({
               ws.updateRequirement(req.id, { mappedSectionKey: e.target.value || null }, req.stable_code)
             }
           >
-            <option value="">Not assigned</option>
+            <option value="">{tr('Not assigned')}</option>
             {techSections.length > 0 && (
-              <optgroup label="Technical proposal">
+              <optgroup label={tr('Technical proposal')}>
                 {techSections.map((sec) => (
                   <option key={`t:${sec.section_key}`} value={sec.section_key}>
                     {sec.section_number ? `${sec.section_number} ` : ''}
@@ -163,7 +165,7 @@ function RequirementItem({
               </optgroup>
             )}
             {commSections.length > 0 && (
-              <optgroup label="Commercial proposal">
+              <optgroup label={tr('Commercial proposal')}>
                 {commSections.map((sec) => (
                   <option key={`c:${sec.section_key}`} value={sec.section_key}>
                     {sec.section_number ? `${sec.section_number} ` : ''}
@@ -176,7 +178,7 @@ function RequirementItem({
         </div>
         <div>
           <label htmlFor={`status-${req.id}`} className="block text-xs font-medium text-slate-600 mb-1">
-            Compliance position
+            {tr('Compliance position')}
           </label>
           <select
             id={`status-${req.id}`}
@@ -187,7 +189,7 @@ function RequirementItem({
           >
             {Object.entries(STATUS_HELP).map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {tr(label)}
               </option>
             ))}
           </select>
@@ -196,7 +198,7 @@ function RequirementItem({
 
       <div>
         <label htmlFor={`note-${req.id}`} className="block text-xs font-medium text-slate-600 mb-1">
-          Response note
+          {tr('Response note')}
         </label>
         <input
           id={`note-${req.id}`}
@@ -206,7 +208,7 @@ function RequirementItem({
           maxLength={8000}
           defaultValue={req.response_text}
           disabled={readOnly}
-          placeholder="How you will respond, and the evidence that supports it"
+          placeholder={tr('How you will respond, and the evidence that supports it')}
           aria-describedby={`note-hint-${req.id}`}
           onBlur={(e) => {
             if (e.target.value !== req.response_text) {
@@ -219,7 +221,7 @@ function RequirementItem({
           className={cx(controlClass, 'h-9 text-[13px]')}
         />
         <p id={`note-hint-${req.id}`} className="mt-1 text-xs text-slate-500">
-          Saved when you press Enter or leave the field.
+          {tr('Saved when you press Enter or leave the field.')}
         </p>
       </div>
     </li>
@@ -227,6 +229,7 @@ function RequirementItem({
 }
 
 export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const reqs = useMemo(() => ws.data.requirements ?? [], [ws.data.requirements]);
   const sections = ws.data.sections ?? [];
   const [filter, setFilter] = useState<Filter>('all');
@@ -252,11 +255,11 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
       <Card>
         <EmptyState
           icon={<ListChecks className="w-5 h-5" aria-hidden="true" />}
-          title="No requirements yet"
-          description="Requirements are extracted when a tender document is uploaded. Each one keeps a link to the file and page it came from."
+          title={tr('No requirements yet')}
+          description={tr('Requirements are extracted when a tender document is uploaded. Each one keeps a link to the file and page it came from.')}
           action={
             <Button variant="primary" onClick={() => ws.setStep('intake')}>
-              Go to intake
+              {tr('Go to intake')}
             </Button>
           }
         />
@@ -269,10 +272,9 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
       <div className="px-4 sm:px-5 py-4 border-b border-line space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold tracking-tight text-slate-900">Requirements and responses</h2>
+            <h2 className="text-base font-semibold tracking-tight text-slate-900">{tr('Requirements and responses')}</h2>
             <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">
-              Give every requirement a compliance position and a section that answers it. Mandatory requirements
-              left unreviewed block final export.
+              {tr('Give every requirement a compliance position and a section that answers it. Mandatory requirements left unreviewed block final export.')}
             </p>
           </div>
           {!readOnly && (
@@ -282,7 +284,7 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
               disabled={ws.busy}
               icon={<Wand2 className="w-4 h-4" aria-hidden="true" />}
             >
-              Map to sections automatically
+              {tr('Map to sections automatically')}
             </Button>
           )}
         </div>
@@ -290,17 +292,17 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
         <div>
           <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5 nums">
             <span>
-              {reviewed} of {reqs.length} reviewed
+              {reviewed} {tr('of')} {reqs.length} {tr('reviewed')}
             </span>
             <span>
               {unreviewedMandatory > 0
-                ? `${unreviewedMandatory} mandatory still to review`
-                : 'All mandatory requirements reviewed'}
+                ? tr('{0} mandatory still to review', unreviewedMandatory)
+                : tr('All mandatory requirements reviewed')}
             </span>
           </div>
           <div
             role="progressbar"
-            aria-label="Requirements reviewed"
+            aria-label={tr('Requirements reviewed')}
             aria-valuemin={0}
             aria-valuemax={reqs.length}
             aria-valuenow={reviewed}
@@ -315,16 +317,16 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Segmented<Filter>
-            label="Filter requirements"
+            label={tr('Filter requirements')}
             size="sm"
             value={filter}
             onChange={setFilter}
             className="max-w-full overflow-x-auto"
             options={[
-              { key: 'all', label: `All (${reqs.length})` },
-              { key: 'review', label: `To review (${reqs.length - reviewed})` },
-              { key: 'unmapped', label: `No section (${unmapped})` },
-              { key: 'stale', label: `Re-check (${stale})` },
+              { key: 'all', label: tr('All ({0})', reqs.length) },
+              { key: 'review', label: tr('To review ({0})', reqs.length - reviewed) },
+              { key: 'unmapped', label: tr('No section ({0})', unmapped) },
+              { key: 'stale', label: tr('Re-check ({0})', stale) },
             ]}
           />
           <div className="relative w-full sm:w-72">
@@ -336,8 +338,8 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search code, text or category"
-              aria-label="Search requirements"
+              placeholder={tr('Search code, text or category')}
+              aria-label={tr('Search requirements')}
               className={cx(controlClass, 'h-9 ps-9')}
             />
           </div>
@@ -349,8 +351,8 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
           <EmptyState
             compact
             icon={<Search className="w-5 h-5" aria-hidden="true" />}
-            title={filter !== 'all' && !query ? 'Nothing left in this list' : 'No requirements match'}
-            description={filter !== 'all' && !query ? undefined : 'Try a different search term or clear the filter.'}
+            title={filter !== 'all' && !query ? tr('Nothing left in this list') : tr('No requirements match')}
+            description={filter !== 'all' && !query ? undefined : tr('Try a different search term or clear the filter.')}
             action={
               <Button
                 size="sm"
@@ -359,7 +361,7 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
                   setQuery('');
                 }}
               >
-                Show all requirements
+                {tr('Show all requirements')}
               </Button>
             }
           />

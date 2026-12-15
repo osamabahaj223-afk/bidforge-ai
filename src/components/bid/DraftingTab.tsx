@@ -27,6 +27,7 @@ import { cx, formatDate } from '../ui/cx';
 import type { DocType, SectionRow } from './types';
 import { DOC_LABEL } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
+import { useI18n } from '@/lib/i18n';
 
 type Confirm =
   | { kind: 'switch'; run: () => void }
@@ -37,14 +38,15 @@ type Confirm =
 
 /** Where the current text came from. Only names a model when one actually wrote it. */
 function Provenance({ section }: { section: SectionRow }) {
+  const { tr } = useI18n();
   if (!(section.content ?? '').trim()) return null;
   if (section.model_provider === 'human_edit') {
-    return <Badge title="The current version was written or edited by a person.">Edited by hand</Badge>;
+    return <Badge title={tr('The current version was written or edited by a person.')}>{tr('Edited by hand')}</Badge>;
   }
   if (Boolean(section.is_demo_output) || section.model_provider === 'demo_deterministic') {
     return (
-      <Badge title="Assembled by the built-in template engine from approved sources. No language model was used.">
-        Template draft
+      <Badge title={tr('Assembled by the built-in template engine from approved sources. No language model was used.')}>
+        {tr('Template draft')}
       </Badge>
     );
   }
@@ -54,11 +56,11 @@ function Provenance({ section }: { section: SectionRow }) {
       tone="brand"
       title={
         local
-          ? 'Written by the language model running on this deployment, from approved sources. Review before approval.'
-          : 'Written by the configured external language model from approved sources. Review before approval.'
+          ? tr('Written by the language model running on this deployment, from approved sources. Review before approval.')
+          : tr('Written by the configured external language model from approved sources. Review before approval.')
       }
     >
-      {local ? 'Local model draft' : 'Model draft'}
+      {local ? tr('Local model draft') : tr('Model draft')}
       {section.model_name ? ` · ${section.model_name}` : ''}
     </Badge>
   );
@@ -71,15 +73,16 @@ function SectionNav({
   ws: BidWorkspace;
   onSelect: (id: string) => void;
 }) {
+  const { tr } = useI18n();
   const [title, setTitle] = useState('');
   return (
     <Card padded={false} as="div" className="overflow-hidden">
       <div className="px-4 py-3 border-b border-line">
-        <h2 className="text-sm font-semibold text-slate-900">Sections</h2>
+        <h2 className="text-sm font-semibold text-slate-900">{tr('Sections')}</h2>
       </div>
       {ws.docSections.length === 0 ? (
         <p className="px-4 py-5 text-[13px] text-slate-600">
-          This document has no sections. Add one below, or apply a template in Intake.
+          {tr('This document has no sections. Add one below, or apply a template in Intake.')}
         </p>
       ) : (
         <ol className="p-1.5 space-y-0.5 max-h-[26rem] overflow-y-auto">
@@ -113,8 +116,8 @@ function SectionNav({
                       </span>
                     </span>
                     <span className="block text-xs text-slate-500">
-                      {empty ? 'Not drafted' : confirm > 0 ? `${confirm} to confirm` : 'Drafted'}
-                      {Boolean(sec.is_optional) ? ' · optional' : ''}
+                      {empty ? tr('Not drafted') : confirm > 0 ? tr('{0} to confirm', confirm) : tr('Drafted')}
+                      {Boolean(sec.is_optional) ? tr(' · optional') : ''}
                     </span>
                   </span>
                 </button>
@@ -133,7 +136,7 @@ function SectionNav({
           className="flex items-center gap-2 px-3 py-3 border-t border-line bg-slate-50/60"
         >
           <label htmlFor="new-section-title" className="sr-only">
-            New section title
+            {tr('New section title')}
           </label>
           <input
             id="new-section-title"
@@ -141,14 +144,14 @@ function SectionNav({
             value={title}
             maxLength={180}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="New section title"
+            placeholder={tr('New section title')}
             className={cx(controlClass, 'h-8 text-[13px]')}
           />
           <Button
             type="submit"
             size="sm"
             iconOnly
-            aria-label="Add section"
+            aria-label={tr('Add section')}
             disabled={ws.busy || title.trim().length < 2}
             loading={ws.pending === 'add-section'}
             icon={<Plus className="w-4 h-4" aria-hidden="true" />}
@@ -160,6 +163,7 @@ function SectionNav({
 }
 
 function EvidencePanel({ ws }: { ws: BidWorkspace }) {
+  const { tr, lang } = useI18n();
   const today = new Date().toISOString().slice(0, 10);
   const usable = ws.knowledge.filter((k) => k.lifecycle_status === 'approved' && !(k.expiry_date && k.expiry_date < today));
   const excluded = usable.filter((k) => ws.disabledAssetIds.has(k.id)).length;
@@ -169,17 +173,16 @@ function EvidencePanel({ ws }: { ws: BidWorkspace }) {
         <summary className="flex items-center justify-between gap-2 px-4 py-3 list-none [&::-webkit-details-marker]:hidden hover:bg-slate-50">
           <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             <BookOpen className="w-4 h-4 text-slate-500" aria-hidden="true" />
-            Evidence
+            {tr('Evidence')}
           </span>
           <span className="text-xs text-slate-500 nums whitespace-nowrap">
-            {usable.length - excluded} of {usable.length} in use
+            {usable.length - excluded} {tr('of')} {usable.length} {tr('in use')}
           </span>
         </summary>
         <div className="border-t border-line">
           {usable.length === 0 ? (
             <p className="px-4 py-4 text-[13px] text-slate-600">
-              No approved, unexpired evidence in the knowledge library. Drafts will mark unsupported statements as
-              needing confirmation.
+              {tr('No approved, unexpired evidence in the knowledge library. Drafts will mark unsupported statements as needing confirmation.')}
             </p>
           ) : (
             <ul className="divide-y divide-line max-h-80 overflow-y-auto">
@@ -192,7 +195,7 @@ function EvidencePanel({ ws }: { ws: BidWorkspace }) {
                         {ka.title}
                       </p>
                       {ka.expiry_date && (
-                        <p className="text-xs text-slate-500 nums">Valid until {formatDate(ka.expiry_date)}</p>
+                        <p className="text-xs text-slate-500 nums">{tr('Valid until')} {formatDate(ka.expiry_date, lang)}</p>
                       )}
                     </div>
                     {ws.can.draftRun && (
@@ -200,10 +203,10 @@ function EvidencePanel({ ws }: { ws: BidWorkspace }) {
                         variant="link"
                         className="shrink-0"
                         disabled={ws.busy}
-                        aria-label={`${off ? 'Use' : 'Exclude'} “${ka.title}” ${off ? 'in' : 'from'} this bid`}
+                        aria-label={tr('{0} “{1}” {2} this bid', off ? 'Use' : 'Exclude', ka.title, off ? 'in' : 'from')}
                         onClick={() => ws.toggleAsset(ka.id, off, ka.title)}
                       >
-                        {off ? 'Use' : 'Exclude'}
+                        {off ? tr('Use') : tr('Exclude')}
                       </Button>
                     )}
                   </li>
@@ -218,6 +221,7 @@ function EvidencePanel({ ws }: { ws: BidWorkspace }) {
 }
 
 function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => void }) {
+  const { tr } = useI18n();
   const section = ws.activeSection;
   const [renaming, setRenaming] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -231,9 +235,9 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
       <Card>
         <EmptyState
           icon={<FilePlus2 className="w-5 h-5" aria-hidden="true" />}
-          title={`The ${ws.docType} proposal has no sections`}
-          description="Add a section from the list, or apply a template in Intake to create the standard structure."
-          action={<Button onClick={() => ws.setStep('intake')}>Choose a template</Button>}
+          title={tr('The {0} proposal has no sections', ws.docType)}
+          description={tr('Add a section from the list, or apply a template in Intake to create the standard structure.')}
+          action={<Button onClick={() => ws.setStep('intake')}>{tr('Choose a template')}</Button>}
         />
       </Card>
     );
@@ -265,7 +269,7 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                 }}
               >
                 <label htmlFor="rename-section" className="sr-only">
-                  Section title
+                  {tr('Section title')}
                 </label>
                 <input
                   id="rename-section"
@@ -277,10 +281,10 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                   className={cx(controlClass, 'h-9 max-w-md')}
                 />
                 <Button type="submit" size="sm" variant="primary" loading={ws.pending === 'section-meta-title'} disabled={ws.busy}>
-                  Save title
+                  {tr('Save title')}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setRenaming(false)}>
-                  Cancel
+                  {tr('Cancel')}
                 </Button>
               </form>
             ) : (
@@ -294,24 +298,24 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
               {confirmCount > 0 && (
                 <Badge tone="warning">
                   <TriangleAlert className="w-3 h-3" aria-hidden="true" />
-                  {confirmCount} {confirmCount === 1 ? 'statement needs' : 'statements need'} confirmation
+                  {tr('{0, plural, one {# statement needs} other {# statements need}} confirmation', confirmCount)}
                 </Badge>
               )}
-              {optional && <Badge>Optional section</Badge>}
+              {optional && <Badge>{tr('Optional section')}</Badge>}
               {section.version_number ? (
-                <span className="text-xs text-slate-500 nums">Version {section.version_number}</span>
+                <span className="text-xs text-slate-500 nums">{tr('Version')} {section.version_number}</span>
               ) : null}
             </div>
           </div>
 
           {ws.can.draftEdit && (
-            <div className="flex items-center gap-1" role="group" aria-label="Section structure">
+            <div className="flex items-center gap-1" role="group" aria-label={tr('Section structure')}>
               <Button
                 size="sm"
                 variant="ghost"
                 iconOnly
-                aria-label="Move section up"
-                title="Move up"
+                aria-label={tr('Move section up')}
+                title={tr('Move up')}
                 disabled={ws.busy || index <= 0}
                 onClick={() => ws.patchSection(section.id, { moveDirection: 'up' }, 'Section moved up.')}
                 icon={<ArrowUp className="w-4 h-4" aria-hidden="true" />}
@@ -320,8 +324,8 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                 size="sm"
                 variant="ghost"
                 iconOnly
-                aria-label="Move section down"
-                title="Move down"
+                aria-label={tr('Move section down')}
+                title={tr('Move down')}
                 disabled={ws.busy || index === ws.docSections.length - 1}
                 onClick={() => ws.patchSection(section.id, { moveDirection: 'down' }, 'Section moved down.')}
                 icon={<ArrowDown className="w-4 h-4" aria-hidden="true" />}
@@ -335,14 +339,14 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                   setRenaming(true);
                 }}
               >
-                Rename
+                {tr('Rename')}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={ws.busy}
                 aria-pressed={optional}
-                title={optional ? 'Optional sections may be left empty' : 'Required sections must have content before approval'}
+                title={optional ? tr('Optional sections may be left empty') : tr('Required sections must have content before approval')}
                 onClick={() =>
                   ws.patchSection(
                     section.id,
@@ -351,14 +355,14 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                   )
                 }
               >
-                {optional ? 'Make required' : 'Make optional'}
+                {optional ? tr('Make required') : tr('Make optional')}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 iconOnly
-                aria-label="Remove section"
-                title="Remove section"
+                aria-label={tr('Remove section')}
+                title={tr('Remove section')}
                 className="text-red-700 hover:bg-red-50"
                 disabled={ws.busy}
                 onClick={() => ask({ kind: 'delete' })}
@@ -371,14 +375,14 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Segmented
-            label="Section view"
+            label={tr('Section view')}
             size="sm"
             value={ws.viewMode}
             onChange={ws.setViewMode}
             options={[
-              { key: 'read', label: 'Read', icon: <Eye className="w-3.5 h-3.5" aria-hidden="true" /> },
+              { key: 'read', label: tr('Read'), icon: <Eye className="w-3.5 h-3.5" aria-hidden="true" /> },
               ...(ws.can.draftEdit
-                ? [{ key: 'edit' as const, label: 'Edit', icon: <PencilLine className="w-3.5 h-3.5" aria-hidden="true" /> }]
+                ? [{ key: 'edit' as const, label: tr('Edit'), icon: <PencilLine className="w-3.5 h-3.5" aria-hidden="true" /> }]
                 : []),
             ]}
           />
@@ -389,10 +393,10 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                 variant="ghost"
                 disabled={ws.busy || ws.sectionDirty}
                 loading={ws.pending === 'section-direction'}
-                title={ws.sectionDirty ? 'Save or discard your edits first' : undefined}
+                title={ws.sectionDirty ? tr('Save or discard your edits first') : undefined}
                 onClick={() => ws.saveSection(rtl ? 'ltr' : 'rtl')}
               >
-                {rtl ? 'Set left-to-right' : 'Set right-to-left'}
+                {rtl ? tr('Set left-to-right') : tr('Set right-to-left')}
               </Button>
             )}
             {ws.can.draftRun && (
@@ -409,14 +413,14 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                   )
                 }
               >
-                {empty ? 'Generate draft' : 'Regenerate'}
+                {empty ? tr('Generate draft') : tr('Regenerate')}
               </Button>
             )}
             {ws.viewMode === 'edit' && ws.can.draftEdit && (
               <>
                 {ws.sectionDirty && (
                   <Button size="sm" variant="ghost" disabled={ws.busy} onClick={() => ws.discardSectionEdits()}>
-                    Discard edits
+                    {tr('Discard edits')}
                   </Button>
                 )}
                 <Button
@@ -426,7 +430,7 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                   loading={ws.pending === 'save-section'}
                   onClick={() => ws.saveSection()}
                 >
-                  Save section
+                  {tr('Save section')}
                 </Button>
               </>
             )}
@@ -439,7 +443,7 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
         {ws.viewMode === 'edit' && ws.can.draftEdit ? (
           <div dir="ltr" className="space-y-2">
             <label htmlFor="section-editor" className="sr-only">
-              Content of {section.title}
+              {tr('Content of')} {section.title}
             </label>
             <textarea
               id="section-editor"
@@ -453,11 +457,10 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
             />
             <div id="section-editor-hint" className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
               <span>
-                Markdown headings, lists and tables are formatted on export. Keep source IDs in place so citations
-                stay linked. Write [NEEDS CONFIRMATION] next to any claim you cannot source.
+                {tr('Markdown headings, lists and tables are formatted on export. Keep source IDs in place so citations stay linked. Write [NEEDS CONFIRMATION] next to any claim you cannot source.')}
               </span>
               <span className={cx('nums', ws.sectionDirty && 'text-amber-800 font-medium')}>
-                {ws.sectionDirty ? 'Unsaved edits · ' : ''}
+                {ws.sectionDirty ? tr('Unsaved edits · ') : ''}
                 {ws.sectionText.length.toLocaleString('en-US')} / 40,000
               </span>
             </div>
@@ -466,7 +469,7 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
           <RichSectionView
             content={ws.sectionText}
             sourceLookup={ws.sourceLookup}
-            emptyTitle="This section has no content yet"
+            emptyTitle={tr('This section has no content yet')}
             emptyHint={
               ws.can.draftRun
                 ? 'Generate a draft from approved sources, or switch to Edit and write it yourself.'
@@ -478,18 +481,18 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
         {ws.diff && (
           <div dir="ltr" className="rounded-lg border border-line bg-surface">
             <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-line">
-              <h3 className="text-sm font-semibold text-slate-900">Compare with the previous version</h3>
+              <h3 className="text-sm font-semibold text-slate-900">{tr('Compare with the previous version')}</h3>
               <Button size="sm" variant="ghost" onClick={() => ws.clearDiff()}>
-                Hide comparison
+                {tr('Hide comparison')}
               </Button>
             </div>
             <div className="grid md:grid-cols-2 gap-px bg-line">
               <div className="bg-surface p-4">
-                <p className="text-xs font-medium text-slate-500 mb-2">Before</p>
+                <p className="text-xs font-medium text-slate-500 mb-2">{tr('Before')}</p>
                 <RichSectionView content={ws.diff.prev} sourceLookup={ws.sourceLookup} framed={false} />
               </div>
               <div className="bg-surface p-4">
-                <p className="text-xs font-medium text-slate-500 mb-2">After regenerating</p>
+                <p className="text-xs font-medium text-slate-500 mb-2">{tr('After regenerating')}</p>
                 <RichSectionView content={ws.diff.next} sourceLookup={ws.sourceLookup} framed={false} />
               </div>
             </div>
@@ -501,6 +504,7 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
 }
 
 export function DraftingTab({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const [confirm, setConfirm] = useState<Confirm>(null);
   const section = ws.activeSection;
   const draftedCount = ws.docSections.filter((s) => (s.content ?? '').trim()).length;
@@ -516,12 +520,12 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented<DocType>
-          label="Proposal document"
+          label={tr('Proposal document')}
           value={ws.docType}
           onChange={(dt) => ws.setDocType(dt)}
           options={[
-            { key: 'technical', label: DOC_LABEL.technical },
-            { key: 'commercial', label: DOC_LABEL.commercial },
+            { key: 'technical', label: tr(DOC_LABEL.technical) },
+            { key: 'commercial', label: tr(DOC_LABEL.commercial) },
           ]}
         />
         <div className="flex flex-wrap items-center gap-2">
@@ -531,7 +535,7 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
             disabled={ws.busy}
             icon={<Eye className="w-4 h-4" aria-hidden="true" />}
           >
-            Preview document
+            {tr('Preview document')}
           </Button>
           {ws.can.draftRun && (
             <Button
@@ -541,7 +545,7 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
               onClick={() => (draftedCount > 0 || ws.sectionDirty ? setConfirm({ kind: 'draft-all' }) : void ws.draftAll(ws.docType))}
               icon={<WandSparkles className="w-4 h-4" aria-hidden="true" />}
             >
-              {draftedCount > 0 ? 'Redraft all sections' : 'Draft all sections'}
+              {draftedCount > 0 ? tr('Redraft all sections') : tr('Draft all sections')}
             </Button>
           )}
         </div>
@@ -550,10 +554,10 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
       {ws.draftNotice && (
         <Alert
           tone="warning"
-          title="The template engine was used instead of the model"
+          title={tr('The template engine was used instead of the model')}
           action={
             <Button size="sm" variant="ghost" onClick={() => ws.dismissDraftNotice()}>
-              Dismiss
+              {tr('Dismiss')}
             </Button>
           }
         >
@@ -564,14 +568,14 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
       {commercialNeedsEstimate && (
         <Alert
           tone="warning"
-          title="Save an estimate before drafting the commercial proposal"
+          title={tr('Save an estimate before drafting the commercial proposal')}
           action={
             <Button size="sm" onClick={() => ws.setStep('estimate')}>
-              Open the estimate
+              {tr('Open the estimate')}
             </Button>
           }
         >
-          Prices, tax and payment milestones in this document come from the saved estimate.
+          {tr('Prices, tax and payment milestones in this document come from the saved estimate.')}
         </Alert>
       )}
 
@@ -585,9 +589,9 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
 
       <ConfirmDialog
         open={confirm?.kind === 'switch'}
-        title="Discard unsaved edits?"
-        confirmLabel="Discard edits"
-        cancelLabel="Keep editing"
+        title={tr('Discard unsaved edits?')}
+        confirmLabel={tr('Discard edits')}
+        cancelLabel={tr('Keep editing')}
         tone="danger"
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
@@ -596,15 +600,14 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
         }}
       >
         <p>
-          You changed <strong dir="auto">{section?.title}</strong> without saving. Leaving this section discards
-          those edits.
+          {tr('You changed')} <strong dir="auto">{section?.title}</strong> {tr('without saving. Leaving this section discards those edits.')}
         </p>
       </ConfirmDialog>
 
       <ConfirmDialog
         open={confirm?.kind === 'delete'}
-        title="Remove this section?"
-        confirmLabel="Remove section"
+        title={tr('Remove this section?')}
+        confirmLabel={tr('Remove section')}
         tone="danger"
         busy={ws.pending === 'delete-section'}
         onCancel={() => setConfirm(null)}
@@ -614,16 +617,15 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
         }}
       >
         <p>
-          <strong dir="auto">{section?.title}</strong> and its text will be removed from the {ws.docType} proposal.
-          Requirements mapped to it will need a new section.
+          <strong dir="auto">{section?.title}</strong> {tr('and its text will be removed from the')} {ws.docType} {tr('proposal. Requirements mapped to it will need a new section.')}
         </p>
-        <p>Approvals already given for this document will no longer apply.</p>
+        <p>{tr('Approvals already given for this document will no longer apply.')}</p>
       </ConfirmDialog>
 
       <ConfirmDialog
         open={confirm?.kind === 'regenerate'}
-        title="Replace this section’s text?"
-        confirmLabel="Regenerate section"
+        title={tr('Replace this section’s text?')}
+        confirmLabel={tr('Regenerate section')}
         busy={ws.pending === 'regenerate'}
         onCancel={() => setConfirm(null)}
         onConfirm={async () => {
@@ -632,16 +634,16 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
         }}
       >
         <p>
-          A new draft of <strong dir="auto">{section?.title}</strong> will replace the current text
-          {ws.sectionDirty ? ', including your unsaved edits' : ''}. You can compare the two afterwards.
+          {tr('A new draft of')} <strong dir="auto">{section?.title}</strong> {tr('will replace the current text')}
+          {ws.sectionDirty ? tr(', including your unsaved edits') : ''}{tr('. You can compare the two afterwards.')}
         </p>
-        <p>Approvals already given for this document will no longer apply.</p>
+        <p>{tr('Approvals already given for this document will no longer apply.')}</p>
       </ConfirmDialog>
 
       <ConfirmDialog
         open={confirm?.kind === 'draft-all'}
-        title={`Redraft the whole ${ws.docType} proposal?`}
-        confirmLabel="Redraft all sections"
+        title={tr('Redraft the whole {0} proposal?', ws.docType)}
+        confirmLabel={tr('Redraft all sections')}
         busy={ws.pending === 'draft-all'}
         onCancel={() => setConfirm(null)}
         onConfirm={async () => {
@@ -650,11 +652,10 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
         }}
       >
         <p>
-          {draftedCount} {draftedCount === 1 ? 'section already has' : 'sections already have'} text. A new draft
-          replaces the current text in every section, including hand edits
-          {ws.sectionDirty ? ' and your unsaved changes' : ''}.
+          {tr('{0, plural, one {# section already has} other {# sections already have}} text. A new draft replaces the current text in every section, including hand edits', draftedCount)}
+          {ws.sectionDirty ? tr(' and your unsaved changes') : ''}.
         </p>
-        <p>Approvals already given for this document will no longer apply.</p>
+        <p>{tr('Approvals already given for this document will no longer apply.')}</p>
       </ConfirmDialog>
     </div>
   );

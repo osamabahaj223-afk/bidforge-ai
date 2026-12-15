@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isManualReviewMarker } from './text-quality';
 import type { ProposalDocumentType, TemplateConfig } from '@/lib/types';
 import type { DatabaseAdapter } from '../db/adapter';
 import { getConfig } from '../config';
@@ -77,13 +78,22 @@ export async function getTenantProviderPolicy(db: DatabaseAdapter, tenantId: str
 
 function classifyCategory(line: string): 'Technical' | 'Security' | 'Delivery' | 'Commercial' | 'Compliance' | 'General' {
   const l = line.toLowerCase();
-  if (/encrypt|security|oidc|sso|rbac|audit|privacy|pdpl|nca|iso|auth/.test(l)) return 'Security';
-  if (/sar|price|pricing|vat|tax|invoice|payment|budget|margin|commercial|bond|guarantee/.test(l)) return 'Commercial';
-  if (/week|month|timeline|sla|support|training|delivery|schedule|milestone|deadline/.test(l)) return 'Delivery';
-  if (/comply|compliance|policy|regulation|mandatory|attest|certificate/.test(l)) return 'Compliance';
-  if (/portal|api|cloud|architecture|system|integrat|database|rtl|arabic/.test(l)) return 'Technical';
+  if (/encrypt|security|oidc|sso|rbac|audit|privacy|pdpl|nca|iso|auth|أمن|تشفير|خصوصية|حماية البيانات|السيبراني/.test(l)) return 'Security';
+  if (/sar|price|pricing|vat|tax|invoice|payment|budget|margin|commercial|bond|guarantee|سعر|أسعار|ضريبة|فاتورة|دفع|ضمان|ميزانية|ريال/.test(l)) return 'Commercial';
+  if (/week|month|timeline|sla|support|training|delivery|schedule|milestone|deadline|أسبوع|شهر|الجدول الزمني|تسليم|تدريب|الدعم|مدة/.test(l)) return 'Delivery';
+  if (/comply|compliance|policy|regulation|mandatory|attest|certificate|امتثال|لائحة|شهادة|ترخيص|السجل التجاري|الزكاة/.test(l)) return 'Compliance';
+  if (/portal|api|cloud|architecture|system|integrat|database|rtl|arabic|منصة|بوابة|قاعدة بيانات|تكامل|سحابي|البنية/.test(l)) return 'Technical';
   return 'General';
 }
+
+/**
+ * Arabic tender wording for obligations. Arabic has no word boundaries in JavaScript regexes, so
+ * these match the words wherever they stand (with or without the definite article or a prefix).
+ */
+const ARABIC_MANDATORY_SIGNAL = /(?:يجب|يلتزم|تلتزم|يتعين|يتعيّن|إلزامي|إلزامية|يشترط|يُشترط|لا يجوز|لابد|لا بد)/;
+const ARABIC_REQUIREMENT_SIGNAL =
+  /(?:يجب|يلتزم|تلتزم|يتعين|يتعيّن|إلزامي|إلزامية|يشترط|يُشترط|لا يجوز|لابد|لا بد|ينبغي|مطلوب|المطلوب|على المورد|على المتنافس|على المقاول|يقدم|يقدّم|تقديم|توريد)/;
+const ARABIC_DURATION = /[0-9\u0660-\u0669]+\s*(?:يوماً|يوما|يوم|أيام|أسبوعاً|أسبوع|أسابيع|شهراً|شهر|أشهر)/;
 
 export async function runRequirementExtractionStage(params: {
   db: DatabaseAdapter;
@@ -125,6 +135,9 @@ export async function runRequirementExtractionStage(params: {
 
   // Scan each page for indirect prompt injection before extraction
   for (const page of pages) {
+    // A page with no usable text (scan OCR could not read) carries only a manual-review marker.
+    // It is reported at intake and never mined for requirements.
+    if (page.quality === 'unreadable' || isManualReviewMarker(page.text)) continue;
     const scan = scanAndFrameUntrustedText(page.text, `${fileName}:page-${page.page}`);
     for (const f of scan.matches) {
       allFlags.add(f);
@@ -137,7 +150,12 @@ export async function runRequirementExtractionStage(params: {
 
     let currentSection = `Page ${page.page}`;
     for (const line of lines) {
-      if (/^(section|chapter|\d+\.)\s+/i.test(line) && line.length < 100 && !/(shall|must|should|required|provide|support)/i.test(line)) {
+      if (
+        (/^(section|chapter|\d+\.)\s+/i.test(line) || /^(?:البند|الفصل|القسم|المادة|الباب)\s/.test(line)) &&
+        line.length < 100 &&
+        !/(shall|must|should|required|provide|support)/i.test(line) &&
+        !ARABIC_REQUIREMENT_SIGNAL.test(line)
+      ) {
         currentSection = line;
         continue;
       }
@@ -145,13 +163,14 @@ export async function runRequirementExtractionStage(params: {
         continue;
       }
 
-      const isRequirementSignal = /\b(shall|must|should|required|mandatory|provide|deliver|support|integrate|quoted)\b/i.test(
-        line
-      );
+      const isRequirementSignal =
+        /\b(shall|must|should|required|mandatory|provide|deliver|support|integrate|quoted)\b/i.test(line) ||
+        ARABIC_REQUIREMENT_SIGNAL.test(line);
       if (!isRequirementSignal) continue;
 
-      const isMandatory = /\b(shall|must|mandatory|required)\b/i.test(line);
-      const deadlineMatch = line.match(/\b(20\d{2}-\d{2}-\d{2}|\d+\s+(?:weeks?|months?|days?))\b/i);
+      const isMandatory = /\b(shall|must|mandatory|required)\b/i.test(line) || ARABIC_MANDATORY_SIGNAL.test(line);
+      const deadlineMatch =
+        line.match(/\b(20\d{2}-\d{2}-\d{2}|\d+\s+(?:weeks?|months?|days?))\b/i) ?? line.match(ARABIC_DURATION);
 
       // Long clauses (a whole DOCX paragraph can be one line) are shortened to the schema limits
       // instead of failing the entire file; the full wording stays in the stored source pages.
@@ -163,13 +182,19 @@ export async function runRequirementExtractionStage(params: {
         text,
         category: classifyCategory(line),
         mandatory: isMandatory,
-        mandatoryConfidence: isMandatory ? 'high' : 'low',
+        mandatoryConfidence: isMandatory && page.quality !== 'low' ? 'high' : 'low',
         deadline: deadlineMatch ? deadlineMatch[0] : null,
         locationPage: Math.max(1, page.page),
         locationSection: currentSection.slice(0, 120),
         citationQuote: line.slice(0, 500),
-        // Rule-based signal strength, not a statistical probability.
-        confidence: isMandatory ? 0.92 : 0.72,
+        // Rule-based signal strength, not a statistical probability. Text OCR was unsure of
+        // cannot be more certain than the OCR itself.
+        confidence:
+          page.quality === 'low'
+            ? Math.min(isMandatory ? 0.92 : 0.72, Math.max(0.1, page.ocrConfidence ?? 0.5))
+            : isMandatory
+              ? 0.92
+              : 0.72,
         originType: 'source_extracted',
         riskLevel: isMandatory ? 'medium' : 'low',
       });

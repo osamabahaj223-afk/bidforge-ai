@@ -61,6 +61,7 @@ export function CommercialScenariosPanel({
   currency: string;
   disabled: boolean;
 }) {
+  const { tr } = useI18n();
   const { t } = useI18n();
   const [scenarios, setScenarios] = useState<ScenariosPayload | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -167,23 +168,23 @@ export function CommercialScenariosPanel({
           <>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
               <div className="rounded-md border border-line p-2.5">
-                <span className="text-slate-500 block">Direct Cost</span>
+                <span className="text-slate-500 block">{tr('Direct Cost')}</span>
                 <span className="font-semibold nums">{scenarios.breakdown.directCost} {currency}</span>
               </div>
               <div className="rounded-md border border-line p-2.5">
-                <span className="text-slate-500 block">Materials</span>
+                <span className="text-slate-500 block">{tr('Materials')}</span>
                 <span className="font-semibold nums">{scenarios.breakdown.materials}</span>
               </div>
               <div className="rounded-md border border-line p-2.5">
-                <span className="text-slate-500 block">Labour</span>
+                <span className="text-slate-500 block">{tr('Labour')}</span>
                 <span className="font-semibold nums">{scenarios.breakdown.labour}</span>
               </div>
               <div className="rounded-md border border-line p-2.5">
-                <span className="text-slate-500 block">Subcontractors</span>
+                <span className="text-slate-500 block">{tr('Subcontractors')}</span>
                 <span className="font-semibold nums">{scenarios.breakdown.subcontractors}</span>
               </div>
               <div className="rounded-md border border-line p-2.5 bg-slate-50">
-                <span className="text-slate-600 block">Total Cost</span>
+                <span className="text-slate-600 block">{tr('Total Cost')}</span>
                 <span className="font-semibold nums">{scenarios.breakdown.totalCost} {currency}</span>
               </div>
             </div>
@@ -192,12 +193,12 @@ export function CommercialScenariosPanel({
               <table className="w-full text-xs border-collapse">
                 <thead className="bg-slate-50 border-b border-line text-slate-600">
                   <tr>
-                    <th className="py-2 px-3 text-start">Target Margin %</th>
-                    <th className="py-2 px-3 text-end">Markup %</th>
-                    <th className="py-2 px-3 text-end">Selling Excl. VAT</th>
-                    <th className="py-2 px-3 text-end">Gross Profit</th>
-                    <th className="py-2 px-3 text-end">VAT (15%)</th>
-                    <th className="py-2 px-3 text-end">Total Incl. VAT</th>
+                    <th className="py-2 px-3 text-start">{tr('Target Margin %')}</th>
+                    <th className="py-2 px-3 text-end">{tr('Markup %')}</th>
+                    <th className="py-2 px-3 text-end">{tr('Selling Excl. VAT')}</th>
+                    <th className="py-2 px-3 text-end">{tr('Gross Profit')}</th>
+                    <th className="py-2 px-3 text-end">{tr('VAT (15%)')}</th>
+                    <th className="py-2 px-3 text-end">{tr('Total Incl. VAT')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -234,7 +235,7 @@ export function CommercialScenariosPanel({
                   type="text"
                   value={supName}
                   onChange={(e) => setSupName(e.target.value)}
-                  placeholder="Vendor name"
+                  placeholder={tr('Vendor name')}
                   className={`${controlClass} h-8 text-xs`}
                 />
               </div>
@@ -245,20 +246,20 @@ export function CommercialScenariosPanel({
 
             <form onSubmit={handleAddQuote} className="flex flex-wrap items-end gap-2">
               <div className="flex-1 min-w-[120px]">
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Supplier</label>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">{tr('Supplier')}</label>
                 <select
                   value={selectedSupId}
                   onChange={(e) => setSelectedSupId(e.target.value)}
                   className={`${controlClass} h-8 text-xs`}
                 >
-                  <option value="">Select…</option>
+                  <option value="">{tr('Select…')}</option>
                   {suppliers.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
                 </select>
               </div>
               <div className="w-16">
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Qty</label>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">{tr('Qty')}</label>
                 <input
                   type="text"
                   value={qty}
@@ -267,7 +268,7 @@ export function CommercialScenariosPanel({
                 />
               </div>
               <div className="w-24">
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Unit Price</label>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">{tr('Unit Price')}</label>
                 <input
                   type="text"
                   value={unitPrice}
@@ -290,7 +291,7 @@ export function CommercialScenariosPanel({
                 <div>
                   <span className="font-medium text-slate-900">{q.supplier_name}</span>
                   <span className="text-slate-500 ms-2">
-                    {q.quantity} × {q.unit_price} = <strong>{q.total_price} {q.currency}</strong> ({q.lead_time_days}d)
+                    {q.quantity} × {q.unit_price} = <strong>{q.total_price} {q.currency}</strong> ({q.lead_time_days}{tr('d)')}
                   </span>
                 </div>
                 {Boolean(q.selected_for_pricing) ? (
@@ -304,7 +305,7 @@ export function CommercialScenariosPanel({
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-slate-500">No supplier quotations recorded for this tender yet.</p>
+          <p className="text-xs text-slate-500">{tr('No supplier quotations recorded for this tender yet.')}</p>
         )}
       </Card>
     </div>

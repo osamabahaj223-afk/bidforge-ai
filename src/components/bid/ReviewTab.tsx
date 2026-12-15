@@ -27,6 +27,7 @@ import type { BidWorkspace } from './useBidWorkspace';
 import { isApprovalReason, prettyReason, stepForFindingCategory, stepForReason } from './workflow';
 import { ContractRiskAndEpcPanel } from './ContractRiskAndEpcPanel';
 import { TenderAssistantPanel } from './TenderAssistantPanel';
+import { useI18n } from '@/lib/i18n';
 
 const STEP_LINK: Record<StepKey, string> = {
   overview: 'Open overview',
@@ -44,6 +45,7 @@ const STEP_LINK: Record<StepKey, string> = {
 };
 
 function FixLink({ ws, step, docType }: { ws: BidWorkspace; step: StepKey; docType: DocType }) {
+  const { tr } = useI18n();
   if (step === 'review') return null;
   return (
     <Button
@@ -54,13 +56,14 @@ function FixLink({ ws, step, docType }: { ws: BidWorkspace; step: StepKey; docTy
         ws.setStep(step);
       }}
     >
-      {STEP_LINK[step]}
+      {tr(STEP_LINK[step])}
       <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" />
     </Button>
   );
 }
 
 function ChecksCard({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const findings = (ws.data.findings ?? []).filter((f) => !f.document_type || f.document_type === ws.docType);
   const blockers = findings.filter((f) => f.severity === 'blocker');
   const others = findings.filter((f) => f.severity !== 'blocker');
@@ -71,8 +74,8 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
     <Card className="space-y-4">
       <CardHeader
         icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
-        title="Readiness checks"
-        description={`Rules run against the current ${ws.docType} proposal. Blockers stop final export; warnings are for the reviewer’s judgment.`}
+        title={tr('Readiness checks')}
+        description={tr('Rules run against the current {0} proposal. Blockers stop final export; warnings are for the reviewer’s judgment.', ws.docType)}
         actions={
           ws.session.role !== 'auditor' && (
             <Button
@@ -82,7 +85,7 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
               disabled={ws.busy}
               icon={<RefreshCw className="w-4 h-4" aria-hidden="true" />}
             >
-              Run checks again
+              {tr('Run checks again')}
             </Button>
           )
         }
@@ -92,9 +95,9 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
         <ul className="space-y-2.5">
           {gateContentReasons.map((reason, i) => (
             <li key={i} className="rounded-lg border border-red-200 bg-red-50/70 px-3.5 py-3 space-y-1.5">
-              <Badge tone="danger">Blocker</Badge>
+              <Badge tone="danger">{tr('Blocker')}</Badge>
               <p dir="auto" className="text-sm font-medium text-slate-900">
-                {prettyReason(reason)}
+                {tr(prettyReason(reason))}
               </p>
               <div className="flex justify-end">
                 <FixLink ws={ws} step={stepForReason(reason)} docType={ws.docType} />
@@ -103,8 +106,8 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
           ))}
         </ul>
       ) : findings.length === 0 ? (
-        <Alert tone="success" title="No open blockers or warnings">
-          The current version of the {ws.docType} proposal passes every configured check.
+        <Alert tone="success" title={tr('No open blockers or warnings')}>
+          {tr('The current version of the')} {ws.docType} {tr('proposal passes every configured check.')}
         </Alert>
       ) : (
         <ul className="space-y-2.5">
@@ -120,18 +123,18 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
                 )}
               >
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge tone={blocker ? 'danger' : 'warning'}>{blocker ? 'Blocker' : humanize(f.severity)}</Badge>
+                  <Badge tone={blocker ? 'danger' : 'warning'}>{blocker ? tr('Blocker') : tr(humanize(f.severity))}</Badge>
                   <span className="text-xs font-medium text-slate-600">{f.category}</span>
                 </div>
                 <p dir="auto" className="text-sm font-semibold text-slate-900">
-                  {f.title}
+                  {tr(f.title)}
                 </p>
                 <p dir="auto" className="text-[13px] text-slate-700 leading-relaxed">
                   {f.rationale}
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <span dir="auto" className="text-xs text-slate-500">
-                    Rule: {f.source_ref}
+                    {tr('Rule:')} {f.source_ref}
                   </span>
                   {step && <FixLink ws={ws} step={step} docType={ws.docType} />}
                 </div>
@@ -150,6 +153,7 @@ interface DecisionDraft {
 }
 
 function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
+  const { tr, lang } = useI18n();
   const gate = ws.gate(ws.docType);
   const version = ws.versionFor(ws.docType);
   const [draft, setDraft] = useState<DecisionDraft | null>(null);
@@ -175,8 +179,8 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
     if (clean.length < 3) {
       setReasonError(
         draft.decision === 'approved'
-          ? 'Say what you checked before approving (at least 3 characters).'
-          : 'Say what needs to change (at least 3 characters).'
+          ? tr('Say what you checked before approving (at least 3 characters).')
+          : tr('Say what needs to change (at least 3 characters).')
       );
       return;
     }
@@ -194,22 +198,21 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
     <Card className="space-y-4">
       <CardHeader
         icon={<Stamp className="w-4 h-4" aria-hidden="true" />}
-        title="Approvals"
+        title={tr('Approvals')}
         description={
           version ? (
             <>
-              Sign-offs apply to version {version.version_number} of the {ws.docType} proposal (
-              <span className="font-mono text-xs">{version.content_hash.slice(0, 10)}</span>). Any later edit to this
-              document withdraws them.
+              {tr('Sign-offs apply to version')} {version.version_number} {tr('of the')} {ws.docType} {tr('proposal (')}
+              <span className="font-mono text-xs">{version.content_hash.slice(0, 10)}</span>{tr('). Any later edit to this document withdraws them.')}
             </>
           ) : (
-            `The ${ws.docType} proposal has no saved version yet. Draft or edit a section to create one.`
+            tr('The {0} proposal has no saved version yet. Draft or edit a section to create one.', ws.docType)
           )
         }
       />
 
       {gate.requiredStages.length === 0 ? (
-        <Alert tone="info">Approvals open once this document has a saved version.</Alert>
+        <Alert tone="info">{tr('Approvals open once this document has a saved version.')}</Alert>
       ) : (
         <ol className="space-y-2.5">
           {gate.requiredStages.map((stage) => {
@@ -240,22 +243,22 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
                     )}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900">{STAGE_LABEL[stage] ?? humanize(stage)}</p>
+                    <p className="text-sm font-semibold text-slate-900">{tr(STAGE_LABEL[stage] ?? humanize(stage))}</p>
                     {approved && last ? (
                       <p dir="auto" className="text-xs text-emerald-800">
-                        Approved by {last.reviewer_name ?? 'a reviewer'} · {formatDateTime(last.decided_at)}
-                        {Boolean(last.is_exception_approval) ? ' · margin exception signed' : ''}
+                        {tr('Approved by')} {last.reviewer_name ?? tr('a reviewer')} · {formatDateTime(last.decided_at, lang)}
+                        {Boolean(last.is_exception_approval) ? tr(' · margin exception signed') : ''}
                       </p>
                     ) : changesRequested && last ? (
                       <p dir="auto" className="text-xs text-amber-800">
-                        Changes requested by {last.reviewer_name ?? 'a reviewer'}: {last.reason}
+                        {tr('Changes requested by')} {last.reviewer_name ?? tr('a reviewer')}: {last.reason}
                       </p>
                     ) : last && !lastIsCurrent ? (
                       <p className="text-xs text-slate-500">
-                        An earlier decision no longer applies because the document changed.
+                        {tr('An earlier decision no longer applies because the document changed.')}
                       </p>
                     ) : (
-                      <p className="text-xs text-slate-500">Waiting for sign-off</p>
+                      <p className="text-xs text-slate-500">{tr('Waiting for sign-off')}</p>
                     )}
                   </div>
                 </div>
@@ -266,7 +269,7 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
                       disabled={ws.busy || !version}
                       onClick={() => open({ stage, decision: 'changes_requested' })}
                     >
-                      Request changes
+                      {tr('Request changes')}
                     </Button>
                     <Button
                       size="sm"
@@ -274,13 +277,13 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
                       disabled={ws.busy || !version || approved}
                       onClick={() => open({ stage, decision: 'approved' })}
                     >
-                      {approved ? 'Approved' : 'Approve'}
+                      {approved ? tr('Approved') : tr('Approve')}
                     </Button>
                   </div>
                 ) : (
                   !approved && (
                     <span className="text-xs text-slate-500">
-                      Needs: {(STAGE_LABEL[stage] ?? humanize(stage)).toLowerCase()}
+                      {tr('Needs: {0}', tr(STAGE_LABEL[stage] ?? humanize(stage)).toLowerCase())}
                     </span>
                   )
                 )}
@@ -295,18 +298,18 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
         onClose={() => ws.pending !== 'approval' && setDraft(null)}
         title={
           draft?.decision === 'approved'
-            ? `Approve the ${ws.docType} proposal`
-            : `Request changes to the ${ws.docType} proposal`
+            ? tr('Approve the {0} proposal', ws.docType)
+            : tr('Request changes to the {0} proposal', ws.docType)
         }
         description={
           draft
-            ? `You are signing as ${STAGE_LABEL[draft.stage] ?? humanize(draft.stage)}. The decision is recorded in the audit trail with your name and cannot be edited.`
+            ? tr('You are signing as {0}. The decision is recorded in the audit trail with your name and cannot be edited.', tr(STAGE_LABEL[draft.stage] ?? humanize(draft.stage)))
             : undefined
         }
         footer={
           <>
             <Button onClick={() => setDraft(null)} disabled={ws.pending === 'approval'}>
-              Cancel
+              {tr('Cancel')}
             </Button>
             <Button
               type="submit"
@@ -314,14 +317,14 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
               variant={draft?.decision === 'approved' ? 'success' : 'primary'}
               loading={ws.pending === 'approval'}
             >
-              {draft?.decision === 'approved' ? 'Record approval' : 'Request changes'}
+              {draft?.decision === 'approved' ? tr('Record approval') : tr('Request changes')}
             </Button>
           </>
         }
       >
         <form id="approval-form" onSubmit={submit} noValidate className="space-y-4">
           <TextAreaField
-            label={draft?.decision === 'approved' ? 'What did you check?' : 'What needs to change?'}
+            label={draft?.decision === 'approved' ? tr('What did you check?') : tr('What needs to change?')}
             required
             rows={4}
             dir="auto"
@@ -334,8 +337,8 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
             }}
             placeholder={
               draft?.decision === 'approved'
-                ? 'Scope, evidence and terms reviewed against the requirement matrix'
-                : 'Section 3.2 cites an expired reference; replace it'
+                ? tr('Scope, evidence and terms reviewed against the requirement matrix')
+                : tr('Section 3.2 cites an expired reference; replace it')
             }
           />
           {draft?.decision === 'approved' && canException && (
@@ -343,8 +346,8 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
               <CheckboxField
                 checked={exception}
                 onChange={(e) => setException(e.target.checked)}
-                label="Also sign a margin-floor exception"
-                hint="The estimate is below the configured margin floor. Ticking this records that you authorize issuing the commercial proposal at this margin."
+                label={tr('Also sign a margin-floor exception')}
+                hint={tr('The estimate is below the configured margin floor. Ticking this records that you authorize issuing the commercial proposal at this margin.')}
               />
             </div>
           )}
@@ -355,6 +358,7 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
 }
 
 function ExportCard({ ws }: { ws: BidWorkspace }) {
+  const { tr, lang } = useI18n();
   const gate = ws.gate(ws.docType);
   const open = gate.canExportFinal;
   const exportsList = (ws.data.exports ?? []).filter((e) => docTypeOf(e) === ws.docType).slice(0, 5);
@@ -364,25 +368,25 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
     <Card className="space-y-5">
       <CardHeader
         icon={<FileDown className="w-4 h-4" aria-hidden="true" />}
-        title="Export"
-        description="Draft copies are watermarked and can be shared for review. The final copy is released only when every check and approval below is satisfied."
+        title={tr('Export')}
+        description={tr('Draft copies are watermarked and can be shared for review. The final copy is released only when every check and approval below is satisfied.')}
       />
 
       {ws.lastExport && ws.lastExport.docType === ws.docType && (
-        <Alert tone="success" title={`${ws.lastExport.fileName} is ready`}>
-          If the download didn’t start,{' '}
+        <Alert tone="success" title={tr('{0} is ready', ws.lastExport.fileName)}>
+          {tr('If the download didn’t start,')}{' '}
           <a href={ws.lastExport.url} className="font-semibold underline underline-offset-2" download>
-            download it again
+            {tr('download it again')}
           </a>
-          . The link expires shortly.
+          {tr('. The link expires shortly.')}
         </Alert>
       )}
 
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="rounded-lg border border-line p-4 space-y-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Draft copy</h3>
-            <p className="mt-0.5 text-xs text-slate-500">Watermarked “draft”. Available at any time.</p>
+            <h3 className="text-sm font-semibold text-slate-900">{tr('Draft copy')}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">{tr('Watermarked “draft”. Available at any time.')}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -392,7 +396,7 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
               onClick={() => ws.exportDocument('pdf', 'draft_preview', ws.docType)}
               icon={<Download className="w-4 h-4" aria-hidden="true" />}
             >
-              Draft PDF
+              {tr('Draft PDF')}
             </Button>
             <Button
               size="sm"
@@ -401,7 +405,7 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
               onClick={() => ws.exportDocument('docx', 'draft_preview', ws.docType)}
               icon={<Download className="w-4 h-4" aria-hidden="true" />}
             >
-              Draft DOCX
+              {tr('Draft DOCX')}
             </Button>
           </div>
         </div>
@@ -414,11 +418,11 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
               <Lock className="w-4 h-4 mt-0.5 text-slate-400 shrink-0" aria-hidden="true" />
             )}
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Final copy</h3>
+              <h3 className="text-sm font-semibold text-slate-900">{tr('Final copy')}</h3>
               <p className={cx('mt-0.5 text-xs', open ? 'text-emerald-800' : 'text-slate-500')}>
                 {open
-                  ? 'All approvals are in place for the current version.'
-                  : 'Locked until the items below are resolved.'}
+                  ? tr('All approvals are in place for the current version.')
+                  : tr('Locked until the items below are resolved.')}
               </p>
             </div>
           </div>
@@ -431,7 +435,7 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
               onClick={() => ws.exportDocument('pdf', 'final', ws.docType)}
               icon={<Download className="w-4 h-4" aria-hidden="true" />}
             >
-              Final PDF
+              {tr('Final PDF')}
             </Button>
             <Button
               size="sm"
@@ -441,23 +445,23 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
               onClick={() => ws.exportDocument('docx', 'final', ws.docType)}
               icon={<Download className="w-4 h-4" aria-hidden="true" />}
             >
-              Final DOCX
+              {tr('Final DOCX')}
             </Button>
           </div>
           {open && !ws.can.exportFinal && (
-            <p className="text-xs text-slate-600">Your role cannot export the final copy.</p>
+            <p className="text-xs text-slate-600">{tr('Your role cannot export the final copy.')}</p>
           )}
         </div>
       </div>
 
       {!open && (gate.reasons ?? []).length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">What is blocking the final copy</h3>
+          <h3 className="text-sm font-semibold text-slate-900">{tr('What is blocking the final copy')}</h3>
           <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
             {gate.reasons.map((reason, i) => (
               <li key={i} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-2.5">
                 <span dir="auto" className="text-[13px] text-slate-800 min-w-0">
-                  {prettyReason(reason)}
+                  {tr(prettyReason(reason))}
                 </span>
                 <FixLink ws={ws} step={stepForReason(reason)} docType={ws.docType} />
               </li>
@@ -468,17 +472,17 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
 
       {exportsList.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">Recent exports</h3>
+          <h3 className="text-sm font-semibold text-slate-900">{tr('Recent exports')}</h3>
           <ul className="mt-2 divide-y divide-line text-[13px]">
             {exportsList.map((exp) => (
               <li key={exp.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="flex items-center gap-2">
                   <Badge tone={Boolean(exp.is_draft_watermark) ? 'neutral' : 'success'}>
-                    {Boolean(exp.is_draft_watermark) ? 'Draft' : 'Final'}
+                    {Boolean(exp.is_draft_watermark) ? tr('Draft') : tr('Final')}
                   </Badge>
                   <span className="text-slate-800">{exp.format.toUpperCase()}</span>
                 </span>
-                <span className="text-xs text-slate-500 nums">{formatDateTime(exp.created_at)}</span>
+                <span className="text-xs text-slate-500 nums">{formatDateTime(exp.created_at, lang)}</span>
               </li>
             ))}
           </ul>
@@ -489,13 +493,14 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
 }
 
 export function ReviewTab({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const tech = ws.gate('technical');
   const comm = ws.gate('commercial');
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented<DocType>
-          label="Document under review"
+          label={tr('Document under review')}
           value={ws.docType}
           onChange={ws.setDocType}
           options={[
@@ -503,7 +508,7 @@ export function ReviewTab({ ws }: { ws: BidWorkspace }) {
               key: 'technical',
               label: (
                 <>
-                  {DOC_LABEL.technical}
+                  {tr(DOC_LABEL.technical)}
                   <span className="text-xs text-slate-500 nums">
                     {tech.approvedStages.length}/{tech.requiredStages.length}
                   </span>
@@ -514,7 +519,7 @@ export function ReviewTab({ ws }: { ws: BidWorkspace }) {
               key: 'commercial',
               label: (
                 <>
-                  {DOC_LABEL.commercial}
+                  {tr(DOC_LABEL.commercial)}
                   <span className="text-xs text-slate-500 nums">
                     {comm.approvedStages.length}/{comm.requiredStages.length}
                   </span>
@@ -523,7 +528,7 @@ export function ReviewTab({ ws }: { ws: BidWorkspace }) {
             },
           ]}
         />
-        <p className="text-[13px] text-slate-600">Each document is checked, approved and exported on its own.</p>
+        <p className="text-[13px] text-slate-600">{tr('Each document is checked, approved and exported on its own.')}</p>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-5 items-start">

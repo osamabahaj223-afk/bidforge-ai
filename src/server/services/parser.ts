@@ -2,7 +2,13 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import ExcelJS from 'exceljs';
 import { getConfig } from '../config';
-import { createConfiguredOcrAdapter, type OcrAdapter } from './ocr';
+import { createConfiguredOcrAdapter, type OcrAdapter, type OcrPageResult } from './ocr';
+import {
+  assessTextQuality,
+  isManualReviewMarker,
+  manualReviewMarker,
+  type PageTextQuality,
+} from './text-quality';
 
 export type { OcrAdapter };
 
@@ -10,6 +16,26 @@ export interface ParsedPage {
   page: number;
   text: string;
   requiresManualReview?: boolean;
+  /** Where the text came from: the file's own text, OCR, or nothing usable (manual review). */
+  source?: 'text-layer' | 'ocr' | 'none';
+  /** good: usable; low: OCR was unsure, check against the original; unreadable: no usable text. */
+  quality?: PageTextQuality;
+  /** 0..1, for pages read with OCR. */
+  ocrConfidence?: number;
+  ocrProvider?: string;
+  /** Main script of the page text: arabic, latin, mixed or none. */
+  language?: string;
+  note?: string;
+}
+
+/** What OCR did for one file, for the upload notice and the file list. */
+export interface OcrSummary {
+  provider: string;
+  ocrPages: number;
+  lowConfidencePages: number[];
+  unreadablePages: number[];
+  /** Scanned pages beyond MAX_OCR_PAGES, left for manual review. */
+  pagesOverLimit: number;
 }
 
 export interface ParsedTable {
@@ -44,6 +70,7 @@ export interface DocumentParseResult {
   ocrUsed: boolean;
   ocrNote?: string;
   requiresManualReview?: boolean;
+  ocr?: OcrSummary;
   tables?: ParsedTable[];
   sheets?: ParsedSheet[];
   archiveEntries?: Array<{ name: string; result: DocumentParseResult }>;
@@ -142,6 +169,57 @@ function extractDocxTablesAndParagraphs(docXml: string): { lines: string[]; tabl
   return { lines, tables };
 }
 
+async function readPageWithOcr(
+  adapter: OcrAdapter,
+  pageNumber: number,
+  buffer: Buffer,
+  mimeType: string
+): Promise<ParsedPage> {
+  const meta: OcrPageResult = adapter.extractWithMetadata
+    ? await adapter.extractWithMetadata(pageNumber, buffer, mimeType)
+    : {
+        text: await adapter.extractScannedPage(pageNumber, buffer, mimeType),
+        confidence: 0,
+        requiresManualReview: true,
+        provider: adapter.name,
+      };
+  const base = { page: pageNumber, ocrConfidence: meta.confidence, ocrProvider: meta.provider, note: meta.note };
+  if (isManualReviewMarker(meta.text)) {
+    return { ...base, text: meta.text.trim(), requiresManualReview: true, source: 'none', quality: 'unreadable' };
+  }
+  // Every engine's output gets the same check, so garbled or near-empty OCR text never reaches
+  // the requirement extractor or the agents as if it were real tender wording.
+  const q = assessTextQuality(meta.text);
+  if (!q.usable) {
+    return {
+      ...base,
+      text: manualReviewMarker(pageNumber, `OCR text was not usable (${q.problems.join(', ')}). Check the original page and transcribe it by hand.`),
+      requiresManualReview: true,
+      source: 'none',
+      quality: 'unreadable',
+    };
+  }
+  const low = meta.requiresManualReview;
+  return { ...base, text: q.text, requiresManualReview: low, source: 'ocr', quality: low ? 'low' : 'good', language: meta.language };
+}
+
+function summarizeOcr(pages: ParsedPage[], provider: string, pagesOverLimit: number): OcrSummary | undefined {
+  const ocrTried = pages.filter((p) => p.source === 'ocr' || p.ocrProvider);
+  if (ocrTried.length === 0 && pagesOverLimit === 0) return undefined;
+  return {
+    provider: ocrTried.find((p) => p.ocrProvider)?.ocrProvider ?? provider,
+    ocrPages: pages.filter((p) => p.source === 'ocr').length,
+    lowConfidencePages: pages.filter((p) => p.quality === 'low').map((p) => p.page),
+    unreadablePages: pages.filter((p) => p.quality === 'unreadable').map((p) => p.page),
+    pagesOverLimit,
+  };
+}
+
+function ocrNoteFor(summary: OcrSummary | undefined): string | undefined {
+  if (!summary) return undefined;
+  return `OCR adapter used: ${summary.provider}`;
+}
+
 export async function parseDocumentBuffer(
   extension: '.pdf' | '.docx' | '.xlsx' | '.txt' | '.zip' | '.png' | '.jpg' | '.jpeg' | '.tiff',
   buffer: Buffer,
@@ -164,19 +242,14 @@ export async function parseDocumentBuffer(
       '.jpeg': 'image/jpeg',
       '.tiff': 'image/tiff',
     };
-    const meta = ocrAdapter.extractWithMetadata
-      ? await ocrAdapter.extractWithMetadata(1, buffer, mimeMap[extension])
-      : {
-          text: await ocrAdapter.extractScannedPage(1, buffer, mimeMap[extension]),
-          confidence: 0,
-          requiresManualReview: true,
-          provider: ocrAdapter.name,
-        };
+    const page = await readPageWithOcr(ocrAdapter, 1, buffer, mimeMap[extension]!);
+    const ocr = summarizeOcr([page], ocrAdapter.name, 0);
     return {
-      pages: [{ page: 1, text: meta.text, requiresManualReview: meta.requiresManualReview }],
+      pages: [page],
       ocrUsed: true,
-      ocrNote: `OCR adapter used: ${meta.provider}`,
-      requiresManualReview: meta.requiresManualReview,
+      ocrNote: ocrNoteFor(ocr),
+      ocr,
+      requiresManualReview: Boolean(page.requiresManualReview),
     };
   }
 
@@ -224,10 +297,14 @@ export async function parseDocumentBuffer(
       if (subResult.tables) combinedTables.push(...subResult.tables);
       if (subResult.sheets) combinedSheets.push(...subResult.sheets);
       for (const p of subResult.pages) {
+        const archivePage = pageCounter++;
         combinedPages.push({
-          page: pageCounter++,
-          text: `[Archive File: ${normalized} | Page ${p.page}]\n${p.text}`,
-          requiresManualReview: p.requiresManualReview,
+          ...p,
+          page: archivePage,
+          // A page with no usable text keeps its marker first, so every reader still skips it.
+          text: isManualReviewMarker(p.text)
+            ? `${manualReviewMarker(archivePage, `(${normalized}, page ${p.page})`)} ${p.text.replace(/^\[MANUAL_REVIEW_REQUIRED page=\d+\]\s*/, '')}`
+            : `[Archive File: ${normalized} | Page ${p.page}]\n${p.text}`,
         });
       }
     }
@@ -352,31 +429,44 @@ export async function parseDocumentBuffer(
   const { text: pageTexts } = await extractText(pdf, { mergePages: false });
   const pages: ParsedPage[] = [];
   let ocrUsed = false;
-  let requiresManualReview = false;
+  let ocrCount = 0;
+  let pagesOverLimit = 0;
 
   for (let i = 0; i < totalPages; i++) {
+    const pageNumber = i + 1;
     const rawPageText = (Array.isArray(pageTexts) ? pageTexts[i] : '') ?? '';
-    const trimmed = rawPageText.trim();
-    if (trimmed.length === 0) {
-      ocrUsed = true;
-      if (ocrAdapter.extractWithMetadata) {
-        const meta = await ocrAdapter.extractWithMetadata(i + 1, buffer, 'application/pdf');
-        if (meta.requiresManualReview) requiresManualReview = true;
-        pages.push({ page: i + 1, text: meta.text, requiresManualReview: meta.requiresManualReview });
-      } else {
-        const ocrText = await ocrAdapter.extractScannedPage(i + 1, buffer);
-        requiresManualReview = true;
-        pages.push({ page: i + 1, text: ocrText, requiresManualReview: true });
-      }
-    } else {
-      pages.push({ page: i + 1, text: trimmed });
+    const layer = assessTextQuality(rawPageText);
+    if (layer.usable) {
+      pages.push({ page: pageNumber, text: layer.text, source: 'text-layer', quality: 'good' });
+      continue;
     }
+
+    // Scanned page, or a text layer that is broken or holds only a stamp or page number.
+    if (ocrCount >= cfg.maxOcrPages) {
+      pagesOverLimit += 1;
+      pages.push({
+        page: pageNumber,
+        text: manualReviewMarker(
+          pageNumber,
+          `This file has more than ${cfg.maxOcrPages} scanned pages, the most read with OCR at once. Split the file or transcribe this page by hand.`
+        ),
+        requiresManualReview: true,
+        source: 'none',
+        quality: 'unreadable',
+      });
+      continue;
+    }
+    ocrUsed = true;
+    ocrCount += 1;
+    pages.push(await readPageWithOcr(ocrAdapter, pageNumber, buffer, 'application/pdf'));
   }
 
+  const ocr = summarizeOcr(pages, ocrAdapter.name, pagesOverLimit);
   return {
     pages,
     ocrUsed,
-    ocrNote: ocrUsed ? `OCR adapter used: ${ocrAdapter.name}` : undefined,
-    requiresManualReview,
+    ocrNote: ocrNoteFor(ocr),
+    ocr,
+    requiresManualReview: pages.some((p) => p.requiresManualReview),
   };
 }

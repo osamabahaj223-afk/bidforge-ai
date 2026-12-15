@@ -1,5 +1,6 @@
 import React from 'react';
 import { cx, humanize } from './cx';
+import { T } from './Translated';
 
 export type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger';
 
@@ -90,7 +91,7 @@ export function StatusPill({ status, className }: { status: string | null | unde
   const key = String(status ?? '').toLowerCase();
   return (
     <Badge tone={STATUS_TONES[key] ?? 'neutral'} dot className={className}>
-      {humanize(key) || 'Unknown'}
+      <T contextKey={`status.${key}`}>{humanize(key) || 'Unknown'}</T>
     </Badge>
   );
 }

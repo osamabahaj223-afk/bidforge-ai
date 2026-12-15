@@ -13,6 +13,7 @@ import { useToast } from '../ui/Toast';
 import { apiErrorText, formatDate, humanize, readJson } from '../ui/cx';
 import type { AdminSettingsBundle, DsrRow } from './types';
 import { OFFLINE_MESSAGE } from './types';
+import { useI18n } from '@/lib/i18n';
 
 type DsrType = 'dsr_export' | 'dsr_delete' | 'incident';
 type DsrAction = 'fulfil' | 'in_progress' | 'rejected' | 'closed';
@@ -52,6 +53,7 @@ export function SettingsPanel({
   settings: AdminSettingsBundle;
   onSaved: (next: AdminSettingsBundle) => Promise<void>;
 }) {
+  const { tr } = useI18n();
   const toast = useToast();
   const provider = settings.providerConfig;
   const retention = settings.retentionPolicy;
@@ -70,7 +72,7 @@ export function SettingsPanel({
   async function save() {
     if (!provider || !retention) return;
     if (!/^\d+(\.\d{1,2})?$/.test(marginFloor) || Number(marginFloor) > 100) {
-      setFloorError('Enter a percentage from 0 to 100, like 22.00.');
+      setFloorError(tr('Enter a percentage from 0 to 100, like 22.00.'));
       return;
     }
     setFloorError(null);
@@ -100,10 +102,10 @@ export function SettingsPanel({
         }),
       });
       if (!res.ok) {
-        toast.error(apiErrorText(await readJson(res), 'We couldn’t save the settings.'));
+        toast.error(apiErrorText(await readJson(res), tr('We couldn’t save the settings.')));
         return;
       }
-      toast.success('Settings saved and recorded in the audit trail.');
+      toast.success(tr('Settings saved and recorded in the audit trail.'));
       const sRes = await fetch('/api/admin/settings');
       if (sRes.ok) await onSaved((await readJson(sRes)) as unknown as AdminSettingsBundle);
     } catch {
@@ -120,72 +122,72 @@ export function SettingsPanel({
     <Card className="space-y-5">
       <CardHeader
         icon={<SlidersHorizontal className="w-4 h-4" aria-hidden="true" />}
-        title="Drafting, margin and retention"
-        description="Workspace-wide controls. Every change is recorded in the audit trail."
+        title={tr('Drafting, margin and retention')}
+        description={tr('Workspace-wide controls. Every change is recorded in the audit trail.')}
       />
 
       {!provider || !retention ? (
-        <Alert tone="warning">Settings for this workspace have not been initialised. Contact your administrator.</Alert>
+        <Alert tone="warning">{tr('Settings for this workspace have not been initialised. Contact your administrator.')}</Alert>
       ) : (
         <>
           <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 rounded-lg bg-slate-50 border border-line p-4 text-[13px]">
             <div>
-              <dt className="text-slate-500">Drafting engine</dt>
+              <dt className="text-slate-500">{tr('Drafting engine')}</dt>
               <dd className="font-medium text-slate-900">{providerLabel(provider.provider_type)}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Sending content to an external model</dt>
+              <dt className="text-slate-500">{tr('Sending content to an external model')}</dt>
               <dd className="font-medium text-slate-900">
-                {Boolean(provider.allow_external_inference) ? 'Allowed' : 'Not allowed'}
+                {Boolean(provider.allow_external_inference) ? tr('Allowed') : tr('Not allowed')}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Processing region (as configured)</dt>
+              <dt className="text-slate-500">{tr('Processing region (as configured)')}</dt>
               <dd className="font-medium text-slate-900">{provider.data_region}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Retention (source · derived · exports)</dt>
+              <dt className="text-slate-500">{tr('Retention (source · derived · exports)')}</dt>
               <dd className="font-medium text-slate-900 nums">
-                {retention.source_days} · {retention.derived_days} · {retention.export_days} days
+                {retention.source_days} · {retention.derived_days} · {retention.export_days} {tr('days')}
               </dd>
             </div>
           </dl>
 
           <div className="grid md:grid-cols-[14rem_minmax(0,1fr)] gap-x-8 gap-y-5">
             <TextField
-              label="Gross margin floor %"
+              label={tr('Gross margin floor %')}
               inputMode="decimal"
               value={marginFloor}
               error={floorError}
               onChange={(e) => setMarginFloor(e.target.value)}
               inputClassName="nums"
-              hint="A commercial policy of this workspace, not a statutory rule."
+              hint={tr('A commercial policy of this workspace, not a statutory rule.')}
             />
             <div className="space-y-4">
               <CheckboxField
                 checked={killSwitch}
                 onChange={(e) => setKillSwitch(e.target.checked)}
-                label="Pause requirement extraction and drafting"
-                hint="A stop switch for the whole workspace. Existing drafts stay readable and editable by hand."
+                label={tr('Pause requirement extraction and drafting')}
+                hint={tr('A stop switch for the whole workspace. Existing drafts stay readable and editable by hand.')}
               />
               <CheckboxField
                 checked={legalHold}
                 onChange={(e) => setLegalHold(e.target.checked)}
-                label="Legal hold"
-                hint="While on, deletion requests are refused so records are preserved."
+                label={tr('Legal hold')}
+                hint={tr('While on, deletion requests are refused so records are preserved.')}
               />
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-3">
-            {dirty && <p className="text-[13px] text-amber-800">You have unsaved changes.</p>}
+            {dirty && <p className="text-[13px] text-amber-800">{tr('You have unsaved changes.')}</p>}
             <Button
               variant="primary"
               loading={saving}
               disabled={!dirty}
               onClick={() => (turningKillOn ? setConfirmKill(true) : void save())}
             >
-              Save settings
+              {tr('Save settings')}
             </Button>
           </div>
         </>
@@ -193,16 +195,15 @@ export function SettingsPanel({
 
       <ConfirmDialog
         open={confirmKill}
-        title="Pause extraction and drafting?"
-        confirmLabel="Pause and save"
+        title={tr('Pause extraction and drafting?')}
+        confirmLabel={tr('Pause and save')}
         tone="danger"
         busy={saving}
         onCancel={() => setConfirmKill(false)}
         onConfirm={() => void save()}
       >
         <p>
-          Nobody in this workspace will be able to extract requirements from uploads or generate drafts until an
-          administrator turns this off again.
+          {tr('Nobody in this workspace will be able to extract requirements from uploads or generate drafts until an administrator turns this off again.')}
         </p>
       </ConfirmDialog>
     </Card>
@@ -216,6 +217,7 @@ export function PrivacyRegisterPanel({
   records: DsrRow[];
   onChanged: (next: DsrRow[]) => Promise<void>;
 }) {
+  const { tr, lang } = useI18n();
   const toast = useToast();
   const [type, setType] = useState<DsrType>('dsr_export');
   const [subject, setSubject] = useState('');
@@ -248,7 +250,7 @@ export function PrivacyRegisterPanel({
     e.preventDefault();
     if (!target) return;
     if (note.trim().length < 3) {
-      setNoteError('Add a short note on what was done or decided (at least 3 characters).');
+      setNoteError(tr('Add a short note on what was done or decided (at least 3 characters).'));
       return;
     }
     setSaving(true);
@@ -261,7 +263,7 @@ export function PrivacyRegisterPanel({
       });
       const out = await readJson(res);
       if (!res.ok) {
-        setActionError(apiErrorText(out, 'We couldn’t update the record.'));
+        setActionError(apiErrorText(out, tr('We couldn’t update the record.')));
         return;
       }
       if (out.export) {
@@ -269,7 +271,7 @@ export function PrivacyRegisterPanel({
         const blob = new Blob([JSON.stringify(out.export, null, 2)], { type: 'application/json' });
         setExportFile({ url: URL.createObjectURL(blob), name: `data-export-${target.id}.json` });
       }
-      toast.success(`Record updated: ${humanize(String(out.status ?? action)).toLowerCase()}.`);
+      toast.success(tr('Record updated: {0}.', tr(humanize(String(out.status ?? action))).toLowerCase()));
       setTarget(null);
       await reload();
     } catch {
@@ -282,7 +284,7 @@ export function PrivacyRegisterPanel({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (subject.trim().length < 3) {
-      setError(type === 'incident' ? 'Enter an incident reference.' : 'Enter the email or reference of the person making the request.');
+      setError(type === 'incident' ? tr('Enter an incident reference.') : tr('Enter the email or reference of the person making the request.'));
       return;
     }
     setError(null);
@@ -294,15 +296,15 @@ export function PrivacyRegisterPanel({
         body: JSON.stringify({ recordType: type, subjectRef: subject.trim(), notes: 'Logged via Admin Console' }),
       });
       if (!res.ok) {
-        toast.error(apiErrorText(await readJson(res), 'We couldn’t log the record.'));
+        toast.error(apiErrorText(await readJson(res), tr('We couldn’t log the record.')));
         return;
       }
       const created = await readJson(res);
       setSubject('');
       toast.success(
         created.status === 'blocked_legal_hold'
-          ? 'Record logged. It is blocked while the legal hold is active.'
-          : 'Record logged. Fulfil it or record progress from the list below.'
+          ? tr('Record logged. It is blocked while the legal hold is active.')
+          : tr('Record logged. Fulfil it or record progress from the list below.')
       );
       await reload();
     } catch {
@@ -316,18 +318,18 @@ export function PrivacyRegisterPanel({
     <Card className="space-y-5">
       <CardHeader
         icon={<ClipboardList className="w-4 h-4" aria-hidden="true" />}
-        title="Privacy requests and incidents"
-        description="A register of data subject requests and incidents. Logging a record only tracks it. Fulfilling an export or deletion request acts on the workspace account named in the request; personal data inside uploaded documents is handled by removing those files."
+        title={tr('Privacy requests and incidents')}
+        description={tr('A register of data subject requests and incidents. Logging a record only tracks it. Fulfilling an export or deletion request acts on the workspace account named in the request; personal data inside uploaded documents is handled by removing those files.')}
       />
 
       <form onSubmit={submit} noValidate className="grid sm:grid-cols-[16rem_minmax(0,1fr)_auto] gap-3 items-start">
-        <SelectField label="Record type" value={type} onChange={(e) => setType(e.target.value as DsrType)}>
-          <option value="dsr_export">{RECORD_LABEL.dsr_export}</option>
-          <option value="dsr_delete">{RECORD_LABEL.dsr_delete}</option>
-          <option value="incident">{RECORD_LABEL.incident}</option>
+        <SelectField label={tr('Record type')} value={type} onChange={(e) => setType(e.target.value as DsrType)}>
+          <option value="dsr_export">{tr(RECORD_LABEL.dsr_export)}</option>
+          <option value="dsr_delete">{tr(RECORD_LABEL.dsr_delete)}</option>
+          <option value="incident">{tr(RECORD_LABEL.incident)}</option>
         </SelectField>
         <TextField
-          label={type === 'incident' ? 'Incident reference' : 'Person’s email or reference'}
+          label={type === 'incident' ? tr('Incident reference') : tr('Person’s email or reference')}
           required
           value={subject}
           error={error}
@@ -337,7 +339,7 @@ export function PrivacyRegisterPanel({
           }}
         />
         <Button type="submit" variant="primary" loading={saving} className="sm:mt-[1.6875rem]">
-          Log record
+          {tr('Log record')}
         </Button>
       </form>
 
@@ -345,25 +347,25 @@ export function PrivacyRegisterPanel({
         <EmptyState
           compact
           icon={<ClipboardList className="w-5 h-5" aria-hidden="true" />}
-          title="No requests or incidents logged"
-          description="Records you log appear here with their status."
+          title={tr('No requests or incidents logged')}
+          description={tr('Records you log appear here with their status.')}
         />
       ) : (
         <ul className="divide-y divide-line rounded-lg border border-line">
           {records.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-2.5">
               <div className="min-w-0">
-                <p className="text-[13px] font-medium text-slate-900">{RECORD_LABEL[d.record_type] ?? humanize(d.record_type)}</p>
+                <p className="text-[13px] font-medium text-slate-900">{tr(RECORD_LABEL[d.record_type] ?? humanize(d.record_type))}</p>
                 <p dir="auto" className="text-xs text-slate-500 break-all">
                   {d.subject_ref}
-                  {d.created_at ? ` · ${formatDate(d.created_at)}` : ''}
+                  {d.created_at ? ` · ${formatDate(d.created_at, lang)}` : ''}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <StatusPill status={d.status} />
                 {OPEN_STATUSES.has(d.status) && (
                   <Button size="sm" onClick={() => openUpdate(d)}>
-                    Update
+                    {tr('Update')}
                   </Button>
                 )}
               </div>
@@ -375,7 +377,7 @@ export function PrivacyRegisterPanel({
       {exportFile && (
         <Alert
           tone="success"
-          title="The data export is ready"
+          title={tr('The data export is ready')}
           action={
             <a
               href={exportFile.url}
@@ -383,24 +385,23 @@ export function PrivacyRegisterPanel({
               className="inline-flex items-center gap-1.5 h-8 px-3 rounded-control border border-line-strong bg-surface text-[13px] font-semibold text-slate-800 shadow-card hover:bg-slate-50"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
-              Download JSON
+              {tr('Download JSON')}
             </a>
           }
         >
-          It contains personal data. Deliver it to the person through a secure channel. The file is kept only in this
-          browser tab.
+          {tr('It contains personal data. Deliver it to the person through a secure channel. The file is kept only in this browser tab.')}
         </Alert>
       )}
 
       <Dialog
         open={target !== null}
         onClose={() => !saving && setTarget(null)}
-        title="Update record"
-        description={target ? `${RECORD_LABEL[target.record_type] ?? humanize(target.record_type)} · ${target.subject_ref}` : undefined}
+        title={tr('Update record')}
+        description={target ? `${tr(RECORD_LABEL[target.record_type] ?? humanize(target.record_type))} · ${target.subject_ref}` : undefined}
         footer={
           <>
             <Button onClick={() => setTarget(null)} disabled={saving}>
-              Cancel
+              {tr('Cancel')}
             </Button>
             <Button
               type="submit"
@@ -408,7 +409,7 @@ export function PrivacyRegisterPanel({
               variant={action === 'fulfil' && target?.record_type === 'dsr_delete' ? 'danger' : 'primary'}
               loading={saving}
             >
-              {action === 'fulfil' && target?.record_type === 'dsr_delete' ? 'Erase account' : ACTION_LABEL[action]}
+              {action === 'fulfil' && target?.record_type === 'dsr_delete' ? tr('Erase account') : tr(ACTION_LABEL[action])}
             </Button>
           </>
         }
@@ -417,28 +418,27 @@ export function PrivacyRegisterPanel({
           <form id="dsr-update-form" onSubmit={submitUpdate} noValidate className="space-y-5">
             {actionError && <Alert tone="danger">{actionError}</Alert>}
             <SelectField
-              label="Action"
+              label={tr('Action')}
               value={action}
               onChange={(e) => setAction(e.target.value as DsrAction)}
               hint={action === 'fulfil' ? fulfilHelp(target.record_type) : undefined}
             >
               {target.record_type !== 'incident' && target.status !== 'blocked_legal_hold' && (
                 <option value="fulfil">
-                  {target.record_type === 'dsr_delete' ? 'Fulfil: erase the account' : 'Fulfil: export the data'}
+                  {target.record_type === 'dsr_delete' ? tr('Fulfil: erase the account') : tr('Fulfil: export the data')}
                 </option>
               )}
-              <option value="in_progress">{ACTION_LABEL.in_progress}</option>
-              <option value="rejected">{ACTION_LABEL.rejected}</option>
-              <option value="closed">{ACTION_LABEL.closed}</option>
+              <option value="in_progress">{tr(ACTION_LABEL.in_progress)}</option>
+              <option value="rejected">{tr(ACTION_LABEL.rejected)}</option>
+              <option value="closed">{tr(ACTION_LABEL.closed)}</option>
             </SelectField>
             {action === 'fulfil' && target.record_type === 'dsr_delete' && (
-              <Alert tone="danger" title="This permanently erases the account">
-                The person will no longer be able to sign in and their personal details are removed. Audit entries
-                are kept without their identity.
+              <Alert tone="danger" title={tr('This permanently erases the account')}>
+                {tr('The person will no longer be able to sign in and their personal details are removed. Audit entries are kept without their identity.')}
               </Alert>
             )}
             <TextAreaField
-              label="Note"
+              label={tr('Note')}
               required
               rows={3}
               dir="auto"
@@ -449,7 +449,7 @@ export function PrivacyRegisterPanel({
                 setNote(e.target.value);
                 if (noteError) setNoteError(null);
               }}
-              hint="Recorded with the request and in the audit trail."
+              hint={tr('Recorded with the request and in the audit trail.')}
             />
           </form>
         )}

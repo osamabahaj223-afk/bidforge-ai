@@ -13,6 +13,7 @@ import type { EstimateLine, RateRole } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
 import { NormalizedBoqPanel } from './NormalizedBoqPanel';
 import { CommercialScenariosPanel } from './CommercialScenariosPanel';
+import { useI18n } from '@/lib/i18n';
 
 const DECIMAL = /^\d+(\.\d{1,4})?$/;
 const UNITS = ['day', 'hour', 'unit', 'milestone'];
@@ -102,6 +103,7 @@ function Figure({
 }
 
 export function EstimateTab({ ws }: { ws: BidWorkspace }) {
+  const { tr, lang } = useI18n();
   const { bid, data } = ws;
   const estimate = data.estimate ?? null;
   const readOnly = !ws.can.estimate;
@@ -167,8 +169,8 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
         <Card className="space-y-5">
           <CardHeader
             icon={<Calculator className="w-4 h-4" aria-hidden="true" />}
-            title={`Estimate (${bid.currency})`}
-            description="Enter quantities and rates. Totals, tax and margin are calculated on the server with exact decimal arithmetic when you save. For roles on the approved rate card, the server uses the rate card’s cost."
+            title={tr('Estimate ({0})', bid.currency)}
+            description={tr('Enter quantities and rates. Totals, tax and margin are calculated on the server with exact decimal arithmetic when you save. For roles on the approved rate card, the server uses the rate card’s cost.')}
             actions={
               !readOnly && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -178,10 +180,10 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                     disabled={ws.busy}
                     loading={ws.pending === 'boq'}
                   >
-                    Load BOQ from docs
+                    {tr('Load BOQ from docs')}
                   </Button>
                   <Button onClick={addLine} disabled={ws.busy} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
-                    Add line
+                    {tr('Add line')}
                   </Button>
                 </div>
               )
@@ -190,7 +192,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
 
           {readOnly && (
             <Alert tone="info">
-              Your role can view the estimate. A bid owner, commercial reviewer or administrator can change it.
+              {tr('Your role can view the estimate. A bid owner, commercial reviewer or administrator can change it.')}
             </Alert>
           )}
 
@@ -198,12 +200,12 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
             <EmptyState
               compact
               icon={<Calculator className="w-5 h-5" aria-hidden="true" />}
-              title="No line items"
-              description="Add at least one role or deliverable to price this bid."
+              title={tr('No line items')}
+              description={tr('Add at least one role or deliverable to price this bid.')}
               action={
                 !readOnly ? (
                   <Button variant="primary" onClick={addLine} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
-                    Add the first line
+                    {tr('Add the first line')}
                   </Button>
                 ) : undefined
               }
@@ -215,13 +217,13 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                 aria-hidden="true"
                 className="hidden lg:grid grid-cols-[minmax(0,2.2fr)_5rem_6rem_7.5rem_7.5rem_5rem_minmax(0,1.6fr)_2.25rem] gap-2 px-1 pb-2 text-xs font-medium text-slate-500"
               >
-                <span>Role or item</span>
-                <span className="text-end">Quantity</span>
-                <span>Unit</span>
-                <span className="text-end">Sell rate</span>
-                <span className="text-end">Cost rate</span>
-                <span className="text-end">Discount %</span>
-                <span>Scope reference</span>
+                <span>{tr('Role or item')}</span>
+                <span className="text-end">{tr('Quantity')}</span>
+                <span>{tr('Unit')}</span>
+                <span className="text-end">{tr('Sell rate')}</span>
+                <span className="text-end">{tr('Cost rate')}</span>
+                <span className="text-end">{tr('Discount %')}</span>
+                <span>{tr('Scope reference')}</span>
                 <span />
               </div>
               <ul className="space-y-3 lg:space-y-2">
@@ -236,7 +238,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                       <div className="col-span-2 sm:col-span-4 lg:col-span-1 space-y-1.5">
                         <Cell
                           id={`li-${item.id}-name`}
-                          label={`Line ${n}: role or item`}
+                          label={tr('Line {0}: role or item', n)}
                           value={item.roleName}
                           error={errs.roleName}
                           onChange={(v) => update(idx, { roleName: v })}
@@ -247,7 +249,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                         {ws.rateRoles.length > 0 && !readOnly && (
                           <>
                             <label htmlFor={`li-${item.id}-role`} className="sr-only">
-                              Line {n}: fill from rate card
+                              {tr('Line')} {n}{tr(': fill from rate card')}
                             </label>
                             <select
                               id={`li-${item.id}-role`}
@@ -256,10 +258,10 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                               onChange={(e) => applyRole(idx, e.target.value)}
                               className="block w-auto max-w-full bg-transparent text-xs text-brand-700 underline underline-offset-2 hover:text-brand-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 rounded"
                             >
-                              <option value="">Fill from rate card…</option>
+                              <option value="">{tr('Fill from rate card…')}</option>
                               {ws.rateRoles.map((r) => (
                                 <option key={r.roleCode} value={r.roleCode}>
-                                  {r.roleName} ({formatAmount(r.unitSellRate)} per {r.unit || 'day'})
+                                  {r.roleName} ({formatAmount(r.unitSellRate)} {tr('per')} {r.unit || tr('day')})
                                 </option>
                               ))}
                             </select>
@@ -268,7 +270,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                       </div>
                       <Cell
                         id={`li-${item.id}-qty`}
-                        label={`Line ${n}: quantity`}
+                        label={tr('Line {0}: quantity', n)}
                         value={item.quantity}
                         error={errs.quantity}
                         onChange={(v) => update(idx, { quantity: v })}
@@ -276,7 +278,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                       />
                       <div>
                         <label htmlFor={`li-${item.id}-unit`} className="block text-xs font-medium text-slate-600 mb-1 lg:sr-only">
-                          Line {n}: unit
+                          {tr('Line')} {n}{tr(': unit')}
                         </label>
                         <select
                           id={`li-${item.id}-unit`}
@@ -294,7 +296,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                       </div>
                       <Cell
                         id={`li-${item.id}-sell`}
-                        label={`Line ${n}: sell rate`}
+                        label={tr('Line {0}: sell rate', n)}
                         value={item.unitSellRate}
                         error={errs.unitSellRate}
                         onChange={(v) => update(idx, { unitSellRate: v })}
@@ -303,24 +305,24 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                       <div>
                         <Cell
                           id={`li-${item.id}-cost`}
-                          label={`Line ${n}: cost rate`}
+                          label={tr('Line {0}: cost rate', n)}
                           value={item.unitCostRate}
                           error={errs.unitCostRate}
                           onChange={(v) => update(idx, { unitCostRate: v, costSource: undefined })}
                           disabled={disabled}
                         />
                         {item.costSource === 'rate_card' && (
-                          <p className="mt-1 text-xs text-slate-500 lg:text-end">From rate card</p>
+                          <p className="mt-1 text-xs text-slate-500 lg:text-end">{tr('From rate card')}</p>
                         )}
                         {item.costSource === 'manual' && (
                           <p className="mt-1 text-xs font-medium text-amber-800 lg:text-end">
-                            Manual cost: needs executive exception
+                            {tr('Manual cost: needs executive exception')}
                           </p>
                         )}
                       </div>
                       <Cell
                         id={`li-${item.id}-disc`}
-                        label={`Line ${n}: discount %`}
+                        label={tr('Line {0}: discount %', n)}
                         value={item.discountPct}
                         error={errs.discountPct}
                         onChange={(v) => update(idx, { discountPct: v })}
@@ -329,7 +331,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                       <Cell
                         id={`li-${item.id}-ref`}
                         className="col-span-2 sm:col-span-3 lg:col-span-1"
-                        label={`Line ${n}: scope reference`}
+                        label={tr('Line {0}: scope reference', n)}
                         value={item.sourceRef}
                         onChange={(v) => update(idx, { sourceRef: v })}
                         disabled={disabled}
@@ -342,8 +344,8 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                             size="sm"
                             variant="ghost"
                             iconOnly
-                            aria-label={`Remove line ${n}${item.roleName ? `: ${item.roleName}` : ''}`}
-                            title="Remove line"
+                            aria-label={tr('Remove line {0}{1}', n, item.roleName ? `: ${item.roleName}` : '')}
+                            title={tr('Remove line')}
                             disabled={ws.busy || ws.lineItems.length === 1}
                             onClick={() => ws.setLineItems(ws.lineItems.filter((_, i) => i !== idx))}
                             icon={<Trash2 className="w-4 h-4" aria-hidden="true" />}
@@ -359,34 +361,34 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
 
           <div className="grid md:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] gap-4 pt-5 border-t border-line">
             <TextField
-              label="Overall discount %"
+              label={tr('Overall discount %')}
               inputMode="decimal"
               value={ws.overallDiscountPct}
               disabled={disabled}
               error={showErrors ? discountError : undefined}
               onChange={(e) => ws.setOverallDiscountPct(e.target.value)}
               inputClassName="nums"
-              hint="Applied after line discounts."
+              hint={tr('Applied after line discounts.')}
             />
             <TextAreaField
-              label="Assumptions"
+              label={tr('Assumptions')}
               rows={3}
               dir="auto"
               maxLength={5000}
               value={ws.assumptions}
               disabled={disabled}
               onChange={(e) => ws.setAssumptions(e.target.value)}
-              placeholder="What the price depends on, e.g. client provides staging access within 5 business days"
+              placeholder={tr('What the price depends on, e.g. client provides staging access within 5 business days')}
             />
             <TextAreaField
-              label="Exclusions"
+              label={tr('Exclusions')}
               rows={3}
               dir="auto"
               maxLength={5000}
               value={ws.exclusions}
               disabled={disabled}
               onChange={(e) => ws.setExclusions(e.target.value)}
-              placeholder="What the price does not cover, e.g. third-party licences, hardware, travel"
+              placeholder={tr('What the price does not cover, e.g. third-party licences, hardware, travel')}
             />
           </div>
 
@@ -394,11 +396,11 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
             <div className="flex flex-wrap items-center justify-end gap-3">
               {showErrors && hasErrors && (
                 <p role="alert" className="text-[13px] font-medium text-red-700">
-                  Fix the highlighted fields, then calculate again.
+                  {tr('Fix the highlighted fields, then calculate again.')}
                 </p>
               )}
               {ws.estimateDirty && estimate && !hasErrors && (
-                <p className="text-[13px] text-amber-800">The figures below are from the last saved calculation.</p>
+                <p className="text-[13px] text-amber-800">{tr('The figures below are from the last saved calculation.')}</p>
               )}
               <Button
                 type="submit"
@@ -406,7 +408,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                 loading={ws.pending === 'estimate'}
                 disabled={ws.busy || ws.lineItems.length === 0}
               >
-                Calculate and save
+                {tr('Calculate and save')}
               </Button>
             </div>
           )}
@@ -417,9 +419,9 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
         <section aria-labelledby="estimate-result" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="estimate-result" className="text-base font-semibold tracking-tight text-slate-900">
-              Calculated result
+              {tr('Calculated result')}
             </h2>
-            <p className="text-xs text-slate-500 nums">Last calculated {formatDateTime(estimate.updated_at)}</p>
+            <p className="text-xs text-slate-500 nums">{tr('Last calculated')} {formatDateTime(estimate.updated_at, lang)}</p>
           </div>
 
           {Boolean(estimate.below_floor) && (
@@ -427,60 +429,59 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
               tone={commGate.hasSignedMarginException ? 'warning' : 'danger'}
               title={
                 commGate.hasSignedMarginException
-                  ? 'Below the margin floor, with a signed exception'
-                  : 'Gross margin is below the floor'
+                  ? tr('Below the margin floor, with a signed exception')
+                  : tr('Gross margin is below the floor')
               }
             >
               {commGate.hasSignedMarginException
-                ? `The margin of ${estimate.gross_margin_pct}% is under the ${estimate.margin_floor_pct}% floor. An authorized approver has signed an exception for this version.`
-                : `The margin of ${estimate.gross_margin_pct}% is under the ${estimate.margin_floor_pct}% floor. Final export of the commercial proposal stays blocked until the estimate changes or an executive approver signs a margin exception.`}
+                ? tr('The margin of {0}% is under the {1}% floor. An authorized approver has signed an exception for this version.', estimate.gross_margin_pct, estimate.margin_floor_pct)
+                : tr('The margin of {0}% is under the {1}% floor. Final export of the commercial proposal stays blocked until the estimate changes or an executive approver signs a margin exception.', estimate.gross_margin_pct, estimate.margin_floor_pct)}
             </Alert>
           )}
 
           <Card padded={false} className="overflow-hidden">
             <dl className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-line">
-              <Figure label="Subtotal" currency={bid.currency} value={formatAmount(estimate.subtotal)} />
-              <Figure label="Discounts" currency={bid.currency} value={formatAmount(estimate.discount_total)} />
-              <Figure label="Net amount (before tax)" currency={bid.currency} value={formatAmount(estimate.taxable_amount)} />
+              <Figure label={tr('Subtotal')} currency={bid.currency} value={formatAmount(estimate.subtotal)} />
+              <Figure label={tr('Discounts')} currency={bid.currency} value={formatAmount(estimate.discount_total)} />
+              <Figure label={tr('Net amount (before tax)')} currency={bid.currency} value={formatAmount(estimate.taxable_amount)} />
               <Figure
-                label="VAT / tax (configured profile)"
+                label={tr('VAT / tax (configured profile)')}
                 currency={bid.currency}
                 value={formatAmount(estimate.tax_amount)}
                 note={
                   Boolean(estimate.requires_confirmation) ? (
-                    <Badge tone="warning">Requires Authorized Review</Badge>
+                    <Badge tone="warning">{tr('Requires Authorized Review')}</Badge>
                   ) : undefined
                 }
               />
               <Figure
-                label="Total price, tax included"
+                label={tr('Total price, tax included')}
                 currency={bid.currency}
                 value={formatAmount(estimate.total_price)}
                 emphasis
               />
-              <Figure label="Delivery cost" currency={bid.currency} value={formatAmount(estimate.delivery_cost)} />
+              <Figure label={tr('Delivery cost')} currency={bid.currency} value={formatAmount(estimate.delivery_cost)} />
               <Figure
-                label="Gross margin"
+                label={tr('Gross margin')}
                 value={`${estimate.gross_margin_pct}%`}
                 emphasis
                 note={
                   <span className={Boolean(estimate.below_floor) ? 'text-red-700 font-medium' : 'text-emerald-700'}>
-                    {Boolean(estimate.below_floor) ? 'Below' : 'Meets'} the {estimate.margin_floor_pct}% floor
+                    {Boolean(estimate.below_floor) ? tr('Below') : tr('Meets')} {tr('the')} {estimate.margin_floor_pct}{tr('% floor')}
                   </span>
                 }
               />
-              <Figure label="Markup on cost" value={`${estimate.markup_pct}%`} />
+              <Figure label={tr('Markup on cost')} value={`${estimate.markup_pct}%`} />
             </dl>
             {ws.withholdingTaxAmount && ws.withholdingTaxAmount !== '0.00' && (
               <p className="px-5 py-3 border-t border-line text-[13px] text-slate-600 nums">
-                Withholding tax (for information, not included in the total): {bid.currency}{' '}
+                {tr('Withholding tax (for information, not included in the total):')} {bid.currency}{' '}
                 {formatAmount(ws.withholdingTaxAmount)}
               </p>
             )}
           </Card>
           <p className="text-xs text-slate-500 max-w-[80ch]">
-            The tax profile and the margin floor{floor ? ` (${floor}%)` : ''} are tenant configuration, not statutory
-            rules. Tax treatment requires authorized review by finance before a commercial proposal is issued.
+            {tr('The tax profile and the margin floor')}{floor ? ` (${floor}%)` : ''} {tr('are tenant configuration, not statutory rules. Tax treatment requires authorized review by finance before a commercial proposal is issued.')}
           </p>
         </section>
       ) : (
@@ -488,8 +489,8 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
           <EmptyState
             compact
             icon={<Calculator className="w-5 h-5" aria-hidden="true" />}
-            title="No estimate calculated yet"
-            description="Totals, tax and margin appear here after you calculate and save. The commercial proposal is drafted from these figures."
+            title={tr('No estimate calculated yet')}
+            description={tr('Totals, tax and margin appear here after you calculate and save. The commercial proposal is drafted from these figures.')}
           />
         </Card>
       )}

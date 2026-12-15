@@ -1,8 +1,17 @@
+import { createLocalTesseractAdapter, LOCAL_OCR_PROVIDER } from './ocr-local';
+
 export interface OcrPageResult {
   text: string;
+  /** 0..1. For Tesseract this is the mean word confidence, weighted by word length. */
   confidence: number;
   requiresManualReview: boolean;
   provider: string;
+  /** Main script of the text read: 'arabic', 'latin', 'mixed' or 'none'. */
+  language?: string;
+  /** Anything the reader should know about how the page was read. */
+  note?: string;
+  /** True when the OCR engine itself is missing, so another configured engine may be tried. */
+  unavailable?: boolean;
 }
 
 export interface OcrAdapter {
@@ -24,11 +33,7 @@ function isSafeOcrEndpoint(rawUrl: string): boolean {
   }
 }
 
-export function createConfiguredOcrAdapter(): OcrAdapter {
-  const endpoint = process.env.OCR_ENDPOINT_URL?.trim();
-  const apiKey = process.env.OCR_API_KEY?.trim();
-
-  if (endpoint && isSafeOcrEndpoint(endpoint)) {
+function createEndpointAdapter(endpoint: string, apiKey: string | undefined): OcrAdapter {
     return {
       name: 'configured-ocr-endpoint',
       async extractWithMetadata(pageNumber: number, buffer: Buffer, mimeType = 'application/pdf'): Promise<OcrPageResult> {
@@ -92,12 +97,9 @@ export function createConfiguredOcrAdapter(): OcrAdapter {
         return result.text;
       },
     };
-  }
+}
 
-  const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
-  const geminiModel = process.env.GEMINI_OCR_MODEL?.trim() || 'gemini-2.5-flash';
-
-  if (geminiApiKey) {
+function createGeminiAdapter(geminiApiKey: string, geminiModel: string): OcrAdapter {
     return {
       name: 'gemini-vision-ocr',
       async extractWithMetadata(pageNumber: number, buffer: Buffer, mimeType = 'application/pdf'): Promise<OcrPageResult> {
@@ -207,21 +209,102 @@ export function createConfiguredOcrAdapter(): OcrAdapter {
         return result.text;
       },
     };
-  }
+}
 
+function createManualReviewAdapter(reason: string): OcrAdapter {
   return {
     name: 'ocr-unavailable-manual-review',
     async extractWithMetadata(pageNumber: number): Promise<OcrPageResult> {
       return {
-        text: `[MANUAL_REVIEW_REQUIRED page=${pageNumber}] No OCR provider configured (set OCR_ENDPOINT_URL or GEMINI_API_KEY for Arabic/English OCR). Transcribe manually or upload a text-based document.`,
+        text: `[MANUAL_REVIEW_REQUIRED page=${pageNumber}] ${reason}`,
         confidence: 0,
         requiresManualReview: true,
         provider: 'ocr-unavailable-manual-review',
       };
     },
     async extractScannedPage(pageNumber: number): Promise<string> {
-      const result = await this.extractWithMetadata!(pageNumber, Buffer.alloc(0));
-      return result.text;
+      return (await this.extractWithMetadata!(pageNumber, Buffer.alloc(0))).text;
     },
   };
 }
+
+/** Tries the first engine, and the next only when the first is not installed at all. */
+function firstAvailable(primary: OcrAdapter, fallback: OcrAdapter): OcrAdapter {
+  async function extractWithMetadata(pageNumber: number, buffer: Buffer, mimeType?: string): Promise<OcrPageResult> {
+    const first = await primary.extractWithMetadata!(pageNumber, buffer, mimeType);
+    if (!first.unavailable) return first;
+    return fallback.extractWithMetadata!(pageNumber, buffer, mimeType);
+  }
+  return {
+    name: primary.name,
+    extractWithMetadata,
+    async extractScannedPage(pageNumber, buffer, mimeType) {
+      return (await extractWithMetadata(pageNumber, buffer, mimeType)).text;
+    },
+  };
+}
+
+function isLocalEndpoint(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname;
+    return host === '127.0.0.1' || host === 'localhost';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Picks the OCR engine. Tender documents are confidential, so by default they are read on this
+ * server with Tesseract (Arabic + English). Sending pages to an outside service needs two explicit
+ * settings: OCR_PROVIDER=gemini (or an OCR_ENDPOINT_URL on another host) and OCR_ALLOW_EXTERNAL=true.
+ *
+ * OCR_PROVIDER: auto (default) | local | endpoint | gemini | off
+ *   auto      OCR_ENDPOINT_URL when it is set and allowed, else local Tesseract.
+ *   local     local Tesseract only.
+ *   endpoint  the OCR_ENDPOINT_URL service only.
+ *   gemini    Google Gemini Vision (needs GEMINI_API_KEY and OCR_ALLOW_EXTERNAL=true).
+ *   off       no OCR; scanned pages are marked for manual review.
+ */
+export function createConfiguredOcrAdapter(): OcrAdapter {
+  const mode = (process.env.OCR_PROVIDER?.trim().toLowerCase() || 'auto') as
+    | 'auto'
+    | 'local'
+    | 'endpoint'
+    | 'gemini'
+    | 'off';
+  const allowExternal = process.env.OCR_ALLOW_EXTERNAL?.trim().toLowerCase() === 'true';
+  const endpoint = process.env.OCR_ENDPOINT_URL?.trim();
+  const apiKey = process.env.OCR_API_KEY?.trim();
+  const noOcr = createManualReviewAdapter(
+    'No OCR engine is available. Install Tesseract with Arabic and English data, or transcribe this page by hand.'
+  );
+
+  if (mode === 'off') {
+    return createManualReviewAdapter('OCR is switched off on this server. Transcribe this page by hand or upload a text-based copy.');
+  }
+
+  if (mode === 'gemini') {
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (!allowExternal || !key) {
+      return createManualReviewAdapter(
+        'Outside OCR is not allowed (set OCR_ALLOW_EXTERNAL=true and GEMINI_API_KEY to send scanned pages to Google). Transcribe this page by hand.'
+      );
+    }
+    return createGeminiAdapter(key, process.env.GEMINI_OCR_MODEL?.trim() || 'gemini-2.5-flash');
+  }
+
+  const endpointAllowed =
+    Boolean(endpoint) && isSafeOcrEndpoint(endpoint!) && (isLocalEndpoint(endpoint!) || allowExternal);
+  if (mode === 'endpoint') {
+    return endpointAllowed
+      ? createEndpointAdapter(endpoint!, apiKey)
+      : createManualReviewAdapter(
+          'The OCR service is not set up or not allowed (a service on another host needs OCR_ALLOW_EXTERNAL=true). Transcribe this page by hand.'
+        );
+  }
+  if (mode === 'auto' && endpointAllowed) return createEndpointAdapter(endpoint!, apiKey);
+
+  return firstAvailable(createLocalTesseractAdapter(), noOcr);
+}
+
+export { LOCAL_OCR_PROVIDER };

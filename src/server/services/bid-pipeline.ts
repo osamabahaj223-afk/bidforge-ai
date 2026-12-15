@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { isManualReviewMarker } from './text-quality';
 import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { recordAuditEvent } from './audit';
@@ -126,7 +127,12 @@ interface PageWithFile {
   text: string;
 }
 
-async function loadPagesWithFiles(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<PageWithFile[]> {
+async function loadPagesWithFiles(
+  db: DatabaseAdapter,
+  tenantId: string,
+  bidId: string,
+  unreadable: PageWithFile[] = []
+): Promise<PageWithFile[]> {
   const files = await db.query<{ id: string; original_name: string; extracted_pages_json: string | null }>(
     `SELECT id, original_name, extracted_pages_json FROM source_files
      WHERE tenant_id = ? AND bid_id = ? AND superseded_by IS NULL AND parse_status != 'failed'
@@ -140,7 +146,11 @@ async function loadPagesWithFiles(db: DatabaseAdapter, tenantId: string, bidId: 
       const parsed = JSON.parse(f.extracted_pages_json) as unknown;
       if (!Array.isArray(parsed)) continue;
       for (const p of parsed as Array<{ page?: unknown; text?: unknown }>) {
-        if (typeof p?.text === 'string') pages.push({ fileId: f.id, fileName: f.original_name, page: Number(p.page) || 1, text: p.text });
+        if (typeof p?.text !== 'string') continue;
+        const page = { fileId: f.id, fileName: f.original_name, page: Number(p.page) || 1, text: p.text };
+        // A scanned page OCR could not read holds only a manual-review marker: reported, never read as tender text.
+        if (isManualReviewMarker(p.text)) unreadable.push(page);
+        else pages.push(page);
       }
     } catch {
       // A file whose text cannot be read is reported at intake.
@@ -295,7 +305,8 @@ function referencesFromFacts(facts: PipelineFact[]): SourceReference[] {
 }
 
 async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, useModel: boolean): Promise<AgentWork> {
-  const pages = await loadPagesWithFiles(ctx.db, ctx.tenantId, bid.id);
+  const unreadable: PageWithFile[] = [];
+  const pages = await loadPagesWithFiles(ctx.db, ctx.tenantId, bid.id, unreadable);
   if (pages.length === 0) {
     return {
       output: {
@@ -378,6 +389,16 @@ async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, useModel: b
     { severity: 'info', text: `Read ${plural(pages.length, 'page', 'pages')} in ${plural(files, 'file', 'files')}.` },
     ...requirements.findings,
   ];
+  if (unreadable.length > 0) {
+    const where = unreadable
+      .slice(0, 8)
+      .map((p) => `${p.fileName} page ${p.page}`)
+      .join(', ');
+    findings.push({
+      severity: 'warning',
+      text: `${plural(unreadable.length, 'page', 'pages')} could not be read, so I left ${unreadable.length === 1 ? 'it' : 'them'} out: ${where}${unreadable.length > 8 ? ' and more' : ''}. Check ${unreadable.length === 1 ? 'it' : 'them'} against the original.`,
+    });
+  }
   if (notFound.length > 0) {
     findings.push({ severity: 'warning', text: `Not found in the tender text: ${notFound.join(', ')}. Check the instructions to bidders and fill these in under Tender analysis.` });
   }

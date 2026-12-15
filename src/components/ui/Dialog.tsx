@@ -4,6 +4,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './Button';
 import { cx } from './cx';
+import { useI18n } from '@/lib/i18n';
 
 const SIZES = {
   sm: 'max-w-md',
@@ -37,6 +38,7 @@ export function Dialog({
   headerExtra?: React.ReactNode;
   bodyClassName?: string;
 }) {
+  const { tr } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -92,7 +94,7 @@ export function Dialog({
                 variant="ghost"
                 size="sm"
                 iconOnly
-                aria-label="Close dialog"
+                aria-label={tr('Close dialog')}
                 onClick={onClose}
                 icon={<X className="w-4 h-4" aria-hidden="true" />}
               />

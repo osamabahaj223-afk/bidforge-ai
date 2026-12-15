@@ -48,6 +48,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Install OCR engine (Tesseract with Arabic and English, Poppler)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils
+          tesseract --list-langs
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -106,6 +112,14 @@ jobs:
             set -e
             test "$(id -u)" = "1001"
             touch /data/storage/ci-write.tmp && rm /data/storage/ci-write.tmp
+          '
+      - name: Verify the image can read scans (Tesseract Arabic + English, pdftoppm)
+        run: |
+          docker run --rm --entrypoint sh bidforge-ai:ci -c '
+            set -e
+            tesseract --list-langs | grep -x ara
+            tesseract --list-langs | grep -x eng
+            pdftoppm -v 2>&1 | grep -i version
           '
       - name: Verify Arabic PDF generation (disabled for English-only mode)
         if: false

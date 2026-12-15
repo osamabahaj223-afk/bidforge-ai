@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, X, XCircle } from 'lucide-react';
 import { cx } from './cx';
+import { useI18n } from '@/lib/i18n';
 
 interface ToastItem {
   id: number;
@@ -24,6 +25,7 @@ const SUCCESS_TIMEOUT_MS = 6000;
  * person closes them so a failure is never missed.
  */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const { tr } = useI18n();
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
 
@@ -78,7 +80,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(t.id)}
-              aria-label="Dismiss message"
+              aria-label={tr('Dismiss message')}
               className="shrink-0 -me-1 p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800"
             >
               <X className="w-4 h-4" aria-hidden="true" />

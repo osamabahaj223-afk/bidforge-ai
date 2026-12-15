@@ -43,6 +43,11 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
     STORAGE_ROOT=/data/storage
+# OCR for scanned tender pages and images, on this server (Arabic + English). No other OCR
+# service is used unless an operator switches one on (see docs/ocr.md).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils \
+ && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 1001 bidforge && useradd --uid 1001 --gid 1001 --no-create-home bidforge \
  && mkdir -p /data/storage && chown -R 1001:1001 /data
 # Standalone output already contains only the production dependencies it needs.

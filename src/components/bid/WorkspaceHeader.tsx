@@ -15,6 +15,7 @@ import type { StepInfo } from './workflow';
 const LANGUAGE_LABEL: Record<string, string> = { en: 'English', ar: 'Arabic', bilingual: 'Bilingual' };
 
 function GateChip({ ws, docType }: { ws: BidWorkspace; docType: DocType }) {
+  const { tr } = useI18n();
   const gate = ws.gate(docType);
   const total = gate.requiredStages.length;
   const done = gate.approvedStages.length;
@@ -37,9 +38,9 @@ function GateChip({ ws, docType }: { ws: BidWorkspace; docType: DocType }) {
         <Lock className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
       )}
       <span className="min-w-0">
-        <span className="block text-[13px] font-medium text-slate-900">{DOC_LABEL[docType]}</span>
+        <span className="block text-[13px] font-medium text-slate-900">{tr(DOC_LABEL[docType])}</span>
         <span className={cx('block text-xs nums', open ? 'text-emerald-800' : 'text-slate-500')}>
-          {open ? 'Approved for final export' : total > 0 ? `${done} of ${total} approvals` : 'Not ready for approval'}
+          {open ? tr('Approved for final export') : total > 0 ? tr('{0} of {1} approvals', done, total) : tr('Not ready for approval')}
         </span>
       </span>
     </button>
@@ -47,6 +48,7 @@ function GateChip({ ws, docType }: { ws: BidWorkspace; docType: DocType }) {
 }
 
 export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
+  const { tr, lang } = useI18n();
   const { t } = useI18n();
   const { bid } = ws;
   const days = daysUntil(bid.deadline);
@@ -71,32 +73,32 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
           </div>
           <dl className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-slate-600">
             <div className="flex gap-1.5">
-              <dt className="sr-only">Customer</dt>
+              <dt className="sr-only">{tr('Customer')}</dt>
               <dd dir="auto" className="font-medium text-slate-800">
                 {bid.customer_name}
               </dd>
             </div>
             <div className="flex gap-1.5">
-              <dt>Reference</dt>
+              <dt>{tr('Reference')}</dt>
               <dd className="font-mono text-xs text-slate-800 self-center">{bid.opportunity_code}</dd>
             </div>
             <div className="flex gap-1.5">
-              <dt>Deadline</dt>
+              <dt>{tr('Deadline')}</dt>
               <dd className="nums">
-                <span className="font-medium text-slate-800">{formatDate(bid.deadline)}</span>
+                <span className="font-medium text-slate-800">{formatDate(bid.deadline, lang)}</span>
                 {!closed && days !== null && (
                   <span className={cx('ms-1.5', days <= 7 ? 'text-amber-800 font-medium' : 'text-slate-500')}>
-                    {days < 0 ? `(passed ${Math.abs(days)} d ago)` : days === 0 ? '(today)' : `(${days} d left)`}
+                    {days < 0 ? tr('(passed {0} d ago)', Math.abs(days)) : days === 0 ? tr('(today)') : tr('({0} d left)', days)}
                   </span>
                 )}
               </dd>
             </div>
             <div className="flex gap-1.5">
-              <dt>Language</dt>
-              <dd className="text-slate-800">{LANGUAGE_LABEL[bid.response_language] ?? bid.response_language}</dd>
+              <dt>{tr('Language')}</dt>
+              <dd className="text-slate-800">{tr(LANGUAGE_LABEL[bid.response_language] ?? bid.response_language)}</dd>
             </div>
             <div className="flex gap-1.5">
-              <dt>Currency</dt>
+              <dt>{tr('Currency')}</dt>
               <dd className="text-slate-800">{bid.currency}</dd>
             </div>
           </dl>
@@ -112,7 +114,7 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
             disabled={ws.busy}
             icon={<Eye className="w-4 h-4" aria-hidden="true" />}
           >
-            Preview
+            {tr('Preview')}
           </Button>
         </div>
       </div>
@@ -121,11 +123,12 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
 }
 
 export function NextActionBar({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const { next } = ws.workflow;
   const onHere = ws.step === next.step && (!next.docType || next.docType === ws.docType);
   return (
     <section
-      aria-label="Next step"
+      aria-label={tr('Next step')}
       className={cx(
         'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card border px-4 sm:px-5 py-3.5',
         next.done ? 'border-emerald-200 bg-emerald-50' : 'border-brand-200 bg-brand-50'
@@ -145,7 +148,7 @@ export function NextActionBar({ ws }: { ws: BidWorkspace }) {
           )}
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-600">{next.done ? 'Ready' : 'Next step'}</p>
+          <p className="text-xs font-medium text-slate-600">{next.done ? tr('Ready') : tr('Next step')}</p>
           <p className="text-[15px] font-semibold text-slate-900">{next.title}</p>
           <p className="text-[13px] text-slate-700">{next.detail}</p>
         </div>
@@ -200,6 +203,7 @@ const STATE_TEXT: Record<StepInfo['state'], string> = {
 
 /** The workflow doubles as the tab list: each step is a tab with its own status. */
 export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const { t } = useI18n();
   const refs = useRef(new Map<StepKey, HTMLButtonElement>());
   const steps = ws.workflow.steps;
@@ -222,7 +226,7 @@ export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
   return (
     <div
       role="tablist"
-      aria-label="Bid workflow"
+      aria-label={tr('Bid workflow')}
       className="flex overflow-x-auto rounded-card border border-line bg-surface shadow-card divide-x divide-line rtl:divide-x-reverse"
     >
       {steps.map((s, i) => {
@@ -259,7 +263,7 @@ export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
                 )}
               >
                 {s.summary}
-                <span className="sr-only">, {STATE_TEXT[s.state]}</span>
+                <span className="sr-only">, {tr(STATE_TEXT[s.state] ?? '')}</span>
               </span>
             </span>
             {active && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-linear-to-r from-accent to-accent-2 shadow-glow" />}
@@ -279,10 +283,11 @@ const PHASES: Array<{ key: 'setup' | 'agents' | 'analyse' | 'respond'; steps: St
 
 /** The bid's sections, grouped by phase. Each entry opens its page in the workspace. */
 export function WorkflowSidebar({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const { t } = useI18n();
   const byKey = new Map(ws.workflow.steps.map((s) => [s.key, s]));
   return (
-    <nav aria-label="Bid sections" className="edge-lit rounded-card border border-line bg-surface p-2 shadow-card">
+    <nav aria-label={tr('Bid sections')} className="edge-lit rounded-card border border-line bg-surface p-2 shadow-card">
       {PHASES.map((phase) => (
         <div key={phase.key} className="py-1.5">
           <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t.phases[phase.key]}</p>
@@ -314,7 +319,7 @@ export function WorkflowSidebar({ ws }: { ws: BidWorkspace }) {
                       <span className={cx('block text-[13px]', active ? 'font-semibold' : 'font-medium')}>{t.tabs[key] ?? s.label}</span>
                       <span className="block text-[11px] text-slate-500 truncate nums">
                         {s.summary}
-                        <span className="sr-only">, {STATE_TEXT[s.state]}</span>
+                        <span className="sr-only">, {tr(STATE_TEXT[s.state] ?? '')}</span>
                       </span>
                     </span>
                     {active && <span aria-hidden="true" className="w-0.5 self-stretch rounded-full bg-linear-to-b from-accent to-accent-2" />}
