@@ -824,6 +824,38 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/sections/gulf-standard:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Standard Gulf proposal sections the bid does not have yet, for its country
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ country, technical, commercial, disclaimer }`; each entry has key, titles, level, verification, sources and suggested' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Drafting]
+      summary: Add picked standard sections; existing sections are never changed
+      x-permission: draft:edit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documentType, keys]
+              properties:
+                documentType: { $ref: '#/components/schemas/DocumentType' }
+                keys: { type: array, items: { type: string }, minItems: 1, maxItems: 40 }
+      responses:
+        '200': { description: 'Nothing new to add; `{ added: [] }`' }
+        '201': { description: '`{ country, documentType, added, snapshot }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/bids/{id}/sections/{sectionId}:
     patch:
       tags: [Drafting]

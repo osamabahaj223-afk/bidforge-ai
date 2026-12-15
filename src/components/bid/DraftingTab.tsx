@@ -26,6 +26,7 @@ import { Segmented } from '../ui/Tabs';
 import { cx, formatDate } from '../ui/cx';
 import type { DocType, SectionRow } from './types';
 import { DOC_LABEL } from './types';
+import { GulfSectionsPanel } from './GulfSectionsPanel';
 import type { BidWorkspace } from './useBidWorkspace';
 import { useI18n } from '@/lib/i18n';
 
@@ -158,6 +159,7 @@ function SectionNav({
           />
         </form>
       )}
+      <GulfSectionsPanel ws={ws} sectionCount={ws.docSections.length} />
     </Card>
   );
 }

@@ -17,6 +17,18 @@
   from the bid workspace.
 
 ### Added
+- Gulf standard proposal sections: the technical and commercial proposals now follow the structure of real
+  Gulf public tenders, with English and Arabic titles. Technical: company profile, administrative and
+  qualification documents, previous experience, understanding of requirements, proposed solution,
+  methodology, work plan and schedule, deliverables, team and CVs, technical compliance, and, when they
+  apply, equipment, QA/QC, HSE, subcontractors, local content / ICV plan and joint venture. Commercial: bid
+  submission letter, priced BOQ, cost breakdown and VAT, bid bond, payment schedule and validity, and, when
+  they apply, local content price preference and an alternative offer. Each section says per country
+  whether it is required by law, standard in official booklets, situational or common practice, with its
+  source (`src/lib/gulf-tender/proposal-sections.ts`, `docs/gulf-market-research.md` section 4).
+- "Standard sections" panel under the section list: shows the sections the open proposal lacks for the
+  bid's country and adds the ones picked. Existing sections and their text are never renamed, moved or
+  deleted. New bids and the demo templates start with the standard set.
 - Three-agent bid pipeline: a Tender Analyst reads the tender pack (key dates, tender fee, contract
   duration, guarantee, risks and clarification questions, each with file and page), a Proposal Writer plans
   the technical and commercial sections with open requirements, matching company documents and a server-side

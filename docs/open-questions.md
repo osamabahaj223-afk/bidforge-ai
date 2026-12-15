@@ -26,6 +26,7 @@ Write each open item on its own line starting with `- [ ]` (the session-start ho
 - [ ] Q-021 Which Gulf countries are in scope for MVP, and who reviews the rules marked "requires authorized review" (Qatar bid bond rate, Oman bond rate, Kuwait Law 94/2026)? | blocks: selling outside Saudi Arabia | raised: 2026-12-14
 - [ ] Q-022 Kuwait Law 94/2026 (local products 30%, local subcontracting 30%) is known only from a law firm summary. When the official text is available, should the Kuwait rules switch to it? | blocks: Kuwait tenders after 2026-12-27 | raised: 2026-12-14
 - [ ] Q-023 Should the bid agent later draft proposal sections itself (each draft still reviewed), or stay a reviewer and planner as built? AGENTS.md 3.1 allows only bounded, schema-checked stages | blocks: V1 planning | raised: 2026-12-14
+- [ ] Q-024 Who reviews the proposal-section rules that rest on secondary sources (Qatar 2016 regulations summary, trade.gov, the Oman law copy) and checks them against the 2024 MoF model booklets for services, IT and engineering, which could not be opened? | blocks: claiming Gulf section coverage in sales material | raised: 2026-12-15
 
 ## Resolved
 
