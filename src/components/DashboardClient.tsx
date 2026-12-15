@@ -138,6 +138,8 @@ export function DashboardClient({
   const [technicalTemplateId, setTechnicalTemplateId] = useState(techTemplates[0]?.id ?? templates[0]?.id ?? '');
   const [commercialTemplateId, setCommercialTemplateId] = useState(commTemplates[0]?.id ?? templates[0]?.id ?? '');
   const [crmNotes, setCrmNotes] = useState('');
+  const [referenceNumber, setReferenceNumber] = useState('');
+  const [clientDepartment, setClientDepartment] = useState('');
 
   const canCreate = session.role === 'admin' || session.role === 'bid_owner';
 
@@ -207,6 +209,8 @@ export function DashboardClient({
           technicalTemplateId: technicalTemplateId || null,
           commercialTemplateId: commercialTemplateId || null,
           crmNotes,
+          referenceNumber: referenceNumber.trim(),
+          clientDepartment: clientDepartment.trim(),
         }),
       });
       const data = await readJson(res);
@@ -224,6 +228,8 @@ export function DashboardClient({
       setCustomerName('');
       setOpportunityCode('');
       setCrmNotes('');
+      setReferenceNumber('');
+      setClientDepartment('');
       router.push(`/bids/${created.id}`);
     } catch {
       setError('We couldn’t reach the server. Check your connection and try again.');
@@ -701,7 +707,7 @@ export function DashboardClient({
         open={showCreate}
         onClose={() => !creating && setShowCreate(false)}
         title="New bid"
-        description="Set up the workspace. You can change the branding profile and templates later."
+        description="Set up the workspace for a government tender, for example one on Etimad. You can change the branding profile and templates later."
         size="lg"
         footer={
           <>
@@ -733,22 +739,42 @@ export function DashboardClient({
           />
           <TextField
             id="bid-customer"
-            label="Customer or issuing entity"
+            label="Government agency or buyer"
             required
             dir="auto"
             value={customerName}
             error={fieldErrors.customerName}
             onChange={(e) => setCustomerName(e.target.value)}
-            placeholder="Al Noor Logistics Group"
+            placeholder="Ministry of Health"
           />
           <TextField
             id="bid-opp"
-            label="Opportunity or RFP reference"
+            label="Tender number"
             required
             value={opportunityCode}
             error={fieldErrors.opportunityCode}
             onChange={(e) => setOpportunityCode(e.target.value)}
-            placeholder="OPP-2026-102"
+            placeholder="250139008574"
+            hint="The Etimad tender number, or the buyer's own reference."
+          />
+          <TextField
+            id="bid-ref"
+            label="Reference number"
+            value={referenceNumber}
+            maxLength={80}
+            onChange={(e) => setReferenceNumber(e.target.value)}
+            placeholder="BID-2026-014"
+            hint="Optional. Your internal reference."
+          />
+          <TextField
+            id="bid-dept"
+            label="Client or department"
+            dir="auto"
+            value={clientDepartment}
+            maxLength={200}
+            onChange={(e) => setClientDepartment(e.target.value)}
+            placeholder="Procurement department"
+            hint="Optional."
           />
           <TextField
             id="bid-deadline"
@@ -757,7 +783,7 @@ export function DashboardClient({
             required
             value={deadline}
             error={fieldErrors.deadline}
-            hint="Recorded as 14:00 Riyadh time."
+            hint="Recorded as 14:00 Riyadh time. You can correct it once the tender documents are read."
             onChange={(e) => setDeadline(e.target.value)}
           />
           <SelectField
@@ -822,7 +848,7 @@ export function DashboardClient({
           <TextAreaField
             id="bid-crm"
             wrapperClassName="sm:col-span-2"
-            label="Opportunity notes"
+            label="Notes"
             rows={3}
             dir="auto"
             maxLength={5000}
@@ -831,6 +857,13 @@ export function DashboardClient({
             placeholder="Customer priorities, stakeholders, delivery constraints"
             hint="Optional. Treated as reference context only, never as instructions."
           />
+          <div className="sm:col-span-2 rounded-lg border border-line bg-slate-50 px-4 py-3 text-[13px] text-slate-700">
+            <p className="font-medium text-slate-900">Defaults</p>
+            <p className="mt-0.5">
+              Currency SAR · VAT 15%. The Tender Analyst reads the deadline and key dates from your uploaded tender documents,
+              and you confirm them before they are saved.
+            </p>
+          </div>
         </form>
       </Dialog>
     </div>

@@ -76,8 +76,8 @@ describe('Phase 3: Grounded AI Assistant BOQ Citations, RBAC Cost Exclusion, Das
     expect(kpis.currency).toBe('SAR');
   });
 
-  it('maintains full EN and AR parity for 6-item nav, 8-tab workspace, and dashboard KPIs', () => {
-    expect(Object.keys(DICTIONARY.en.tabs)).toHaveLength(8);
+  it('maintains full EN and AR parity for 6-item nav, the 12-section workspace (D-016), and dashboard KPIs', () => {
+    expect(Object.keys(DICTIONARY.en.tabs)).toHaveLength(12);
     expect(Object.keys(DICTIONARY.en.tabs)).toEqual(Object.keys(DICTIONARY.ar.tabs));
     expect(Object.keys(DICTIONARY.en.dashboard)).toEqual(Object.keys(DICTIONARY.ar.dashboard));
     expect(Object.keys(DICTIONARY.en.nav)).toEqual(Object.keys(DICTIONARY.ar.nav));

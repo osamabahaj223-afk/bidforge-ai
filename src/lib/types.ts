@@ -69,6 +69,8 @@ export const CreateBidSchema = z.object({
   bidType: z.string().trim().min(2).max(60).default('IT_SI'),
   confidentiality: z.enum(['internal', 'confidential', 'restricted']).default('confidential'),
   crmNotes: z.string().max(5000).default(''),
+  referenceNumber: z.string().trim().max(80).default(''),
+  clientDepartment: z.string().trim().max(200).default(''),
   companyProfileId: z.string().min(1).nullable().optional(),
   templateId: z.string().min(1).nullable().optional(),
   technicalTemplateId: z.string().min(1).nullable().optional(),

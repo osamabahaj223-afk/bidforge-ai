@@ -270,6 +270,65 @@ export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
   );
 }
 
+const PHASES: Array<{ key: 'setup' | 'agents' | 'analyse' | 'respond'; steps: StepKey[] }> = [
+  { key: 'setup', steps: ['overview', 'intake'] },
+  { key: 'agents', steps: ['agents'] },
+  { key: 'analyse', steps: ['analysis', 'requirements', 'compliance', 'clarifications', 'epc'] },
+  { key: 'respond', steps: ['technical', 'estimate', 'commercial', 'review'] },
+];
+
+/** The bid's sections, grouped by phase. Each entry opens its page in the workspace. */
+export function WorkflowSidebar({ ws }: { ws: BidWorkspace }) {
+  const { t } = useI18n();
+  const byKey = new Map(ws.workflow.steps.map((s) => [s.key, s]));
+  return (
+    <nav aria-label="Bid sections" className="edge-lit rounded-card border border-line bg-surface p-2 shadow-card">
+      {PHASES.map((phase) => (
+        <div key={phase.key} className="py-1.5">
+          <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t.phases[phase.key]}</p>
+          <ul>
+            {phase.steps.map((key) => {
+              const s = byKey.get(key);
+              if (!s) return null;
+              const active = ws.step === key;
+              return (
+                <li key={key}>
+                  <button
+                    type="button"
+                    id={`bid-tab-${key}`}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => ws.setStep(key)}
+                    className={cx(
+                      'w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-start transition-colors',
+                      active ? 'bg-brand-50 text-brand-900' : 'text-slate-700 hover:bg-slate-50'
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        'w-2 h-2 rounded-full shrink-0',
+                        s.state === 'done' ? 'bg-emerald-500' : s.state === 'attention' ? 'bg-amber-500' : 'bg-slate-300'
+                      )}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className={cx('block text-[13px]', active ? 'font-semibold' : 'font-medium')}>{t.tabs[key] ?? s.label}</span>
+                      <span className="block text-[11px] text-slate-500 truncate nums">
+                        {s.summary}
+                        <span className="sr-only">, {STATE_TEXT[s.state]}</span>
+                      </span>
+                    </span>
+                    {active && <span aria-hidden="true" className="w-0.5 self-stretch rounded-full bg-linear-to-b from-accent to-accent-2" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
 export function StepPanel({
   ws,
   stepKey,
@@ -281,7 +340,7 @@ export function StepPanel({
 }) {
   if (ws.step !== stepKey) return null;
   return (
-    <div role="tabpanel" id={`bid-panel-${stepKey}`} aria-labelledby={`bid-tab-${stepKey}`} className="animate-fade-in">
+    <div role="region" id={`bid-panel-${stepKey}`} aria-labelledby={`bid-tab-${stepKey}`} className="animate-fade-in">
       {children}
     </div>
   );

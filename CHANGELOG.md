@@ -17,6 +17,19 @@
   from the bid workspace.
 
 ### Added
+- Three-agent bid pipeline: a Tender Analyst reads the tender pack (key dates, tender fee, contract
+  duration, guarantee, risks and clarification questions, each with file and page), a Proposal Writer plans
+  the technical and commercial sections with open requirements, matching company documents and a server-side
+  pricing summary, and a Compliance Reviewer builds the compliance matrix and lists what is missing per
+  envelope. Run them one by one or all in sequence; each one waits for a person to accept or skip it, and
+  the Agent discussion tab shows the messages between them. A model can be picked per agent from the
+  models the workspace already has; built-in rules are always available. Migration `0013`.
+- Bid workspace sections grouped by phase (Setup, AI agents, Analyse, Respond), with new Tender analysis,
+  Compliance matrix and Clarifications views, the risk register and a Review & gaps summary.
+- Bid intelligence side panel: key tender info, alerts and deadlines, missing items after the compliance
+  review, company document matches and source references.
+- New bid form: optional reference number and client or department, and a note on the SAR and 15% VAT
+  defaults. The bid details card edits these plus the tender fee and contract duration.
 - Technical and commercial envelopes for Gulf tenders: pick the tender country (Saudi Arabia, UAE federal,
   Dubai, Qatar, Kuwait, Oman or Bahrain) and each of the Technical and Commercial steps shows its own
   documents, checks and readiness. Bid bond amount (rounded up in the local currency), how long it must run,
