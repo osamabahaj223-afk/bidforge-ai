@@ -155,6 +155,14 @@ export async function POST(request: NextRequest) {
         now,
       ]
     );
+    if (d.referenceNumber || d.clientDepartment) {
+      await tx.execute(`UPDATE bids SET reference_number = ?, client_department = ? WHERE id = ? AND tenant_id = ?`, [
+        d.referenceNumber,
+        d.clientDepartment,
+        bidId,
+        auth.session.tenantId,
+      ]);
+    }
 
     await tx.execute(
       `INSERT INTO bid_versions (id, tenant_id, bid_id, document_type, version_number, content_hash, summary_note, created_by, created_at)

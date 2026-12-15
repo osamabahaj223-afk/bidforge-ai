@@ -153,6 +153,7 @@ export function summarizeWorkflow(data: WorkspaceData): WorkflowSummary {
   const techDrafted = techSections.filter((s) => !isEmpty(s)).length;
   const commDrafted = commSections.filter((s) => !isEmpty(s)).length;
 
+  const answered = reqs.filter((r) => (r.response_text ?? '').trim().length > 0 || r.review_status === 'not_applicable').length;
   const steps: StepInfo[] = [
     {
       key: 'overview',
@@ -165,6 +166,18 @@ export function summarizeWorkflow(data: WorkspaceData): WorkflowSummary {
       label: '2. Documents & Addenda',
       state: files.length > 0 ? 'done' : 'todo',
       summary: files.length > 0 ? plural(files.length, 'file', 'files') : 'Upload tender',
+    },
+    {
+      key: 'agents',
+      label: 'AI agent pipeline',
+      state: 'todo',
+      summary: '3 agents',
+    },
+    {
+      key: 'analysis',
+      label: 'Tender analysis',
+      state: files.length === 0 ? 'todo' : 'attention',
+      summary: files.length === 0 ? 'Upload first' : 'Key facts & dates',
     },
     {
       key: 'requirements',
@@ -183,10 +196,22 @@ export function summarizeWorkflow(data: WorkspaceData): WorkflowSummary {
                 : `${reqs.length} reviewed`,
     },
     {
-      key: 'estimate',
-      label: '4. BOQ & Estimation',
-      state: !estimate ? 'todo' : belowFloorOpen ? 'attention' : 'done',
-      summary: !estimate ? 'Not priced' : belowFloorOpen ? 'Below margin floor' : 'Calculated',
+      key: 'compliance',
+      label: 'Compliance matrix',
+      state: reqs.length === 0 ? 'todo' : answered === reqs.length ? 'done' : 'attention',
+      summary: reqs.length === 0 ? 'None yet' : `${answered} of ${reqs.length} answered`,
+    },
+    {
+      key: 'clarifications',
+      label: 'Clarifications',
+      state: 'todo',
+      summary: 'Questions to the buyer',
+    },
+    {
+      key: 'epc',
+      label: 'Risk register',
+      state: 'todo',
+      summary: 'Contract risks & EPC',
     },
     {
       key: 'technical',
@@ -199,6 +224,12 @@ export function summarizeWorkflow(data: WorkspaceData): WorkflowSummary {
           : `${techDrafted} of ${techSections.length} drafted`,
     },
     {
+      key: 'estimate',
+      label: '4. BOQ & Estimation',
+      state: !estimate ? 'todo' : belowFloorOpen ? 'attention' : 'done',
+      summary: !estimate ? 'Not priced' : belowFloorOpen ? 'Below margin floor' : 'Calculated',
+    },
+    {
       key: 'commercial',
       label: '6. Commercial Bid',
       state:
@@ -207,12 +238,6 @@ export function summarizeWorkflow(data: WorkspaceData): WorkflowSummary {
         commSections.length === 0
           ? 'No sections'
           : `${commDrafted} of ${commSections.length} drafted`,
-    },
-    {
-      key: 'epc',
-      label: '7. EPC & Risk / Clarifications',
-      state: 'todo',
-      summary: 'Risks, EPC & Q&A',
     },
     {
       key: 'review',

@@ -1,0 +1,1053 @@
+import Decimal from 'decimal.js';
+import type { DatabaseAdapter } from '../db/adapter';
+import { randomId } from '../security/crypto';
+import { recordAuditEvent } from './audit';
+import {
+  computeClarifications,
+  computeEnvelope,
+  computeRequirements,
+  computeTenderFacts,
+  type AgentBid,
+  type AgentContext,
+} from './bid-agent';
+import { analyzeContractRisksFromPages } from './contract-risk';
+import { buildEnvelopes, loadGulfSettings, saveGulfSettings } from './gulf-envelopes';
+import { rankKnowledgeHybrid, type HybridAssetInput } from './hybrid-retrieval';
+import { callChatCompletion, resolveLlmTarget, type LlmTarget } from './llm';
+import { getTenantProviderPolicy } from './orchestrator';
+import { riyadhDate } from './saudi-submission';
+import { isCountryCode } from '@/lib/gulf-tender/countries';
+import type { AgentFinding, PlanAction, ProposedFact } from '@/lib/bid-agent/steps';
+import {
+  ENVELOPE_FACT_KEYS,
+  FACT_LABELS,
+  PIPELINE_AGENTS,
+  PIPELINE_AGENT_KEYS,
+  RULES_MODEL_ID,
+  acceptModelSummary,
+  buildComplianceMatrix,
+  detectKeyTenderInfo,
+  redactAmounts,
+  type DiscussionMessage,
+  type KnowledgeMatch,
+  type MissingItem,
+  type ModelOption,
+  type PipelineAgentKey,
+  type PipelineAgentOutput,
+  type PipelineAgentStatus,
+  type PipelineAgentView,
+  type PipelineFact,
+  type PipelineFactKey,
+  type PipelineRunView,
+  type PricingSummary,
+  type RiskItem,
+  type SectionPlan,
+  type SourceReference,
+  type Speaker,
+} from '@/lib/bid-agent/pipeline';
+
+export interface PipelineBid extends AgentBid {
+  customer_name: string;
+  response_language: string;
+  currency: string;
+  tender_fee: string | null;
+  contract_duration: string | null;
+}
+
+/** Loads a bid for the pipeline. Returns null when it is not this tenant's. */
+export async function findPipelineBid(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<PipelineBid | null> {
+  return db.queryOne<PipelineBid>(
+    `SELECT id, title, deadline, created_at, customer_name, response_language, currency, tender_fee, contract_duration
+     FROM bids WHERE id = ? AND tenant_id = ?`,
+    [bidId, tenantId]
+  );
+}
+
+export type PipelineResult = { ok: true; run: PipelineRunView } | { ok: false; status: number; error: string };
+
+const RISK_ORDER = { critical: 0, high: 1, medium: 2, low: 3 } as const;
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function isTrue(v: unknown): boolean {
+  return v === true || v === 1 || v === '1' || v === 't';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------------------------
+
+export interface ModelChoices {
+  options: ModelOption[];
+  note: string | null;
+}
+
+/**
+ * The models an agent may use: always the built-in rules, plus the one model this deployment and
+ * workspace have connected, if any. No model names are hard-coded.
+ */
+export async function listModelOptions(db: DatabaseAdapter, tenantId: string): Promise<ModelChoices> {
+  const options: ModelOption[] = [{ id: RULES_MODEL_ID, label: 'Built-in rules (no model)' }];
+  const policy = await getTenantProviderPolicy(db, tenantId);
+  if (policy.killSwitch) return { options, note: 'AI is switched off for this workspace, so agents use the built-in rules.' };
+  const target = resolveLlmTarget(policy);
+  if (target.kind === 'none') {
+    return { options, note: 'No model is connected yet, so agents use the built-in rules. An admin can connect one in Settings.' };
+  }
+  options.push({
+    id: `model:${target.model}`,
+    label: `${target.model} (${target.kind === 'local' ? 'on your server' : 'external provider'})`,
+  });
+  return { options, note: null };
+}
+
+async function resolveModel(
+  db: DatabaseAdapter,
+  tenantId: string,
+  modelId: string
+): Promise<{ ok: true; target: Extract<LlmTarget, { kind: 'local' | 'external' }> | null; label: string; maxTokens: number } | { ok: false }> {
+  const choices = await listModelOptions(db, tenantId);
+  const option = choices.options.find((o) => o.id === modelId);
+  if (!option) return { ok: false };
+  if (modelId === RULES_MODEL_ID) return { ok: true, target: null, label: option.label, maxTokens: 0 };
+  const policy = await getTenantProviderPolicy(db, tenantId);
+  const target = resolveLlmTarget(policy);
+  if (target.kind === 'none') return { ok: false };
+  return { ok: true, target, label: option.label, maxTokens: policy.maxTokensPerRun };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading helpers
+// ---------------------------------------------------------------------------------------------
+
+interface PageWithFile {
+  fileId: string;
+  fileName: string;
+  page: number;
+  text: string;
+}
+
+async function loadPagesWithFiles(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<PageWithFile[]> {
+  const files = await db.query<{ id: string; original_name: string; extracted_pages_json: string | null }>(
+    `SELECT id, original_name, extracted_pages_json FROM source_files
+     WHERE tenant_id = ? AND bid_id = ? AND superseded_by IS NULL AND parse_status != 'failed'
+     ORDER BY created_at`,
+    [tenantId, bidId]
+  );
+  const pages: PageWithFile[] = [];
+  for (const f of files) {
+    if (!f.extracted_pages_json) continue;
+    try {
+      const parsed = JSON.parse(f.extracted_pages_json) as unknown;
+      if (!Array.isArray(parsed)) continue;
+      for (const p of parsed as Array<{ page?: unknown; text?: unknown }>) {
+        if (typeof p?.text === 'string') pages.push({ fileId: f.id, fileName: f.original_name, page: Number(p.page) || 1, text: p.text });
+      }
+    } catch {
+      // A file whose text cannot be read is reported at intake.
+    }
+  }
+  return pages;
+}
+
+interface RequirementRow {
+  stable_code: string;
+  text: string;
+  mandatory: unknown;
+  review_status: string;
+  response_text: string | null;
+  mapped_section_key: string | null;
+  mapped_document_type: string | null;
+}
+
+async function loadRequirements(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<RequirementRow[]> {
+  return db.query<RequirementRow>(
+    `SELECT stable_code, text, mandatory, review_status, response_text, mapped_section_key, mapped_document_type
+     FROM extracted_requirements WHERE tenant_id = ? AND bid_id = ? ORDER BY stable_code`,
+    [tenantId, bidId]
+  );
+}
+
+interface SectionRow {
+  section_key: string;
+  title: string;
+  document_type: 'technical' | 'commercial';
+  is_optional: unknown;
+  content: string | null;
+}
+
+async function loadSections(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<SectionRow[]> {
+  return db.query<SectionRow>(
+    `SELECT s.section_key, s.title, s.document_type, s.is_optional, v.content
+     FROM draft_sections s
+     LEFT JOIN draft_versions v ON v.id = s.current_version_id AND v.tenant_id = s.tenant_id
+     WHERE s.tenant_id = ? AND s.bid_id = ?
+     ORDER BY s.document_type, s.sort_order`,
+    [tenantId, bidId]
+  );
+}
+
+const EMPTY_TEXT = /^\s*(?:<p>\s*<\/p>|\[?\s*(?:tbd|to be drafted|placeholder)\s*\]?)?\s*$/i;
+function isEmptyContent(content: string | null): boolean {
+  return EMPTY_TEXT.test(content ?? '');
+}
+
+/** Approved, unexpired company documents this bid may use (same rule as drafting). */
+export async function loadCompanyDocuments(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<HybridAssetInput[]> {
+  const today = riyadhDate(new Date())!;
+  const rows = await db.query<{
+    id: string;
+    title: string;
+    category: string;
+    tags_json: string;
+    current_version_id: string;
+    content: string;
+    source_provenance: string;
+  }>(
+    `SELECT ka.id, ka.title, ka.category, ka.tags_json, ka.current_version_id, av.content, av.source_provenance
+     FROM knowledge_assets ka
+     JOIN asset_versions av ON av.id = ka.current_version_id AND av.tenant_id = ka.tenant_id
+     LEFT JOIN bid_disabled_assets bda ON bda.bid_id = ? AND bda.asset_id = ka.id AND bda.tenant_id = ka.tenant_id
+     WHERE ka.tenant_id = ?
+       AND ka.lifecycle_status = 'approved'
+       AND (ka.expiry_date IS NULL OR ka.expiry_date >= ?)
+       AND bda.asset_id IS NULL`,
+    [bidId, tenantId, today]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    versionId: r.current_version_id,
+    title: r.title,
+    category: r.category,
+    tags: r.tags_json ?? '[]',
+    content: r.content ?? '',
+    sourceProvenance: r.source_provenance ?? '',
+  }));
+}
+
+/** Company documents that share at least two meaningful words with the query, best first. */
+export function matchCompanyDocuments(query: string, assets: HybridAssetInput[], limit = 3): KnowledgeMatch[] {
+  if (assets.length === 0 || !query.trim()) return [];
+  return rankKnowledgeHybrid(query, assets)
+    .filter((a) => a.matchedTokens.length >= 2)
+    .slice(0, limit)
+    .map((a) => ({ assetId: a.id, versionId: a.versionId, title: a.title, category: a.category, matchedTerms: a.matchedTokens.slice(0, 5) }));
+}
+
+async function loadLatestEstimate(db: DatabaseAdapter, tenantId: string, bidId: string) {
+  return db.queryOne<{
+    currency: string;
+    line_items_json: string;
+    subtotal: string;
+    taxable_amount: string;
+    tax_amount: string;
+    total_price: string;
+  }>(
+    `SELECT currency, line_items_json, subtotal, taxable_amount, tax_amount, total_price
+     FROM estimates WHERE tenant_id = ? AND bid_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1`,
+    [tenantId, bidId]
+  );
+}
+
+/** VAT rate of a saved estimate, worked out with decimal.js from the stored server figures. */
+export function vatRateOf(taxable: string | null | undefined, tax: string | null | undefined): string | null {
+  try {
+    if (!taxable || !tax) return null;
+    const base = new Decimal(taxable);
+    if (base.lte(0)) return null;
+    return new Decimal(tax).div(base).mul(100).toDecimalPlaces(2).toString();
+  } catch {
+    return null;
+  }
+}
+
+async function upsertKeyDate(
+  db: DatabaseAdapter,
+  params: { tenantId: string; bidId: string; userId: string; kind: string; date: string; label: string }
+): Promise<void> {
+  const now = new Date().toISOString();
+  await db.execute(`DELETE FROM bid_key_dates WHERE tenant_id = ? AND bid_id = ? AND kind = ?`, [params.tenantId, params.bidId, params.kind]);
+  await db.execute(
+    `INSERT INTO bid_key_dates (id, tenant_id, bid_id, kind, due_date, label, done, position, updated_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+    [randomId('kdt'), params.tenantId, params.bidId, params.kind, params.date, params.label, false, params.userId, now, now]
+  );
+}
+
+async function keyDate(db: DatabaseAdapter, tenantId: string, bidId: string, kind: string): Promise<string | null> {
+  const row = await db.queryOne<{ due_date: string }>(
+    `SELECT due_date FROM bid_key_dates WHERE tenant_id = ? AND bid_id = ? AND kind = ? ORDER BY position LIMIT 1`,
+    [tenantId, bidId, kind]
+  );
+  return row?.due_date ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The three agents
+// ---------------------------------------------------------------------------------------------
+
+interface AgentWork {
+  output: PipelineAgentOutput;
+  messages: Array<{ from: Speaker; to: Speaker; text: string }>;
+}
+
+function referencesFromFacts(facts: PipelineFact[]): SourceReference[] {
+  return facts.map((f) => ({ fileName: f.evidence.fileName, page: f.evidence.page, field: f.label, confidence: f.confidence }));
+}
+
+async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, useModel: boolean): Promise<AgentWork> {
+  const pages = await loadPagesWithFiles(ctx.db, ctx.tenantId, bid.id);
+  if (pages.length === 0) {
+    return {
+      output: {
+        summary: 'No readable tender files yet. Upload the tender pack in Documents, then run the analysis again.',
+        findings: [{ severity: 'warning', text: 'No tender text to read.' }],
+        facts: [],
+        references: [],
+        wording: 'deterministic',
+      },
+      messages: [{ from: 'tender_analyst', to: 'user', text: 'I have no tender documents to read yet. Please upload the tender pack first.' }],
+    };
+  }
+
+  const envelopeFacts = await computeTenderFacts(ctx, bid);
+  const facts: PipelineFact[] = (envelopeFacts.facts ?? []).map((f: ProposedFact) => ({
+    key: f.key,
+    label: FACT_LABELS[f.key],
+    value: f.value,
+    display: f.display,
+    evidence: f.evidence,
+    confidence: 'high',
+    current: f.current,
+  }));
+
+  const info = detectKeyTenderInfo(pages);
+  const [submissionNow, clarificationNow, openingNow] = await Promise.all([
+    keyDate(ctx.db, ctx.tenantId, bid.id, 'submission_deadline'),
+    keyDate(ctx.db, ctx.tenantId, bid.id, 'enquiry_deadline'),
+    keyDate(ctx.db, ctx.tenantId, bid.id, 'envelope_opening'),
+  ]);
+  const current: Record<'submissionDeadline' | 'clarificationDeadline' | 'openingDate' | 'tenderFee' | 'contractDuration', string | null> = {
+    submissionDeadline: submissionNow ?? riyadhDate(bid.deadline),
+    clarificationDeadline: clarificationNow,
+    openingDate: openingNow,
+    tenderFee: bid.tender_fee ? `${bid.tender_fee} ${bid.currency}` : null,
+    contractDuration: bid.contract_duration || null,
+  };
+  for (const key of ['submissionDeadline', 'clarificationDeadline', 'openingDate', 'tenderFee', 'contractDuration'] as const) {
+    const hit = info[key];
+    if (!hit) continue;
+    facts.push({
+      key,
+      label: FACT_LABELS[key],
+      value: hit.value,
+      display: key === 'tenderFee' ? `${hit.display} ${bid.currency}` : hit.display,
+      evidence: hit.evidence,
+      confidence: hit.confidence,
+      current: current[key],
+    });
+  }
+
+  const requirements = await computeRequirements(ctx, bid);
+  const byFile = new Map<string, PageWithFile[]>();
+  for (const p of pages) byFile.set(p.fileId, [...(byFile.get(p.fileId) ?? []), p]);
+  const risks: RiskItem[] = [];
+  for (const [fileId, filePages] of byFile) {
+    const name = filePages[0]!.fileName;
+    for (const r of analyzeContractRisksFromPages(fileId, filePages)) {
+      risks.push({
+        level: r.riskLevel,
+        category: r.category.replace(/_/g, ' '),
+        clauseRef: r.clauseRef,
+        mitigation: r.recommendedMitigation,
+        evidence: { fileName: name, page: Number(r.sourceLocation.replace(/\D/g, '')) || 1, excerpt: r.evidenceExcerpt.slice(0, 240) },
+      });
+    }
+  }
+  risks.sort((a, b) => RISK_ORDER[a.level] - RISK_ORDER[b.level]);
+  const topRisks = risks.slice(0, 12);
+
+  const clar = await computeClarifications(ctx, bid, { useModel });
+  const questions = clar.output.questions ?? [];
+
+  const found = new Set(facts.map((f) => f.key));
+  const notFound = (['submissionDeadline', 'clarificationDeadline', 'openingDate', 'tenderFee', 'contractDuration', 'bidBondPct'] as PipelineFactKey[])
+    .filter((k) => !found.has(k))
+    .map((k) => FACT_LABELS[k].toLowerCase());
+  const files = byFile.size;
+  const findings: AgentFinding[] = [
+    { severity: 'info', text: `Read ${plural(pages.length, 'page', 'pages')} in ${plural(files, 'file', 'files')}.` },
+    ...requirements.findings,
+  ];
+  if (notFound.length > 0) {
+    findings.push({ severity: 'warning', text: `Not found in the tender text: ${notFound.join(', ')}. Check the instructions to bidders and fill these in under Tender analysis.` });
+  }
+  const high = topRisks.filter((r) => r.level === 'high' || r.level === 'critical').length;
+  if (topRisks.length > 0) {
+    findings.push({ severity: high > 0 ? 'warning' : 'info', text: `${plural(risks.length, 'contract clause', 'contract clauses')} worth a look, ${high} of them high risk. See the risk register.` });
+  }
+
+  const reqRows = await loadRequirements(ctx.db, ctx.tenantId, bid.id);
+  const total = reqRows.length;
+  const openMandatory = reqRows.filter((r) => isTrue(r.mandatory) && !(r.response_text ?? '').trim()).length;
+  const dateBits = (['submissionDeadline', 'clarificationDeadline', 'openingDate'] as const)
+    .map((k) => facts.find((f) => f.key === k))
+    .filter((f): f is PipelineFact => Boolean(f))
+    .map((f) => `${f.label.toLowerCase()} ${f.display}`);
+
+  const messages: AgentWork['messages'] = [
+    {
+      from: 'tender_analyst',
+      to: 'proposal_writer',
+      text:
+        `I read ${plural(pages.length, 'page', 'pages')} in ${plural(files, 'file', 'files')}. ` +
+        `There are ${plural(total, 'requirement', 'requirements')}, and ${plural(openMandatory, 'mandatory one has', 'mandatory ones have')} no answer yet. ` +
+        (dateBits.length > 0 ? `Key dates: ${dateBits.join('; ')}. ` : 'I could not find the key dates in the text. ') +
+        (openMandatory > 0 ? 'Please start with the sections those open requirements map to.' : 'Please check the drafted sections against the requirements.'),
+    },
+  ];
+  if (questions.length > 0 || high > 0) {
+    messages.push({
+      from: 'tender_analyst',
+      to: 'compliance_reviewer',
+      text:
+        `${questions.length > 0 ? `I drafted ${plural(questions.length, 'clarification question', 'clarification questions')} for the buyer. ` : ''}` +
+        `${high > 0 ? `${plural(high, 'contract clause is', 'contract clauses are')} high risk; please check our answers do not accept them silently.` : ''}`.trim(),
+    });
+  }
+
+  return {
+    output: {
+      summary:
+        facts.length > 0
+          ? `I read the tender pack and found ${plural(facts.length, 'fact', 'facts')} with their pages, ${plural(topRisks.length, 'risk', 'risks')} for the register and ${plural(questions.length, 'clarification question', 'clarification questions')}. Tick the facts to save, then accept.`
+          : `I read the tender pack but found none of the key facts. ${plural(topRisks.length, 'risk', 'risks')} and ${plural(questions.length, 'question', 'questions')} are ready for you.`,
+      findings,
+      facts,
+      questions,
+      risks: topRisks,
+      references: referencesFromFacts(facts),
+      wording: clar.output.wording,
+    },
+    messages,
+  };
+}
+
+async function runProposalWriter(ctx: AgentContext, bid: PipelineBid, analyst: PipelineAgentOutput | null): Promise<AgentWork> {
+  const [sections, reqs, assets, estimate] = await Promise.all([
+    loadSections(ctx.db, ctx.tenantId, bid.id),
+    loadRequirements(ctx.db, ctx.tenantId, bid.id),
+    loadCompanyDocuments(ctx.db, ctx.tenantId, bid.id),
+    loadLatestEstimate(ctx.db, ctx.tenantId, bid.id),
+  ]);
+  const openBySection = new Map<string, string[]>();
+  const textBySection = new Map<string, string[]>();
+  for (const r of reqs) {
+    if (!r.mapped_section_key) continue;
+    textBySection.set(r.mapped_section_key, [...(textBySection.get(r.mapped_section_key) ?? []), r.text]);
+    if (isTrue(r.mandatory) && !(r.response_text ?? '').trim()) {
+      openBySection.set(r.mapped_section_key, [...(openBySection.get(r.mapped_section_key) ?? []), r.stable_code]);
+    }
+  }
+
+  const plans: SectionPlan[] = sections.map((s) => {
+    const query = [s.title, ...(textBySection.get(s.section_key) ?? []).slice(0, 6)].join(' ');
+    return {
+      sectionKey: s.section_key,
+      title: s.title,
+      documentType: s.document_type,
+      empty: isEmptyContent(s.content),
+      openRequirements: (openBySection.get(s.section_key) ?? []).slice(0, 8),
+      // Prices come from the estimate, never from documents, so commercial sections get no document matches.
+      matches: s.document_type === 'technical' ? matchCompanyDocuments(query, assets) : [],
+    };
+  });
+
+  let pricing: PricingSummary | null = null;
+  if (estimate) {
+    let lines: Array<{ unitSellRate?: string; quantity?: string }> = [];
+    try {
+      const parsed = JSON.parse(estimate.line_items_json) as unknown;
+      if (Array.isArray(parsed)) lines = parsed as typeof lines;
+    } catch {
+      lines = [];
+    }
+    const unpriced = lines.filter((l) => {
+      try {
+        return new Decimal(l.unitSellRate ?? '0').lte(0) || new Decimal(l.quantity ?? '0').lte(0);
+      } catch {
+        return true;
+      }
+    }).length;
+    pricing = {
+      hidden: false,
+      currency: estimate.currency,
+      lineCount: lines.length,
+      unpricedLines: unpriced,
+      subtotal: estimate.subtotal,
+      taxableAmount: estimate.taxable_amount,
+      vatAmount: estimate.tax_amount,
+      vatRatePct: vatRateOf(estimate.taxable_amount, estimate.tax_amount),
+      total: estimate.total_price,
+    };
+  }
+
+  const language = (['en', 'ar', 'bilingual'].includes(bid.response_language) ? bid.response_language : 'en') as 'en' | 'ar' | 'bilingual';
+  const empty = plans.filter((p) => p.empty);
+  const withMatches = plans.filter((p) => p.matches.length > 0);
+  const findings: AgentFinding[] = [];
+  if (sections.length === 0) findings.push({ severity: 'warning', text: 'This bid has no proposal sections yet. Pick the templates in Bid details.' });
+  else findings.push({ severity: empty.length > 0 ? 'warning' : 'ok', text: `${plural(empty.length, 'section is', 'sections are')} still empty out of ${sections.length}.` });
+  if (assets.length === 0) {
+    findings.push({ severity: 'warning', text: 'Your Company Documents library has no approved documents, so I cannot cite any. Add ISO certificates, past projects and CVs under Knowledge.' });
+  } else {
+    findings.push({ severity: 'info', text: `${plural(withMatches.length, 'technical section has', 'technical sections have')} matching company documents I can cite.` });
+  }
+  if (!pricing) findings.push({ severity: 'warning', text: 'There is no saved estimate yet, so the financial proposal has no BOQ prices. Build it under BOQ and pricing.' });
+  else {
+    if (pricing.unpricedLines > 0) findings.push({ severity: 'warning', text: `${plural(pricing.unpricedLines, 'BOQ line has', 'BOQ lines have')} no price or quantity.` });
+    if (pricing.vatRatePct && bid.currency === 'SAR' && !new Decimal(pricing.vatRatePct).eq(15)) {
+      findings.push({ severity: 'warning', text: `The saved estimate applies VAT at ${pricing.vatRatePct}%, not the Saudi standard 15%. Check the tax profile.` });
+    }
+  }
+  if (language !== 'en') findings.push({ severity: 'info', text: 'Arabic text needs a check by a native speaker before submission.' });
+  if (!analyst) findings.push({ severity: 'info', text: 'The Tender Analyst has not run in this pipeline, so I worked from the saved requirements.' });
+
+  const cited = new Set(withMatches.flatMap((p) => p.matches.map((m) => m.assetId)));
+  const messages: AgentWork['messages'] = [];
+  if (!analyst) {
+    messages.push({ from: 'proposal_writer', to: 'tender_analyst', text: 'I have no analysis from you in this run, so I am planning from the saved requirements.' });
+  }
+  messages.push({
+    from: 'proposal_writer',
+    to: 'compliance_reviewer',
+    text:
+      `I planned ${plural(sections.length, 'section', 'sections')}: ${plural(empty.length, 'is', 'are')} still empty. ` +
+      `${plural(cited.size, 'company document matches', 'company documents match')} the technical sections. ` +
+      (pricing ? `The BOQ has ${plural(pricing.lineCount, 'priced line', 'lines')} with VAT from the saved estimate.` : 'There is no saved estimate yet.') +
+      ' Please check what I cover against every requirement.',
+  });
+
+  return {
+    output: {
+      summary:
+        empty.length > 0
+          ? `I planned the proposal. ${plural(empty.length, 'section needs', 'sections need')} drafting; tick the ones to draft and accept. Drafts stay drafts until you approve them.`
+          : 'Every section has content. I matched company documents you can cite; accept to keep this plan.',
+      findings,
+      sections: plans,
+      pricing,
+      language,
+      references: [],
+      wording: 'deterministic',
+    },
+    messages,
+  };
+}
+
+async function runComplianceReviewer(
+  ctx: AgentContext,
+  bid: PipelineBid,
+  target: Extract<LlmTarget, { kind: 'local' | 'external' }> | null,
+  maxTokens: number
+): Promise<AgentWork> {
+  const [sections, reqs, envelopes] = await Promise.all([
+    loadSections(ctx.db, ctx.tenantId, bid.id),
+    loadRequirements(ctx.db, ctx.tenantId, bid.id),
+    buildEnvelopes(ctx.db, ctx.tenantId, bid, { canSeePrices: ctx.canSeePrices }, ctx.now),
+  ]);
+  const drafted = new Set(sections.filter((s) => !isEmptyContent(s.content)).map((s) => s.section_key));
+  const matrix = buildComplianceMatrix(
+    reqs.map((r) => ({
+      code: r.stable_code,
+      mandatory: isTrue(r.mandatory),
+      reviewStatus: r.review_status,
+      responseText: r.response_text ?? '',
+      mappedDocumentType: r.mapped_document_type,
+      sectionDrafted: r.mapped_section_key ? drafted.has(r.mapped_section_key) : false,
+    }))
+  );
+
+  const [tech, comm] = await Promise.all([computeEnvelope(ctx, bid, 'technical'), computeEnvelope(ctx, bid, 'commercial')]);
+  const r = envelopes.result;
+  const missing: MissingItem[] = [];
+  for (const env of ['technical', 'commercial'] as const) {
+    for (const issue of r[env].issues) {
+      if (issue.severity === 'blocker' || issue.severity === 'warning') missing.push({ envelope: env, severity: issue.severity, text: issue.message });
+    }
+  }
+  for (const issue of r.issues) {
+    if (issue.severity === 'blocker' || issue.severity === 'warning') missing.push({ envelope: 'both', severity: issue.severity, text: issue.message });
+  }
+  missing.sort((a, b) => Number(a.severity === 'warning') - Number(b.severity === 'warning'));
+
+  const opening = envelopes.saudiProfile?.openingDate ?? envelopes.settings.openingDate;
+  const fixes: PlanAction[] = [];
+  for (const m of missing.filter((x) => x.severity === 'blocker').slice(0, 10)) fixes.push({ envelope: m.envelope, text: m.text, due: opening });
+  const mandatoryGaps = matrix.gaps.filter((g) => g.mandatory);
+  if (mandatoryGaps.length > 0) {
+    fixes.push({
+      envelope: 'both',
+      text: `Answer and mark the status of mandatory requirements ${mandatoryGaps.slice(0, 8).map((g) => g.code).join(', ')}${mandatoryGaps.length > 8 ? '…' : ''}.`,
+      due: opening,
+    });
+  }
+  if (r.separateEnvelopes) {
+    fixes.push({ envelope: 'both', text: 'Upload the technical and financial offers as separate files, with no prices in the technical one.', due: opening });
+  }
+
+  const blockers = missing.filter((m) => m.severity === 'blocker').length;
+  const warnings = missing.length - blockers;
+  const findings: AgentFinding[] = [
+    {
+      severity: matrix.missing > 0 ? 'warning' : matrix.total === 0 ? 'warning' : 'ok',
+      text:
+        matrix.total === 0
+          ? 'There are no requirements to check yet.'
+          : `${matrix.addressed} of ${matrix.total} requirements are addressed, ${matrix.partial} partly and ${matrix.missing} not yet.`,
+    },
+    ...tech.findings.slice(0, 6),
+    ...comm.findings.slice(0, 6),
+  ];
+  let summary =
+    blockers > 0
+      ? `${plural(blockers, 'thing blocks', 'things block')} the submission and ${plural(warnings, 'needs', 'need')} a check. ${matrix.missing} of ${matrix.total} requirements have no answer yet.`
+      : `Nothing blocks the submission in the checks I can run. ${matrix.missing} of ${matrix.total} requirements still have no answer; a person must still approve the bid.`;
+  let wording: PipelineAgentOutput['wording'] = 'deterministic';
+  if (target) {
+    // The model sees only the counts and check sentences the server wrote, never tender text or prices.
+    const res = await callChatCompletion({
+      target,
+      maxTokens: Math.min(400, maxTokens),
+      system:
+        'You summarise a bid compliance review for the bid manager in two or three plain sentences. You have no tools. Use only the facts given. Do not add amounts, links or new claims, and never say the bid is compliant or approved.',
+      user: [
+        `Requirements: ${matrix.total}; addressed ${matrix.addressed}; partly ${matrix.partial}; not yet ${matrix.missing}.`,
+        `Blocking problems: ${blockers}; warnings: ${warnings}.`,
+        'Blocking problems:',
+        ...missing.filter((m) => m.severity === 'blocker').slice(0, 8).map((m) => `- ${redactAmounts(m.text)}`),
+      ].join('\n'),
+    });
+    if (res.ok) {
+      const accepted = acceptModelSummary(res.text);
+      if (accepted) {
+        summary = accepted;
+        wording = 'model';
+      }
+    }
+  }
+
+  const messages: AgentWork['messages'] = [];
+  if (mandatoryGaps.length > 0) {
+    messages.push({
+      from: 'compliance_reviewer',
+      to: 'proposal_writer',
+      text: `${plural(mandatoryGaps.length, 'mandatory requirement is', 'mandatory requirements are')} not covered yet: ${mandatoryGaps.slice(0, 6).map((g) => g.code).join(', ')}${mandatoryGaps.length > 6 ? '…' : ''}. Please draft answers for them.`,
+    });
+  }
+  const docGaps = missing.filter((m) => m.severity === 'blocker' && m.envelope !== 'both').length;
+  if (docGaps > 0) {
+    messages.push({
+      from: 'compliance_reviewer',
+      to: 'tender_analyst',
+      text: `${plural(docGaps, 'envelope item blocks', 'envelope items block')} submission. Can you confirm from the tender which documents the buyer requires?`,
+    });
+  }
+  messages.push({
+    from: 'compliance_reviewer',
+    to: 'user',
+    text: `Review done: ${plural(blockers, 'blocking problem', 'blocking problems')}, ${plural(warnings, 'warning', 'warnings')}, ${matrix.missing} unanswered requirements. The fixes are listed in order.`,
+  });
+
+  return {
+    output: {
+      summary,
+      findings,
+      matrix,
+      missing: missing.slice(0, 20),
+      fixes: fixes.slice(0, 15),
+      references: [],
+      wording,
+    },
+    messages,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Runs
+// ---------------------------------------------------------------------------------------------
+
+function parseOutput(json: string | null): PipelineAgentOutput | null {
+  if (!json) return null;
+  try {
+    const v = JSON.parse(json) as PipelineAgentOutput;
+    if (v && typeof v.summary === 'string' && Array.isArray(v.findings)) return { ...v, references: v.references ?? [] };
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+/** Hides prices from roles that may not see them. Outputs are stored once and read by every role. */
+function redactForRole(output: PipelineAgentOutput, canSeePrices: boolean): PipelineAgentOutput {
+  if (canSeePrices) return output;
+  return {
+    ...output,
+    findings: output.findings.map((f) => ({ ...f, text: redactAmounts(f.text) })),
+    missing: output.missing?.map((m) => ({ ...m, text: redactAmounts(m.text) })),
+    fixes: output.fixes?.map((f) => ({ ...f, text: redactAmounts(f.text) })),
+    pricing: output.pricing
+      ? { ...output.pricing, hidden: true, subtotal: null, taxableAmount: null, vatAmount: null, total: null }
+      : output.pricing,
+  };
+}
+
+type RunRow = { id: string; status: string; created_at: string };
+
+async function loadRunView(db: DatabaseAdapter, tenantId: string, run: RunRow, canSeePrices: boolean): Promise<PipelineRunView> {
+  const [agentRows, messageRows, models] = await Promise.all([
+    db.query<{
+      agent_key: string;
+      status: string;
+      model: string;
+      output_json: string | null;
+      note: string;
+      ran_at: string | null;
+      decided_at: string | null;
+    }>(
+      `SELECT agent_key, status, model, output_json, note, ran_at, decided_at FROM bid_pipeline_agents
+       WHERE tenant_id = ? AND run_id = ? ORDER BY position`,
+      [tenantId, run.id]
+    ),
+    db.query<{ seq: number; from_speaker: string; to_speaker: string; body: string; created_at: string }>(
+      `SELECT seq, from_speaker, to_speaker, body, created_at FROM bid_pipeline_messages
+       WHERE tenant_id = ? AND run_id = ? ORDER BY seq`,
+      [tenantId, run.id]
+    ),
+    listModelOptions(db, tenantId),
+  ]);
+  const labels = new Map(models.options.map((o) => [o.id, o.label]));
+  const agents: PipelineAgentView[] = agentRows
+    .filter((a) => (PIPELINE_AGENT_KEYS as readonly string[]).includes(a.agent_key))
+    .map((a) => {
+      const key = a.agent_key as PipelineAgentKey;
+      const output = parseOutput(a.output_json);
+      return {
+        key,
+        titleEn: PIPELINE_AGENTS[key].titleEn,
+        titleAr: PIPELINE_AGENTS[key].titleAr,
+        status: a.status as PipelineAgentStatus,
+        model: a.model,
+        modelLabel: labels.get(a.model) ?? (a.model === RULES_MODEL_ID ? 'Built-in rules' : a.model.replace(/^model:/, '')),
+        output: output ? redactForRole(output, canSeePrices) : null,
+        note: a.note ?? '',
+        ranAt: a.ran_at ? String(a.ran_at) : null,
+        decidedAt: a.decided_at ? String(a.decided_at) : null,
+      };
+    });
+  const messages: DiscussionMessage[] = messageRows.map((m) => ({
+    seq: Number(m.seq),
+    from: m.from_speaker as Speaker,
+    to: m.to_speaker as Speaker,
+    text: canSeePrices ? m.body : redactAmounts(m.body),
+    createdAt: String(m.created_at),
+  }));
+  return { id: run.id, status: run.status as PipelineRunView['status'], createdAt: String(run.created_at), agents, messages };
+}
+
+export async function loadLatestPipeline(db: DatabaseAdapter, tenantId: string, bidId: string, options: { canSeePrices: boolean }): Promise<PipelineRunView | null> {
+  const run = await db.queryOne<RunRow>(
+    `SELECT id, status, created_at FROM bid_pipeline_runs WHERE tenant_id = ? AND bid_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [tenantId, bidId]
+  );
+  if (!run) return null;
+  return loadRunView(db, tenantId, run, options.canSeePrices);
+}
+
+async function appendMessages(
+  db: DatabaseAdapter,
+  tenantId: string,
+  bidId: string,
+  runId: string,
+  messages: Array<{ from: Speaker; to: Speaker; text: string }>
+): Promise<void> {
+  if (messages.length === 0) return;
+  const last = await db.queryOne<{ seq: number | null }>(
+    `SELECT MAX(seq) AS seq FROM bid_pipeline_messages WHERE tenant_id = ? AND run_id = ?`,
+    [tenantId, runId]
+  );
+  let seq = Number(last?.seq ?? 0);
+  const now = new Date().toISOString();
+  for (const m of messages) {
+    seq += 1;
+    await db.execute(
+      `INSERT INTO bid_pipeline_messages (id, tenant_id, bid_id, run_id, seq, from_speaker, to_speaker, body, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [randomId('bpm'), tenantId, bidId, runId, seq, m.from, m.to, m.text.slice(0, 2000), now]
+    );
+  }
+}
+
+/** Starts a new pipeline run with the three agents waiting. A run still in progress is cancelled. */
+export async function startPipeline(ctx: AgentContext, bid: PipelineBid): Promise<PipelineRunView> {
+  const now = new Date().toISOString();
+  await ctx.db.execute(
+    `UPDATE bid_pipeline_runs SET status = 'cancelled', updated_at = ? WHERE tenant_id = ? AND bid_id = ? AND status = 'in_progress'`,
+    [now, ctx.tenantId, bid.id]
+  );
+  const runId = randomId('bpr');
+  await ctx.db.execute(
+    `INSERT INTO bid_pipeline_runs (id, tenant_id, bid_id, status, started_by, created_at, updated_at)
+     VALUES (?, ?, ?, 'in_progress', ?, ?, ?)`,
+    [runId, ctx.tenantId, bid.id, ctx.userId, now, now]
+  );
+  let position = 0;
+  for (const key of PIPELINE_AGENT_KEYS) {
+    await ctx.db.execute(
+      `INSERT INTO bid_pipeline_agents (id, tenant_id, bid_id, run_id, agent_key, position, status, model, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'idle', ?, ?)`,
+      [randomId('bpa'), ctx.tenantId, bid.id, runId, key, position, RULES_MODEL_ID, now]
+    );
+    position += 1;
+  }
+  await recordAuditEvent(ctx.db, {
+    tenantId: ctx.tenantId,
+    actorId: ctx.userId,
+    eventType: 'ai.pipeline_started',
+    resourceType: 'bid',
+    resourceId: bid.id,
+    metadata: { runId },
+  });
+  return loadRunView(ctx.db, ctx.tenantId, { id: runId, status: 'in_progress', created_at: now }, ctx.canSeePrices);
+}
+
+async function findRun(ctx: AgentContext, bidId: string, runId: string) {
+  return ctx.db.queryOne<RunRow>(`SELECT id, status, created_at FROM bid_pipeline_runs WHERE id = ? AND tenant_id = ? AND bid_id = ?`, [
+    runId,
+    ctx.tenantId,
+    bidId,
+  ]);
+}
+
+async function agentRow(ctx: AgentContext, runId: string, key: PipelineAgentKey) {
+  return ctx.db.queryOne<{ id: string; status: string; output_json: string | null }>(
+    `SELECT id, status, output_json FROM bid_pipeline_agents WHERE tenant_id = ? AND run_id = ? AND agent_key = ?`,
+    [ctx.tenantId, runId, key]
+  );
+}
+
+/**
+ * Runs one agent. It reads what the agents before it proposed in the same run, stores its own
+ * proposal and its notes to the other agents, and changes nothing else.
+ */
+export async function runPipelineAgent(
+  ctx: AgentContext,
+  bid: PipelineBid,
+  runId: string,
+  agent: PipelineAgentKey,
+  modelId: string
+): Promise<PipelineResult> {
+  const run = await findRun(ctx, bid.id, runId);
+  if (!run) return { ok: false, status: 404, error: 'Pipeline run not found' };
+  if (run.status !== 'in_progress') return { ok: false, status: 409, error: 'This pipeline run has ended. Start a new one.' };
+  const row = await agentRow(ctx, runId, agent);
+  if (!row) return { ok: false, status: 404, error: 'Agent not found in this run' };
+  if (row.status === 'accepted' || row.status === 'skipped') {
+    return { ok: false, status: 409, error: 'You already decided on this agent’s work. Start a new pipeline run to run it again.' };
+  }
+  const model = await resolveModel(ctx.db, ctx.tenantId, modelId);
+  if (!model.ok) return { ok: false, status: 400, error: 'That model is not available for this workspace.' };
+
+  let work: AgentWork;
+  try {
+    if (agent === 'tender_analyst') {
+      work = await runTenderAnalyst(ctx, bid, model.target !== null);
+    } else if (agent === 'proposal_writer') {
+      const analystRow = await agentRow(ctx, runId, 'tender_analyst');
+      const analyst = analystRow && analystRow.status !== 'idle' && analystRow.status !== 'skipped' ? parseOutput(analystRow.output_json) : null;
+      work = await runProposalWriter(ctx, bid, analyst);
+    } else {
+      work = await runComplianceReviewer(ctx, bid, model.target, model.maxTokens);
+    }
+  } catch {
+    await ctx.db.execute(
+      `UPDATE bid_pipeline_agents SET status = 'failed', model = ?, ran_by = ?, ran_at = ? WHERE id = ? AND tenant_id = ?`,
+      [modelId, ctx.userId, new Date().toISOString(), row.id, ctx.tenantId]
+    );
+    await appendMessages(ctx.db, ctx.tenantId, bid.id, runId, [
+      { from: 'system', to: 'user', text: `${PIPELINE_AGENTS[agent].titleEn} could not finish. Nothing was changed. Try again.` },
+    ]);
+    return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, run, ctx.canSeePrices) };
+  }
+
+  const now = new Date().toISOString();
+  await ctx.db.execute(
+    `UPDATE bid_pipeline_agents SET status = 'proposed', model = ?, output_json = ?, ran_by = ?, ran_at = ?, decided_by = NULL, decided_at = NULL
+     WHERE id = ? AND tenant_id = ?`,
+    [modelId, JSON.stringify(work.output), ctx.userId, now, row.id, ctx.tenantId]
+  );
+  await appendMessages(ctx.db, ctx.tenantId, bid.id, runId, work.messages);
+  await recordAuditEvent(ctx.db, {
+    tenantId: ctx.tenantId,
+    actorId: ctx.userId,
+    eventType: 'ai.pipeline_agent_ran',
+    resourceType: 'bid',
+    resourceId: bid.id,
+    metadata: { runId, agent, model: modelId === RULES_MODEL_ID ? 'rules' : 'model', wording: work.output.wording },
+  });
+  return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, run, ctx.canSeePrices) };
+}
+
+export interface AgentDecision {
+  action: 'accept' | 'skip';
+  note: string;
+  applyFacts: PipelineFactKey[];
+  draftSections: string[];
+}
+
+/**
+ * Records the person's decision on one agent's proposal. Only the Tender Analyst's ticked facts are
+ * saved here. The Proposal Writer's ticked sections are drafted by the normal drafting step, which
+ * keeps them as drafts that still need approval.
+ */
+export async function decidePipelineAgent(
+  ctx: AgentContext,
+  bid: PipelineBid,
+  runId: string,
+  agent: PipelineAgentKey,
+  decision: AgentDecision
+): Promise<PipelineResult> {
+  const run = await findRun(ctx, bid.id, runId);
+  if (!run) return { ok: false, status: 404, error: 'Pipeline run not found' };
+  if (run.status !== 'in_progress') return { ok: false, status: 409, error: 'This pipeline run has ended. Start a new one.' };
+  const row = await agentRow(ctx, runId, agent);
+  if (!row) return { ok: false, status: 404, error: 'Agent not found in this run' };
+  if (row.status !== 'proposed') {
+    return { ok: false, status: 409, error: row.status === 'idle' ? 'Run this agent before deciding on its work.' : 'You already decided on this agent’s work.' };
+  }
+  const now = new Date().toISOString();
+  const claimed = await ctx.db.execute(
+    `UPDATE bid_pipeline_agents SET status = ?, note = ?, decided_by = ?, decided_at = ? WHERE id = ? AND tenant_id = ? AND status = 'proposed'`,
+    [decision.action === 'accept' ? 'accepted' : 'skipped', decision.note, ctx.userId, now, row.id, ctx.tenantId]
+  );
+  if (claimed.changes === 0) return { ok: false, status: 409, error: 'You already decided on this agent’s work.' };
+
+  const output = parseOutput(row.output_json);
+  const applied: string[] = [];
+  if (decision.action === 'accept' && agent === 'tender_analyst' && output?.facts && decision.applyFacts.length > 0) {
+    // Only facts the agent proposed can be saved, with the value it proposed.
+    const proposed = new Map(output.facts.map((f) => [f.key, f]));
+    const gulf = await loadGulfSettings(ctx.db, ctx.tenantId, bid);
+    let country = gulf.country;
+    const settings = { ...gulf.settings };
+    let gulfChanged = false;
+    const bidUpdates: Array<[string, string]> = [];
+    for (const key of decision.applyFacts) {
+      const fact = proposed.get(key);
+      if (!fact) continue;
+      const v = fact.value;
+      if (key === 'country' && typeof v === 'string' && isCountryCode(v)) {
+        country = v;
+        gulfChanged = true;
+      } else if (key === 'bidBondPct' && typeof v === 'string') {
+        settings.bidBondPct = v;
+        gulfChanged = true;
+      } else if (key === 'offerValidityDays' && typeof v === 'number') {
+        settings.offerValidityDays = v;
+        gulfChanged = true;
+      } else if (key === 'twoEnvelopes' && typeof v === 'boolean') {
+        settings.tenderRequiresTwoEnvelopes = v;
+        gulfChanged = true;
+      } else if (key === 'openingDate' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        settings.openingDate = v;
+        gulfChanged = true;
+        await upsertKeyDate(ctx.db, { tenantId: ctx.tenantId, bidId: bid.id, userId: ctx.userId, kind: 'envelope_opening', date: v, label: 'From the tender' });
+      } else if (key === 'clarificationDeadline' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        await upsertKeyDate(ctx.db, { tenantId: ctx.tenantId, bidId: bid.id, userId: ctx.userId, kind: 'enquiry_deadline', date: v, label: 'From the tender' });
+      } else if (key === 'submissionDeadline' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        await upsertKeyDate(ctx.db, { tenantId: ctx.tenantId, bidId: bid.id, userId: ctx.userId, kind: 'submission_deadline', date: v, label: 'From the tender' });
+        bidUpdates.push(['deadline', `${v}T14:00:00+03:00`]);
+      } else if (key === 'tenderFee' && typeof v === 'string' && /^\d+(?:\.\d{1,2})?$/.test(v)) {
+        bidUpdates.push(['tender_fee', v]);
+      } else if (key === 'contractDuration' && typeof v === 'string') {
+        bidUpdates.push(['contract_duration', v.slice(0, 80)]);
+      } else {
+        continue;
+      }
+      applied.push(key);
+    }
+    if (gulfChanged) await saveGulfSettings(ctx.db, { tenantId: ctx.tenantId, bidId: bid.id, userId: ctx.userId, country, settings });
+    for (const [col, value] of bidUpdates) {
+      // Column names come from the fixed list above, never from the request.
+      await ctx.db.execute(`UPDATE bids SET ${col} = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`, [value, now, bid.id, ctx.tenantId]);
+    }
+  }
+
+  const sectionKeys =
+    decision.action === 'accept' && agent === 'proposal_writer' && output?.sections
+      ? decision.draftSections.filter((k) => output.sections!.some((s) => s.sectionKey === k))
+      : [];
+
+  const info = PIPELINE_AGENTS[agent];
+  const userText =
+    decision.action === 'skip'
+      ? `Skipped ${info.titleEn}'s work.${decision.note ? ` Note: ${decision.note}` : ''}`
+      : agent === 'tender_analyst'
+        ? `Accepted. ${applied.length > 0 ? `Saved ${applied.map((k) => FACT_LABELS[k as PipelineFactKey].toLowerCase()).join(', ')}.` : 'No facts saved.'}`
+        : agent === 'proposal_writer'
+          ? `Accepted. ${sectionKeys.length > 0 ? `Draft ${plural(sectionKeys.length, 'section', 'sections')} for my review.` : 'No sections to draft now.'}`
+          : 'Accepted the review.';
+  await appendMessages(ctx.db, ctx.tenantId, bid.id, runId, [{ from: 'user', to: agent, text: userText.slice(0, 600) }]);
+
+  await recordAuditEvent(ctx.db, {
+    tenantId: ctx.tenantId,
+    actorId: ctx.userId,
+    eventType: decision.action === 'accept' ? 'ai.pipeline_agent_accepted' : 'ai.pipeline_agent_skipped',
+    resourceType: 'bid',
+    resourceId: bid.id,
+    metadata: { runId, agent, appliedFacts: applied, draftSections: sectionKeys, hasNote: decision.note.length > 0 },
+  });
+
+  const open = await ctx.db.queryOne<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM bid_pipeline_agents WHERE tenant_id = ? AND run_id = ? AND status NOT IN ('accepted', 'skipped')`,
+    [ctx.tenantId, runId]
+  );
+  let status = run.status;
+  if (Number(open?.n ?? 0) === 0) {
+    status = 'completed';
+    await ctx.db.execute(`UPDATE bid_pipeline_runs SET status = 'completed', updated_at = ? WHERE id = ? AND tenant_id = ?`, [now, runId, ctx.tenantId]);
+    await recordAuditEvent(ctx.db, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      eventType: 'ai.pipeline_completed',
+      resourceType: 'bid',
+      resourceId: bid.id,
+      metadata: { runId },
+    });
+  }
+  return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, { ...run, status }, ctx.canSeePrices) };
+}
+
+export async function cancelPipeline(ctx: AgentContext, bidId: string, runId: string): Promise<PipelineResult> {
+  const run = await findRun(ctx, bidId, runId);
+  if (!run) return { ok: false, status: 404, error: 'Pipeline run not found' };
+  if (run.status !== 'in_progress') return { ok: false, status: 409, error: 'This pipeline run has already ended.' };
+  await ctx.db.execute(`UPDATE bid_pipeline_runs SET status = 'cancelled', updated_at = ? WHERE id = ? AND tenant_id = ?`, [
+    new Date().toISOString(),
+    runId,
+    ctx.tenantId,
+  ]);
+  await recordAuditEvent(ctx.db, {
+    tenantId: ctx.tenantId,
+    actorId: ctx.userId,
+    eventType: 'ai.pipeline_cancelled',
+    resourceType: 'bid',
+    resourceId: bidId,
+    metadata: { runId },
+  });
+  return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, { ...run, status: 'cancelled' }, ctx.canSeePrices) };
+}
+
+export { ENVELOPE_FACT_KEYS };

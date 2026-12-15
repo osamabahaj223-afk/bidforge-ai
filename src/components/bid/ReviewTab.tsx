@@ -31,11 +31,15 @@ import { TenderAssistantPanel } from './TenderAssistantPanel';
 const STEP_LINK: Record<StepKey, string> = {
   overview: 'Open overview',
   intake: 'Open documents',
+  agents: 'Open the agent pipeline',
+  analysis: 'Open tender analysis',
   requirements: 'Fix in requirements',
+  compliance: 'Open the compliance matrix',
+  clarifications: 'Open clarifications',
   estimate: 'Fix in the estimate',
   technical: 'Fix in technical bid',
   commercial: 'Fix in commercial bid',
-  epc: 'Open EPC & risk',
+  epc: 'Open the risk register',
   review: 'See approvals below',
 };
 

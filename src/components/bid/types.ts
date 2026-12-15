@@ -4,7 +4,11 @@ export type DocType = 'technical' | 'commercial';
 export type StepKey =
   | 'overview'
   | 'intake'
+  | 'agents'
+  | 'analysis'
   | 'requirements'
+  | 'compliance'
+  | 'clarifications'
   | 'estimate'
   | 'technical'
   | 'commercial'
@@ -29,6 +33,10 @@ export interface BidRecord {
   template_id?: string | null;
   technical_template_id?: string | null;
   commercial_template_id?: string | null;
+  reference_number?: string | null;
+  client_department?: string | null;
+  tender_fee?: string | null;
+  contract_duration?: string | null;
 }
 
 export interface VersionRow {

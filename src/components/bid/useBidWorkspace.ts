@@ -19,11 +19,15 @@ import { gateFor, summarizeWorkflow } from './workflow';
 const STEP_KEYS: StepKey[] = [
   'overview',
   'intake',
+  'agents',
+  'analysis',
   'requirements',
-  'estimate',
-  'technical',
-  'commercial',
+  'compliance',
+  'clarifications',
   'epc',
+  'technical',
+  'estimate',
+  'commercial',
   'review',
 ];
 const OFFLINE = 'We couldn’t reach the server. Check your connection and try again.';
@@ -719,6 +723,7 @@ export function useBidWorkspace({
   return {
     session,
     bidId,
+    refresh,
     data,
     bid: data.bid,
     knowledge,
