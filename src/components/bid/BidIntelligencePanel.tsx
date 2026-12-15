@@ -47,7 +47,7 @@ export function BidIntelligencePanel({ bidId, refreshKey }: { bidId: string; ref
     } catch {
       setError(tr('Bid intelligence could not be loaded.'));
     }
-  }, [bidId]);
+  }, [bidId, tr]);
 
   useEffect(() => {
     void load();

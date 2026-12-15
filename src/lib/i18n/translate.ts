@@ -43,7 +43,10 @@ const enPluralRules = new Intl.PluralRules('en');
 function argText(arg: TrArg, lang: AppLanguage): string {
   if (arg === null || arg === undefined) return '';
   if (typeof arg === 'number') return formatCount(arg, lang);
-  return lang === 'ar' ? translateDynamic(arg) : arg;
+  if (lang !== 'ar') return arg;
+  // A list of numbers ("3, 4, 7 +2") is written with Arabic digits and the Arabic comma.
+  if (/^[\d\s,+]+$/.test(arg)) return toArabicIndicDigits(arg).replace(/,/g, '،');
+  return translateDynamic(arg);
 }
 
 /** Replace {n} and {n, plural, ...} placeholders. */
@@ -86,7 +89,9 @@ function renderPlaceholder(body: string, args: TrArg[], lang: AppLanguage): stri
   const category = Number.isFinite(n) ? rules.select(n) : 'other';
   const exact = branches.get(`=${n}`);
   const chosen = exact ?? branches.get(category) ?? branches.get('other') ?? '';
-  return chosen.replace(/#/g, formatCount(Number.isFinite(n) ? n : 0, lang));
+  const counted = chosen.replace(/#/g, formatCount(Number.isFinite(n) ? n : 0, lang));
+  // A branch may hold other values, as in "one {page {1}} other {pages {1}}".
+  return counted.includes('{') ? fillTemplate(counted, args, lang) : counted;
 }
 
 function parsePluralBranches(src: string): Map<string, string> {

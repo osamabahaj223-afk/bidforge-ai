@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { summarizeStoredPages } from '@/server/services/page-summary';
 import { z } from 'zod';
 import { extractBoqItemsFromBidSources, type BoqRequirementInput, type BoqSourceFileInput } from '@/lib/boq-parser';
 import type { TemplateConfig } from '@/lib/types';
@@ -141,6 +142,7 @@ export async function GET(
   const boqExtraction = extractBoqItemsFromBidSources(sourceFiles, requirements);
   const sanitizedSourceFiles = sourceFiles.map((sf) => {
     const rest = { ...(sf as unknown as Record<string, unknown>) };
+    rest.ocr_summary = summarizeStoredPages(rest.extracted_pages_json);
     delete rest.extracted_pages_json;
     return rest;
   });

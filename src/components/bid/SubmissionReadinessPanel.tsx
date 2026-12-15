@@ -296,7 +296,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
     } catch {
       setLoadError(tr('The submission checklist could not be loaded.'));
     }
-  }, [bidId, apply]);
+  }, [bidId, apply, tr]);
 
   useEffect(() => {
     void load();

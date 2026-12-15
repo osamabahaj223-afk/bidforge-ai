@@ -92,7 +92,7 @@ function useEnvelopes(bidId: string) {
     } catch {
       setLoadError(tr('The envelope checklist could not be loaded.'));
     }
-  }, [bidId]);
+  }, [bidId, tr]);
 
   useEffect(() => {
     void load();

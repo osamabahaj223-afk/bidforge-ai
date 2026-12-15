@@ -46,7 +46,7 @@ export async function POST(
     return NextResponse.json({ error: 'Stored file missing from private storage' }, { status: 404 });
   }
 
-  const ext = path.extname(fileRow.original_name).toLowerCase() as '.pdf' | '.docx' | '.xlsx' | '.txt';
+  const ext = path.extname(fileRow.original_name).toLowerCase() as '.pdf' | '.docx' | '.xlsx' | '.txt' | '.png' | '.jpg' | '.jpeg';
   const buffer = fs.readFileSync(fullPath);
 
   try {
@@ -83,6 +83,8 @@ export async function POST(
         bidId,
         pages: parsed.pages.length,
         ocrUsed: parsed.ocrUsed,
+        ocrProvider: parsed.ocr?.provider ?? null,
+        ocrUnreadablePages: parsed.ocr?.unreadablePages.length ?? 0,
         extractedRequirements: extraction.insertedCount,
         droppedRequirementCandidates: extraction.droppedCount,
         alreadyProcessed: extraction.alreadyProcessed,
@@ -112,6 +114,7 @@ export async function POST(
       pages: parsed.pages.length,
       ocrUsed: parsed.ocrUsed,
       ocrNote: parsed.ocrNote ?? null,
+      ocr: parsed.ocr ?? null,
       ...extraction,
       snapshots,
     });

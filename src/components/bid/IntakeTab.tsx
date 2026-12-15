@@ -14,9 +14,9 @@ import type { DocType, TemplateOption } from './types';
 import { DOC_LABEL, docTypeOf } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
 import { BidNoBidPanel } from './BidNoBidPanel';
-import { useI18n } from '@/lib/i18n';
+import { useI18n, type TrFunction } from '@/lib/i18n';
 
-const ACCEPT = ['.pdf', '.docx', '.xlsx', '.txt'];
+const ACCEPT = ['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg'];
 const MAX_BYTES = 10 * 1024 * 1024;
 
 function formatBytes(n: number): string {
@@ -26,12 +26,18 @@ function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function validateFile(file: File): string | null {
+function validateFile(file: File, tr: TrFunction): string | null {
   const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
-  if (!ACCEPT.includes(ext)) return `“${file.name}” is not a supported type. Upload a PDF, DOCX, XLSX or TXT file.`;
-  if (file.size === 0) return `“${file.name}” is empty.`;
-  if (file.size > MAX_BYTES) return `“${file.name}” is ${formatBytes(file.size)}. The limit is 10 MB.`;
+  if (!ACCEPT.includes(ext)) return tr('“{0}” is not a supported type. Upload a PDF, DOCX, XLSX, TXT, PNG or JPG file.', file.name);
+  if (file.size === 0) return tr('“{0}” is empty.', file.name);
+  if (file.size > MAX_BYTES) return tr('“{0}” is {1}. The limit is 10 MB.', file.name, formatBytes(file.size));
   return null;
+}
+
+/** Page numbers as a short list: "2, 5, 7" or "2, 5, 7 and 4 more". */
+function pageList(pages: number[]): string {
+  const shown = pages.slice(0, 6).join(', ');
+  return pages.length > 6 ? `${shown} +${pages.length - 6}` : shown;
 }
 
 function UploadCard({ ws }: { ws: BidWorkspace }) {
@@ -44,7 +50,7 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
 
   function choose(next: File | null | undefined) {
     if (!next) return;
-    const problem = validateFile(next);
+    const problem = validateFile(next, tr);
     setError(problem);
     setFile(problem ? null : next);
   }
@@ -102,7 +108,7 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
                 <span className="font-semibold text-brand-700 underline underline-offset-2">{tr('Choose a file')}</span> {tr('or drop it here')}
               </span>
             )}
-            <span className="text-xs text-slate-500">{tr('PDF, DOCX, XLSX or TXT, up to 10 MB')}</span>
+            <span className="text-xs text-slate-500">{tr('PDF, DOCX, XLSX, TXT, or a scan or screenshot (PNG, JPG), up to 10 MB. Scanned pages are read with OCR in Arabic and English.')}</span>
             <input
               ref={inputRef}
               id="tender-file"
@@ -179,8 +185,29 @@ function FilesCard({ ws }: { ws: BidWorkspace }) {
                     {sf.parse_error}
                   </p>
                 )}
-                {Boolean(sf.ocr_used) && (
+                {Boolean(sf.ocr_used) && !sf.ocr_summary && (
                   <p className="text-xs text-amber-800">{tr('Read with OCR. Check extracted text against the original.')}</p>
+                )}
+                {sf.ocr_summary && (
+                  <ul className="space-y-0.5 text-xs">
+                    {sf.ocr_summary.ocrPages > 0 && (
+                      <li className="text-slate-600 nums">
+                        {tr('{0, plural, one {# page} other {# pages}} read with OCR', sf.ocr_summary.ocrPages)}
+                        {sf.ocr_summary.lowestConfidence !== null &&
+                          tr(' · lowest confidence {0}%', Math.round(sf.ocr_summary.lowestConfidence * 100))}
+                      </li>
+                    )}
+                    {sf.ocr_summary.lowConfidencePages.length > 0 && (
+                      <li className="text-amber-800 nums">
+                        {tr('OCR was unsure on {0, plural, one {page {1}} other {pages {1}}}. Check the wording against the original.', sf.ocr_summary.lowConfidencePages.length, pageList(sf.ocr_summary.lowConfidencePages))}
+                      </li>
+                    )}
+                    {sf.ocr_summary.unreadablePages.length > 0 && (
+                      <li className="text-red-700 nums">
+                        {tr('No readable text on {0, plural, one {page {1}. It was} other {pages {1}. They were}} left out of the requirements; transcribe by hand.', sf.ocr_summary.unreadablePages.length, pageList(sf.ocr_summary.unreadablePages))}
+                      </li>
+                    )}
+                  </ul>
                 )}
                 <p className="text-[11px] font-mono text-slate-400 truncate" title={tr('SHA-256 {0}', sf.sha256_hash)}>
                   {tr('SHA-256')} {sf.sha256_hash.slice(0, 16)}…

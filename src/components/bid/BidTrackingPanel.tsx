@@ -286,7 +286,7 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
     } catch {
       setLoadError(tr('The key dates and result could not be loaded.'));
     }
-  }, [bidId]);
+  }, [bidId, tr]);
 
   useEffect(() => {
     void load();

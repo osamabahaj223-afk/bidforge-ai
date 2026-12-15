@@ -215,7 +215,7 @@ export function useBidWorkspace({
         return null;
       }
     },
-    [bidId, docType, loadSection, toast]
+    [bidId, docType, loadSection, toast, tr]
   );
 
   /** Run one server action: mark it pending, surface any failure, never throw. */
@@ -314,7 +314,19 @@ export function useBidWorkspace({
           tr('{0, plural, one {# more candidate requirement was} other {# more candidate requirements were}} left out because one file can add at most 200. Split the document to capture them.', dropped)
         );
       }
-      if (typeof out.ocrNote === 'string' && out.ocrNote) notes.push(out.ocrNote);
+      const ocr = out.ocr as { ocrPages?: number; lowConfidencePages?: number[]; unreadablePages?: number[]; pagesOverLimit?: number } | null | undefined;
+      if (ocr) {
+        if (ocr.ocrPages) notes.push(tr('{0, plural, one {# scanned page was} other {# scanned pages were}} read with OCR on this server.', ocr.ocrPages));
+        if (ocr.lowConfidencePages?.length) {
+          notes.push(tr('Check {0, plural, one {page {1}} other {pages {1}}} against the original: OCR was unsure of the text.', ocr.lowConfidencePages.length, ocr.lowConfidencePages.join(', ')));
+        }
+        if (ocr.unreadablePages?.length) {
+          notes.push(tr('{0, plural, one {Page {1} had} other {Pages {1} had}} no readable text and {0, plural, one {was} other {were}} left out of the requirements.', ocr.unreadablePages.length, ocr.unreadablePages.join(', ')));
+        }
+        if (ocr.pagesOverLimit) notes.push(tr('{0, plural, one {# scanned page was} other {# scanned pages were}} over the OCR limit for one file. Split the file to read them.', ocr.pagesOverLimit));
+      } else if (typeof out.ocrNote === 'string' && out.ocrNote) {
+        notes.push(tr(out.ocrNote));
+      }
       setIntakeNotice(notes.length > 0 ? notes.join(' ') : null);
       if (out.alreadyProcessed === true) {
         toast.success(tr('“{0}” was already processed. No requirements were added.', file.name));

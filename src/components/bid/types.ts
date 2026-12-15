@@ -56,6 +56,14 @@ export interface SourceFileRow {
   parse_status: string;
   parse_error: string | null;
   ocr_used: Flag;
+  /** How the pages were read, when OCR was used or some pages need checking. */
+  ocr_summary?: {
+    ocrPages: number;
+    lowConfidencePages: number[];
+    unreadablePages: number[];
+    lowestConfidence: number | null;
+    provider: string | null;
+  } | null;
   version_number: number;
   superseded_by: string | null;
   created_at: string;

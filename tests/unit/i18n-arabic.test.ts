@@ -36,13 +36,24 @@ describe('screen text in Arabic', () => {
 
   it('does not let a value swallow the next sentence', () => {
     const out = translateDynamic('Review the current version and approve it again. Unknown trailing words.');
-    expect(out.startsWith(AR_CATALOGUE['Review the current version and approve it again.'])).toBe(true);
+    expect(out.startsWith(AR_CATALOGUE['Review the current version and approve it again.']!)).toBe(true);
     expect(out).toContain('Unknown trailing words.');
+  });
+
+  it('reads OCR and unreadable-page messages from the server', () => {
+    expect(
+      translateDynamic('2 pages could not be read, so I left them out: scan.pdf page 3, scan.pdf page 4. Check them against the original.')
+    ).toBe('صفحتان تعذّرت قراءتهما فاستبعدتهما: scan.pdf page 3, scan.pdf page 4. طابقها مع الأصل.');
+    expect(makeTr('en')('OCR was unsure on {0, plural, one {page {1}} other {pages {1}}}. Check the wording against the original.', 2, '3, 4')).toBe(
+      'OCR was unsure on pages 3, 4. Check the wording against the original.'
+    );
   });
 
   it('has a well-formed pattern list', () => {
     for (const [k, v] of Object.entries(AR_PATTERNS)) {
-      const keyHoles = new Set(k.match(/\{\d\}/g) ?? []);
+      const holes = k.match(/\{\d\}/g) ?? [];
+      expect(new Set(holes).size, `${k} repeats a value`).toBe(holes.length);
+      const keyHoles = new Set(holes);
       for (const hole of v.match(/\{\d\}/g) ?? []) expect(keyHoles.has(hole), `${k} -> ${v}`).toBe(true);
     }
   });

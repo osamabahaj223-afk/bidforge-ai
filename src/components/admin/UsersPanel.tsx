@@ -161,7 +161,7 @@ export function UsersPanel({
     } catch {
       setLoadError(OFFLINE_MESSAGE);
     }
-  }, []);
+  }, [tr]);
 
   useEffect(() => {
     void load();

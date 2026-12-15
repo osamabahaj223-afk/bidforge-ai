@@ -216,7 +216,7 @@ export function BidAgentPanel({ bidId, canRun }: { bidId: string; canRun: boolea
     } finally {
       setLoaded(true);
     }
-  }, [bidId]);
+  }, [bidId, tr]);
 
   useEffect(() => {
     void load();

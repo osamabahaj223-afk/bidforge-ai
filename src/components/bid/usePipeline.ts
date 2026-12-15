@@ -43,7 +43,7 @@ export function usePipeline(bidId: string): PipelineState {
     } finally {
       setLoaded(true);
     }
-  }, [bidId]);
+  }, [bidId, tr]);
 
   useEffect(() => {
     void reload();
