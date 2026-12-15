@@ -8,7 +8,7 @@ import { GET as getBidDetail } from '@/app/api/bids/[id]/route';
 import { inspectUploadedFile } from '@/server/security/file-guard';
 import { readImageInfo } from '@/server/security/image-info';
 import type { OcrAdapter, OcrPageResult } from '@/server/services/ocr';
-import { confidenceFromTsv } from '@/server/services/ocr-local';
+import { confidenceFromTsv, tesseractMathMode } from '@/server/services/ocr-local';
 import { parseDocumentBuffer } from '@/server/services/parser';
 import { assessTextQuality, isManualReviewMarker, normalizeExtractedText } from '@/server/services/text-quality';
 import { buildAuthedRequest, setupIsolatedTestEnv } from '../helpers/test-harness';
@@ -74,6 +74,16 @@ describe('page text checks', () => {
       '4\t1\t1\t1\t1\t0\t0\t0\t10\t10\t-1\t',
     ].join('\n');
     expect(confidenceFromTsv(tsv)).toBeCloseTo((90 * 4 + 50 * 2) / 6 / 100, 3);
+  });
+});
+
+describe('Tesseract maths setting', () => {
+  it('uses the same plain maths on every machine unless told otherwise', () => {
+    expect(tesseractMathMode(undefined)).toBe('generic');
+    expect(tesseractMathMode('')).toBe('generic');
+    expect(tesseractMathMode('AUTO')).toBe('auto');
+    expect(tesseractMathMode('avx2')).toBe('avx2');
+    expect(tesseractMathMode('dotproduct=auto -c x=1')).toBe('generic');
   });
 });
 
@@ -168,8 +178,8 @@ describe.skipIf(!realOcr)('local Tesseract OCR (Arabic + English)', () => {
     const page = parsed.pages[0]!;
     expect(page.source).toBe('ocr');
     expect(page.ocrProvider).toBe('local-tesseract');
-    // Tesseract's results differ a little between CPUs (its maths uses different instruction sets), and
-    // a whole line can come out on one machine and not another. So check most of the page, not every line.
+    // With the default OCR_TESSERACT_MATH=generic every machine runs the same maths, so every line must
+    // come out, on a laptop and in CI alike.
     const lines = [
       'كراسة الشروط والمواصفات',
       'منافسة رقم 2026-14',
@@ -178,8 +188,7 @@ describe.skipIf(!realOcr)('local Tesseract OCR (Arabic + English)', () => {
       'Supply of network equipment',
       'The supplier shall provide on-site training.',
     ];
-    const found = lines.filter((l) => page.text.includes(l));
-    expect(found.length, `read: ${page.text}`).toBeGreaterThanOrEqual(5);
+    for (const line of lines) expect(page.text, `read: ${page.text}`).toContain(line);
     expect(page.ocrConfidence).toBeGreaterThan(0.6);
     expect(page.language).toBe('mixed');
   }, 120_000);
@@ -233,11 +242,12 @@ describe.skipIf(!realOcr)('upload a scanned tender end to end', () => {
     );
     expect(reqs.some((r) => r.location_page === 1 && /warranty/.test(r.text))).toBe(true);
     const arabic = reqs.filter((r) => r.location_page === 2);
-    // Either Arabic obligation on the scanned page is enough (see the note on CPU differences above).
-    expect(
-      arabic.some((r) => /الضمان الابتدائي|بتسليم الأجهزة/.test(r.text) && Number(r.mandatory) === 1),
-      JSON.stringify(arabic)
-    ).toBe(true);
+    for (const phrase of ['الضمان الابتدائي', 'بتسليم الأجهزة']) {
+      expect(
+        arabic.some((r) => r.text.includes(phrase) && Number(r.mandatory) === 1),
+        JSON.stringify(arabic)
+      ).toBe(true);
+    }
     expect(reqs.some((r) => r.location_page === 3)).toBe(false);
 
     const detail = await getBidDetail(

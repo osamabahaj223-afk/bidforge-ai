@@ -33,6 +33,7 @@ tender documents that are only pictures of text still reach the analysis.
 | `MAX_IMAGE_PIXELS` | `40000000` | Largest image accepted (width × height). |
 | `OCR_PAGE_TIMEOUT_MS` | `90000` | Time limit for one page. |
 | `OCR_MIN_CONFIDENCE` | `0.6` | Pages below this are marked "low confidence". |
+| `OCR_TESSERACT_MATH` | `generic` | `generic` runs the same maths on every processor, so a page reads the same on a laptop, in CI and in production. `auto` is about 1.7× faster but results can differ slightly between processors. |
 | `TESSERACT_BIN` / `PDFTOPPM_BIN` | on `PATH` | Paths to the programs if they are not on `PATH`. |
 
 ## Confidential documents and Saudi hosting
@@ -58,9 +59,10 @@ If the programs are missing, uploads still work: scanned pages are marked for ma
 - Handwriting, stamps, signatures and low-resolution photos read poorly.
 - Tables come out as lines of text; columns are not rebuilt.
 - Tesseract's Arabic model is good on clean printed text and weaker on decorative fonts.
-- Results can differ a little from one server's processor to another. On a faint or blurred scan a whole
-  line can be missed while the rest of the page reads well, so a requirement taken from a scanned page
-  should still be checked against the original before the bid is submitted.
+- With `OCR_TESSERACT_MATH=auto`, results can differ a little from one processor to another: on a faint scan
+  a whole line can be read on one machine and missed on another. The default, `generic`, avoids that.
+- On a faint or blurred scan a line can still be missed, so a requirement taken from a scanned page should be
+  checked against the original before the bid is submitted.
 
 ## Tests
 
