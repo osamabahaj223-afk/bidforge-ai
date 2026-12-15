@@ -8,6 +8,7 @@ import {
   PIPELINE_AGENT_KEYS,
   RULES_MODEL_ID,
   countTurns,
+  riskQuestionNote,
   type DiscussionMessage,
   type PipelineAgentKey,
   type PipelineAgentView,
@@ -96,7 +97,7 @@ function ProgressBar({ agent, running }: { agent: PipelineAgentView | undefined;
     <div className="min-w-0 flex-1">
       <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
         <span className="truncate">{label}</span>
-        <span className="nums">{running ? 'Working…' : STATUS_TEXT[status]}</span>
+        <span className="nums shrink-0 whitespace-nowrap">{running ? 'Working…' : STATUS_TEXT[status]}</span>
       </div>
       <div
         className="mt-1 h-1.5 rounded-full bg-slate-100 overflow-hidden"
@@ -157,8 +158,9 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
         running ? 'border-brand-300 ring-2 ring-brand-200' : proposed ? 'border-brand-200' : 'border-line'
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-2.5 min-w-0">
+      {/* Wraps instead of overlapping: in a narrow column the status badge moves under the name. */}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex items-start gap-2.5 min-w-[9rem] flex-1">
           <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200">
             {AGENT_ICONS[agentKey]}
           </span>
@@ -249,7 +251,7 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
 
           {agentKey === 'tender_analyst' && (output.risks?.length ?? 0) + (output.questions?.length ?? 0) > 0 && (
             <p className="text-xs text-slate-600">
-              {output.risks?.length ?? 0} risks go to the risk register and {output.questions?.length ?? 0} questions to Clarifications.
+              {riskQuestionNote(output.risks?.length ?? 0, output.questions?.length ?? 0)}
             </p>
           )}
 
@@ -540,7 +542,7 @@ export function PipelinePanel({
         </div>
       </div>
 
-      <section aria-label="Auto-run pipeline" className="rounded-lg border border-line bg-slate-50/60 p-3">
+      <section aria-label="Auto-run pipeline" className="@container rounded-lg border border-line bg-slate-50/60 p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[13px] font-medium text-slate-800">
             Auto-run pipeline <span className="text-slate-500">· 3 agents in sequence</span>
@@ -558,7 +560,7 @@ export function PipelinePanel({
             )}
           </div>
         </div>
-        <div className="mt-3 flex flex-col sm:flex-row gap-3">
+        <div className="mt-3 flex flex-col @2xl:flex-row gap-3">
           {PIPELINE_AGENT_KEYS.map((k) => (
             <ProgressBar key={k} agent={agentOf(k) ?? ({ key: k, status: 'idle' } as PipelineAgentView)} running={working === k} />
           ))}
@@ -572,23 +574,27 @@ export function PipelinePanel({
       {run?.status === 'cancelled' && <p className="text-sm text-slate-600">This run was stopped. Start a new run to go again.</p>}
       {run?.status === 'completed' && <p className="text-sm text-emerald-700">All three agents are done for this run.</p>}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {PIPELINE_AGENT_KEYS.map((k) => (
-          <AgentCard
-            key={`${run?.id ?? 'none'}-${k}`}
-            agentKey={k}
-            agent={agentOf(k)}
-            run={run}
-            models={models.length > 0 ? models : [{ id: RULES_MODEL_ID, label: 'Built-in rules (no model)' }]}
-            model={modelFor[k]}
-            onModel={(m) => setModelFor((prev) => ({ ...prev, [k]: m }))}
-            running={working === k}
-            busy={busy}
-            canRun={canRun}
-            onRun={() => void guarded(async () => void (await runAgent(k)))}
-            onDecide={(action, body) => void decide(k, action, body)}
-          />
-        ))}
+      {/* Sized by the panel's own width, not the screen's: on wide screens the panel sits between the
+          sidebar and Bid intelligence, so three cards side by side only fit when the panel itself is wide. */}
+      <div className="@container">
+        <div className="grid gap-4 @3xl:grid-cols-3">
+          {PIPELINE_AGENT_KEYS.map((k) => (
+            <AgentCard
+              key={`${run?.id ?? 'none'}-${k}`}
+              agentKey={k}
+              agent={agentOf(k)}
+              run={run}
+              models={models.length > 0 ? models : [{ id: RULES_MODEL_ID, label: 'Built-in rules (no model)' }]}
+              model={modelFor[k]}
+              onModel={(m) => setModelFor((prev) => ({ ...prev, [k]: m }))}
+              running={working === k}
+              busy={busy}
+              canRun={canRun}
+              onRun={() => void guarded(async () => void (await runAgent(k)))}
+              onDecide={(action, body) => void decide(k, action, body)}
+            />
+          ))}
+        </div>
       </div>
 
       <div>

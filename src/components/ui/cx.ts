@@ -1,3 +1,5 @@
+import { daysLeftInRiyadh } from '@/lib/saudi-tender/dates';
+
 /** Join class names, skipping falsy values. */
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -83,12 +85,12 @@ export function formatDateTime(value: string | null | undefined): string {
   }).format(d);
 }
 
-/** Whole days from now until the given date (negative when it has passed). */
+/**
+ * Whole calendar days from today until the deadline, both read as dates in Riyadh (negative when
+ * it has passed, 0 on the day). Shared with the server so every "days left" on screen agrees.
+ */
 export function daysUntil(value: string | null | undefined, now: Date = new Date()): number | null {
-  if (!value) return null;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  return Math.ceil((d.getTime() - now.getTime()) / 86_400_000);
+  return daysLeftInRiyadh(value, now);
 }
 
 /** Group the digits of a decimal string for display without converting it to a float. */
