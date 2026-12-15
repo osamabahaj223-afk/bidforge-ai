@@ -58,7 +58,10 @@ If the programs are missing, uploads still work: scanned pages are marked for ma
 - Handwriting, stamps, signatures and low-resolution photos read poorly.
 - Tables come out as lines of text; columns are not rebuilt.
 - Tesseract's Arabic model is good on clean printed text and weaker on decorative fonts.
-- Results can differ a little from one server's processor to another. On a faint or blurred scan a whole
+- Results can differ a little between Tesseract versions (Ubuntu 24.04 ships 5.3.4, Ubuntu 26.04 ships 5.5.0,
+  the production image's Debian 12 ships 5.3.0) and between processors. CI is pinned to Ubuntu 24.04 so its
+  runs stay comparable.
+- Within one version, results can also differ a little from one server's processor to another. On a faint or blurred scan a whole
   line can be missed while the rest of the page reads well, so a requirement taken from a scanned page
   should still be checked against the original before the bid is submitted.
 
