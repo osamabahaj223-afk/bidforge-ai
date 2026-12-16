@@ -26,6 +26,7 @@ import { Segmented } from '../ui/Tabs';
 import { cx, formatDate } from '../ui/cx';
 import type { DocType, SectionRow } from './types';
 import { DOC_LABEL } from './types';
+import { ProposalBuilderPanel } from './ProposalBuilderPanel';
 import type { BidWorkspace } from './useBidWorkspace';
 
 type Confirm =
@@ -574,6 +575,8 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
           Prices, tax and payment milestones in this document come from the saved estimate.
         </Alert>
       )}
+
+      <ProposalBuilderPanel ws={ws} />
 
       <div className="grid lg:grid-cols-[17rem_minmax(0,1fr)] gap-5 items-start">
         <div className="space-y-4 lg:sticky lg:top-20">

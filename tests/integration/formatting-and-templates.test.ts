@@ -67,6 +67,24 @@ describe('Proposal Formatting, Reference DOCX Templates, Section Structure & Req
 
   it('eliminates raw Markdown from HTML preview and PDF/DOCX exports in English and Arabic RTL', async () => {
     // Draft all sections on demo bid (including Arabic RTL section 5)
+    const addRtlForDraftRes = await addSection(
+      buildAuthedRequest({
+        url: 'http://localhost:3000/api/bids/bid_demo_riyadh_01/sections',
+        method: 'POST',
+        userId: 'usr_owner_a',
+        tenantId: 'ten_demo_riyadh',
+        body: {
+          documentType: 'technical',
+          title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL)',
+          sectionNumber: '5.',
+          isOptional: true,
+          rtlDirection: 'rtl',
+        },
+      }),
+      { params: Promise.resolve({ id: 'bid_demo_riyadh_01' }) }
+    );
+    expect(addRtlForDraftRes.status).toBe(201);
+
     const draftRes = await runDrafts(
       buildAuthedRequest({
         url: 'http://localhost:3000/api/bids/bid_demo_riyadh_01/draft-runs',
@@ -317,15 +335,34 @@ describe('Proposal Formatting, Reference DOCX Templates, Section Structure & Req
       'نص ختامي بعد فاصل الصفحة للتأكد من عدم قص النصوص أو تداخل الهوامش السفلية.',
     ].join('\n');
 
+    const addRtlRes = await addSection(
+      buildAuthedRequest({
+        url: 'http://localhost:3000/api/bids/bid_demo_riyadh_01/sections',
+        method: 'POST',
+        userId: 'usr_owner_a',
+        tenantId: 'ten_demo_riyadh',
+        body: {
+          documentType: 'technical',
+          title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL)',
+          sectionNumber: '5.',
+          isOptional: true,
+          rtlDirection: 'rtl',
+        },
+      }),
+      { params: Promise.resolve({ id: 'bid_demo_riyadh_01' }) }
+    );
+    expect(addRtlRes.status).toBe(201);
+    const { sectionId: rtlSectionId } = (await addRtlRes.json()) as { sectionId: string };
+
     await editSection(
       buildAuthedRequest({
-        url: 'http://localhost:3000/api/bids/bid_demo_riyadh_01/sections/sec_demo_arabic_summary',
+        url: `http://localhost:3000/api/bids/bid_demo_riyadh_01/sections/${rtlSectionId}`,
         method: 'PATCH',
         userId: 'usr_owner_a',
         tenantId: 'ten_demo_riyadh',
         body: { content: mixedContent, rtlDirection: 'rtl' },
       }),
-      { params: Promise.resolve({ id: 'bid_demo_riyadh_01', sectionId: 'sec_demo_arabic_summary' }) }
+      { params: Promise.resolve({ id: 'bid_demo_riyadh_01', sectionId: rtlSectionId }) }
     );
 
     // 1. Export PDF & inspect every text item bounding box for horizontal overlaps on same Y line
@@ -468,6 +505,24 @@ describe('Proposal Formatting, Reference DOCX Templates, Section Structure & Req
     expect(estRes.status).toBe(201);
 
     // Draft both Technical and Commercial proposals
+    const addRtlForDraftRes = await addSection(
+      buildAuthedRequest({
+        url: 'http://localhost:3000/api/bids/bid_demo_riyadh_01/sections',
+        method: 'POST',
+        userId: 'usr_owner_a',
+        tenantId: 'ten_demo_riyadh',
+        body: {
+          documentType: 'technical',
+          title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL)',
+          sectionNumber: '5.',
+          isOptional: true,
+          rtlDirection: 'rtl',
+        },
+      }),
+      { params: Promise.resolve({ id: 'bid_demo_riyadh_01' }) }
+    );
+    expect(addRtlForDraftRes.status).toBe(201);
+
     const draftRes = await runDrafts(
       buildAuthedRequest({
         url: 'http://localhost:3000/api/bids/bid_demo_riyadh_01/draft-runs',

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import JSZip from 'jszip';
 import PDFDocument from 'pdfkit';
 import {
   Document,
@@ -36,7 +37,7 @@ import { recordAuditEvent } from './audit';
 import { getOrCaptureBidBrandingSnapshot, type ResolvedBrandingPayload } from './branding';
 import { runComplianceEvaluation } from './compliance';
 import { computeBidContentHash } from './versioning';
-import { inspectTechnicalPriceLeakage } from './leakage-guard';
+import { inspectCommercialConfidentiality, inspectTechnicalPriceLeakage } from './leakage-guard';
 import { templateExplicitlyRequiresPricing } from './template-analyzer';
 
 export interface ExportGateEvaluation {
@@ -672,6 +673,28 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
       doc.moveDown(0.2);
     }
 
+    // Automatic Table of Contents Page
+    doc.addPage();
+    doc.font('Helvetica-Bold').fillColor(accent).fontSize(15).text('Table of Contents', leftX, doc.y, {
+      width: usableWidth,
+    });
+    doc.moveDown(0.5);
+    for (let sIdx = 0; sIdx < params.sections.length; sIdx++) {
+      const sec = params.sections[sIdx]!;
+      const numLabel = sec.sectionNumber || `${sIdx + 1}.`;
+      const tocEntry = sec.title.startsWith(numLabel) ? sec.title : `${numLabel} ${sec.title}`;
+      drawPlainTextBlock(doc, tocEntry, {
+        x: leftX,
+        width: usableWidth,
+        bold: false,
+        fontSize: 10.5,
+        color: '#1e293b',
+        arabicFontRegistered,
+        lineGap: 3,
+      });
+      doc.moveDown(0.15);
+    }
+
     // Content Pages
     doc.addPage();
     const registry = new CitationRegistry(params.sourceLookup);
@@ -689,6 +712,12 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
 
       if (sIdx > 0) {
         doc.moveDown(0.5);
+      }
+
+      try {
+        doc.outline.addItem(headingTitle);
+      } catch {
+        // Ignore outline errors on non-standard PDF state
       }
 
       renderPdfRunsSafe(doc, [{ type: 'bold', text: headingTitle }], {
@@ -1154,6 +1183,28 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
 
   children.push(new Paragraph({ children: [new PageBreak()] }));
 
+  // Automatic Table of Contents
+  children.push(
+    new Paragraph({
+      text: 'Table of Contents',
+      heading: HeadingLevel.HEADING_1,
+      keepNext: true,
+      spacing: { after: 140 },
+    })
+  );
+  for (let sIdx = 0; sIdx < params.sections.length; sIdx++) {
+    const sec = params.sections[sIdx]!;
+    const numLabel = sec.sectionNumber || `${sIdx + 1}.`;
+    const tocEntry = sec.title.startsWith(numLabel) ? sec.title : `${numLabel} ${sec.title}`;
+    children.push(
+      new Paragraph({
+        spacing: { after: 70 },
+        children: [new TextRun({ text: tocEntry, font: fontFamily })],
+      })
+    );
+  }
+  children.push(new Paragraph({ children: [new PageBreak()] }));
+
   const registry = new CitationRegistry(params.sourceLookup);
 
   for (let sIdx = 0; sIdx < params.sections.length; sIdx++) {
@@ -1563,6 +1614,62 @@ export async function generateBidExport(params: {
 
   const buffer =
     format === 'pdf' ? await buildPdfBuffer(renderPayload) : await buildDocxBuffer(renderPayload);
+
+  // Final rendered-artifact review for two-envelope price leakage and commercial confidentiality
+  if (mode === 'final') {
+    let renderedText = '';
+    try {
+      if (format === 'docx') {
+        const zip = await JSZip.loadAsync(buffer);
+        const xml = await zip.file('word/document.xml')?.async('string');
+        renderedText = (xml ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      } else {
+        const { extractText, getDocumentProxy } = await import('unpdf');
+        const proxy = await getDocumentProxy(new Uint8Array(buffer));
+        const extracted = await extractText(proxy, { mergePages: true });
+        renderedText = Array.isArray(extracted.text) ? extracted.text.join('\n') : String(extracted.text ?? '');
+      }
+    } catch {
+      // Fallback to raw section content if artifact text extraction fails
+      renderedText = renderPayload.sections.map((s) => `${s.title}\n${s.content}`).join('\n');
+    }
+
+    if (documentType === 'technical' && !templateExplicitlyRequiresPricing(templateConfig)) {
+      const artifactLeakage = inspectTechnicalPriceLeakage(renderedText);
+      if (artifactLeakage.hasLeakage) {
+        const reasons = [
+          `Final rendered Technical ${format.toUpperCase()} failed Two-Envelope Price Leakage scan (${artifactLeakage.findings[0]?.excerpt ?? 'monetary token'}).`,
+        ];
+        await recordAuditEvent(db, {
+          tenantId,
+          actorId,
+          eventType: 'export.denied',
+          resourceType: 'bid',
+          resourceId: bidId,
+          metadata: { documentType, format, mode, reasons },
+        });
+        return { ok: false, status: 403, reasons };
+      }
+    }
+
+    if (documentType === 'commercial') {
+      const confLeakage = inspectCommercialConfidentiality(renderedText);
+      if (confLeakage.hasLeakage) {
+        const reasons = [
+          `Final rendered Commercial ${format.toUpperCase()} exposes confidential internal cost/margin data (${confLeakage.findings[0]?.excerpt ?? 'confidential cost'}).`,
+        ];
+        await recordAuditEvent(db, {
+          tenantId,
+          actorId,
+          eventType: 'export.denied',
+          resourceType: 'bid',
+          resourceId: bidId,
+          metadata: { documentType, format, mode, reasons },
+        });
+        return { ok: false, status: 403, reasons };
+      }
+    }
+  }
 
   const exportId = randomId('exp');
   const contentHash = sha256Hex(buffer);

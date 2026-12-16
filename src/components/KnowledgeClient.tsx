@@ -320,7 +320,8 @@ export function KnowledgeClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Knowledge library</h1>
+          <p className="eyebrow">Library</p>
+          <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">Knowledge library</h1>
           <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">
             Reusable evidence for proposals: capabilities, delivery methods, past work, standard answers. Drafting
             only uses assets that are approved and not expired.

@@ -256,7 +256,7 @@ function SetupCard({ ws }: { ws: BidWorkspace }) {
         )}
         {ws.brandingPreviewHtml && (
           <div
-            className="proposal-preview mt-2 rounded-lg border border-line overflow-hidden"
+            className="proposal-preview theme-paper mt-2 rounded-lg border border-line overflow-hidden"
             // Escaped and assembled on the server from the stored company profile.
             dangerouslySetInnerHTML={{ __html: ws.brandingPreviewHtml }}
           />

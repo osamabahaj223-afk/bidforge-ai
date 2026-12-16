@@ -1495,6 +1495,58 @@ paths:
       responses:
         '200': { description: Decision recorded }
 
+  /api/bids/{id}/submission-readiness:
+    get:
+      tags: [SubmissionReadiness]
+      summary: Saudi pre-submission checklist, document validity checks, guarantee amounts and key dates
+      x-permission: bid:read
+      responses:
+        '200': { description: Profile, evaluated checklist and standard terms }
+        '404': { description: Bid not found in this tenant }
+    put:
+      tags: [SubmissionReadiness]
+      summary: Save the tender profile (buyer sector, law, announcement and opening dates, offer value, applicable items)
+      x-permission: bid:write
+      responses:
+        '200': { description: Updated readiness }
+        '400': { description: Invalid profile }
+        '404': { description: Bid not found in this tenant }
+    patch:
+      tags: [SubmissionReadiness]
+      summary: Update one checklist item (status, reference number, issue and expiry dates, notes)
+      x-permission: bid:write
+      responses:
+        '200': { description: Updated readiness }
+        '400': { description: Unknown item or invalid dates }
+        '404': { description: Bid not found in this tenant }
+
+  /api/bids/{id}/tracking:
+    get:
+      tags: [BidTracking]
+      summary: Key dates of the tender (enquiry deadline, site visit, opening, award) and the bid result. Prices are null and pricesRedacted is true for roles without estimate, approval or admin rights
+      x-permission: bid:read
+      responses:
+        '200': { description: Key dates with days left and urgency, outcome, price gap and consistency warnings }
+        '404': { description: Bid not found in this tenant }
+    put:
+      tags: [BidTracking]
+      summary: Replace the bid's key dates (up to 20; kind, date, note, done)
+      x-permission: bid:write
+      responses:
+        '200': { description: Updated tracking }
+        '400': { description: Unknown kind, invalid date or too many dates }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Bid not found in this tenant }
+    patch:
+      tags: [BidTracking]
+      summary: Record the bid result (in progress, submitted, won, lost, cancelled, withdrawn, no bid) with dates, prices, winning bidder, loss reasons and lessons
+      x-permission: bid:write
+      responses:
+        '200': { description: Updated tracking }
+        '400': { description: Invalid result, date, amount or loss reason }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Bid not found in this tenant }
+
   /api/bids/{id}/scenarios:
     get:
       tags: [Commercial]

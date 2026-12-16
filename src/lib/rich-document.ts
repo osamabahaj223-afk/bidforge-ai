@@ -83,7 +83,7 @@ export function sanitizeResidualMarkdown(text: string): string {
 export function parseInlineRuns(raw: string): InlineRun[] {
   const runs: InlineRun[] = [];
   const tokenRegex =
-    /(\[NEEDS CONFIRMATION\]|\[\d+\]|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|`[^`\n]+?`)/g;
+    /(\[NEEDS CONFIRMATION\]|\[REQUIRED\s*[–-]\s*COMPANY TO PROVIDE VERIFIED EVIDENCE\]|\[\d+\]|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|`[^`\n]+?`)/g;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -96,6 +96,8 @@ export function parseInlineRuns(raw: string): InlineRun[] {
     const token = match[0];
     if (token === '[NEEDS CONFIRMATION]') {
       runs.push({ type: 'needsConfirmation', text: 'Needs Reviewer Confirmation' });
+    } else if (/^\[REQUIRED\s*[–-]\s*COMPANY TO PROVIDE VERIFIED EVIDENCE\]$/i.test(token)) {
+      runs.push({ type: 'needsConfirmation', text: 'Required — Company to Provide Verified Evidence' });
     } else if (/^\[\d+\]$/.test(token)) {
       runs.push({ type: 'citation', label: token });
     } else if (token.startsWith('**') && token.endsWith('**')) {

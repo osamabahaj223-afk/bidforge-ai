@@ -6,7 +6,9 @@ import { randomId } from '../security/crypto';
 import { scanAndFrameUntrustedText } from '../security/injection';
 import { recordAuditEvent } from './audit';
 import { enforceGrounding, extractCitations } from './grounding';
+import { findMasterSection } from '@/lib/proposal-templates/master-library';
 import { callChatCompletion, normalizeProviderType, resolveLlmTarget } from './llm';
+import { riyadhDate } from './saudi-submission';
 import type { ParsedPage } from './parser';
 import {
   computeRequirementSectionMappings,
@@ -303,7 +305,7 @@ export async function retrievePermittedKnowledge(params: {
   runId?: string;
 }): Promise<RetrievedAssetCandidate[]> {
   const { db, tenantId, bidId, queryTerms, runId } = params;
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = riyadhDate(new Date())!;
 
   const rows = await db.query<{
     id: string;
@@ -491,8 +493,9 @@ export async function runScopedDraftSectionStage(params: {
         section_key: string;
         title: string;
         rtl_direction: string;
+        evidence_required: string;
       }>(
-        `SELECT id, document_type, section_key, title, rtl_direction
+        `SELECT id, document_type, section_key, title, rtl_direction, evidence_required
          FROM draft_sections WHERE tenant_id = ? AND bid_id = ? AND id = ?`,
         [tenantId, bidId, sectionId]
       )
@@ -503,8 +506,9 @@ export async function runScopedDraftSectionStage(params: {
           section_key: string;
           title: string;
           rtl_direction: string;
+          evidence_required: string;
         }>(
-          `SELECT id, document_type, section_key, title, rtl_direction
+          `SELECT id, document_type, section_key, title, rtl_direction, evidence_required
            FROM draft_sections WHERE tenant_id = ? AND bid_id = ? AND section_key = ? AND document_type = ?`,
           [tenantId, bidId, sectionKey, documentType]
         )
@@ -514,8 +518,9 @@ export async function runScopedDraftSectionStage(params: {
           section_key: string;
           title: string;
           rtl_direction: string;
+          evidence_required: string;
         }>(
-          `SELECT id, document_type, section_key, title, rtl_direction
+          `SELECT id, document_type, section_key, title, rtl_direction, evidence_required
            FROM draft_sections WHERE tenant_id = ? AND bid_id = ? AND section_key = ?
            ORDER BY CASE WHEN document_type = 'technical' THEN 0 ELSE 1 END LIMIT 1`,
           [tenantId, bidId, sectionKey]
@@ -884,7 +889,32 @@ export async function runScopedDraftSectionStage(params: {
 
       const fallbackTechReqs = reqs.filter((r) => r.category !== 'Commercial' || allowPricingInTechnical);
       const chosenReqs = (techReqs.length > 0 ? techReqs : fallbackTechReqs).slice(0, 6);
-      const chosenAssets = knowledge.slice(0, 3);
+
+      const masterDef = findMasterSection(sectionKey);
+      const evidenceNeeded = section.evidence_required || masterDef?.evidenceRequired || '';
+      const evidenceSpecificKeys = new Set([
+        'saudization_nitaqat',
+        'local_content',
+        'key_personnel_cvs',
+        'licenses_certifications',
+        'qms_system',
+        'hse_system',
+        'partners_oem',
+        'case_studies',
+        'client_references',
+        'saudi_presence',
+      ]);
+      const isEvidenceSpecific = evidenceSpecificKeys.has(sectionKey) || sectionKey.startsWith('app_');
+      const matchedAssets =
+        masterDef && masterDef.matchKeywords.length > 0
+          ? knowledge.filter((a) => {
+              const hay = `${a.title} ${a.content}`.toLowerCase();
+              return masterDef.matchKeywords.some((kw) => hay.includes(kw.toLowerCase()));
+            })
+          : [];
+      const chosenAssets = (
+        matchedAssets.length > 0 ? matchedAssets : isEvidenceSpecific ? [] : knowledge
+      ).slice(0, 3);
 
       if (section.rtl_direction === 'rtl' || sectionKey === 'arabic_summary') {
         draftContent = [
@@ -945,13 +975,17 @@ export async function runScopedDraftSectionStage(params: {
                     a.conflictWarning ? ` *(${a.conflictWarning})*` : ''
                   }`
               )
-            : [`- [NEEDS CONFIRMATION] No approved technical knowledge assets matched this section. Add verified evidence before final approval.`]),
+            : [
+                `- [REQUIRED – COMPANY TO PROVIDE VERIFIED EVIDENCE] [NEEDS CONFIRMATION] Provide verified evidence for ${
+                  evidenceNeeded || section.title
+                } before final approval.`,
+              ]),
           ...(sectionKey.includes('assumption') || sectionKey.includes('risk')
             ? [
                 ``,
                 `### Key Technical Assumptions & Risk Mitigations`,
-                `- **Team & Dependencies:** Dedicated Principal Architect, Security Lead, and Bilingual Delivery Lead; client staging OIDC metadata timely access assumed. [NEEDS CONFIRMATION]`,
-                `- **Risk Mitigation:** Early UAT sandbox verification and bi-weekly technical steering reviews; formal compliance attestations remain **Requires Authorized Review**. [NEEDS CONFIRMATION]`,
+                `- **Team & Dependencies:** Proposed team roles, qualifications, and client staging dependencies require confirmation against approved CVs and tender schedule. [NEEDS CONFIRMATION]`,
+                `- **Risk Mitigation:** Early UAT/review checkpoints and formal compliance attestations remain **Requires Authorized Review**. [NEEDS CONFIRMATION]`,
               ]
             : []),
           ``,
@@ -1009,7 +1043,7 @@ export async function runScopedDraftSectionStage(params: {
   );
 
   await db.execute(
-    `UPDATE draft_sections SET current_version_id = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,
+    `UPDATE draft_sections SET current_version_id = ?, generation_status = 'drafted', updated_at = ? WHERE id = ? AND tenant_id = ?`,
     [draftVersionId, now, section.id, tenantId]
   );
 

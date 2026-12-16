@@ -12,12 +12,13 @@
 import { verifyClaimGrounding } from './hybrid-retrieval';
 
 export const NEEDS_CONFIRMATION = '[NEEDS CONFIRMATION]';
+export const REQUIRED_EVIDENCE_PLACEHOLDER = '[REQUIRED – COMPANY TO PROVIDE VERIFIED EVIDENCE]';
 
 const ASSET_CITATION = /\[(ka_[A-Za-z0-9_-]+)\]/g;
 const SOURCE_CITATION = /\[Source:\s*([A-Za-z0-9_-]+)[^\]]*\]/g;
 const REQUIREMENT_CODE = /\bREQ-\d{3,}\b/;
 const PRICING_PATTERN =
-  /(?:\b(?:SAR|USD|EUR|AED)\s?\d|\d[\d,.]*\s?(?:SAR|USD|EUR|AED)\b|[$€£]\s?\d|ريال|ر\.س)/i;
+  /(?:\b(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)\s?\d|\d[\d,.]*\s?(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)\b|[$€£]\s?\d|ريال|درهم|دينار|ر\.\s?[سقع]|د\.\s?[إكب])/i;
 
 export interface GroundingContext {
   accessibleAssetIds: ReadonlySet<string>;
@@ -36,7 +37,11 @@ export interface ExtractedCitations {
 }
 
 export function countNeedsConfirmation(content: string): number {
-  return (content.match(/\[NEEDS CONFIRMATION\]/g) ?? []).length;
+  return (
+    content.match(
+      /\[NEEDS CONFIRMATION\]|\[REQUIRED\s*[–-]\s*COMPANY TO PROVIDE VERIFIED EVIDENCE\]/gi
+    ) ?? []
+  ).length;
 }
 
 /** Finds every citation token in the text and separates accessible IDs from unknown ones. */

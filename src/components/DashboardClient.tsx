@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ARABIC_UI_ENABLED, useI18n } from '@/lib/i18n';
 import type { SessionContext } from '@/lib/types';
+import { KEY_DATE_LABELS } from '@/lib/bid-tracking';
 import type { DashboardKpis } from '@/server/services/dashboard-kpis';
 import { Alert } from './ui/Alert';
 import { Badge, StatusPill } from './ui/Badge';
@@ -315,10 +316,13 @@ export function DashboardClient({
   return (
     <div className="space-y-6">
       {/* Dashboard Sub-Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#27272A]/60 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{mode === 'tenders' ? t.nav.tenders : t.dashboard.title}</h1>
-          <p dir="auto" className="mt-1 text-xs text-[#A1A1AA]">
+          <p className="eyebrow">{mode === 'tenders' ? '02 · Pipeline' : '01 · Workspace'}</p>
+          <h1 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight text-sheen">
+            {mode === 'tenders' ? t.nav.tenders : t.dashboard.title}
+          </h1>
+          <p dir="auto" className="mt-2 text-sm text-slate-500">
             {t.dashboard.subtitle} · {session.tenantName}
           </p>
         </div>
@@ -327,9 +331,9 @@ export function DashboardClient({
             <button
               type="button"
               onClick={() => void toggleLanguage()}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#27272A] bg-[#141417] text-xs font-medium text-[#FAFAFA] hover:border-[#3F3F46]"
+              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-control border border-line-strong bg-surface-raised text-xs font-medium text-slate-800 transition-colors hover:border-brand-400 hover:text-slate-900"
             >
-              <Languages className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
+              <Languages className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
               <span>{t.nav.switchLanguage}</span>
             </button>
           )}
@@ -344,25 +348,29 @@ export function DashboardClient({
       {/* Main 2x3 Module Launcher Grid */}
       {mode === 'dashboard' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {launcherTiles.map((tile) => {
+          {launcherTiles.map((tile, tileIdx) => {
             const Icon = tile.icon;
             return (
               <button
                 key={tile.key}
                 type="button"
                 onClick={tile.onClick}
-                className="group flex items-center justify-between gap-4 rounded-xl border border-[#27272A] bg-[#141417] p-5 text-start transition-colors hover:border-[#10B981]/60 hover:bg-[#18181B]"
+                style={{ animationDelay: `${tileIdx * 45}ms` }}
+                className="rise-in edge-lit group relative flex items-center justify-between gap-4 overflow-hidden rounded-card border border-line bg-surface p-5 text-start shadow-card transition-[border-color,background-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:bg-surface-raised hover:shadow-raised"
               >
                 <div className="flex items-center gap-4 min-w-0">
-                  <span className="inline-flex items-center justify-center w-11 h-11 rounded-lg border border-[#27272A] bg-[#09090B] text-[#10B981] shrink-0 group-hover:border-[#10B981]/50">
+                  <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-line-strong bg-slate-50 text-brand-700 shrink-0 transition-[border-color,box-shadow] group-hover:border-brand-400 group-hover:shadow-glow">
                     <Icon className="w-5 h-5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-[#FAFAFA] truncate">{tile.title}</h2>
-                    <p className="text-xs text-[#A1A1AA] mt-0.5 truncate">{tile.subtitle}</p>
+                    <span className="block font-mono text-[11px] text-slate-500 nums" aria-hidden="true">
+                      {String(tileIdx + 1).padStart(2, '0')}
+                    </span>
+                    <h2 className="text-base font-semibold text-slate-900 truncate">{tile.title}</h2>
+                    <p className="text-xs text-slate-500 mt-0.5 truncate">{tile.subtitle}</p>
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full border border-[#27272A] bg-[#09090B] px-2.5 py-1 text-xs font-medium text-[#10B981] nums">
+                <span className="shrink-0 rounded-full border border-line-strong bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-brand-700 nums">
                   {tile.badge}
                 </span>
               </button>
@@ -373,15 +381,19 @@ export function DashboardClient({
 
       {/* Anchored AI Tender Assistant Card */}
       {mode === 'dashboard' && (
-        <div className="rounded-xl border border-[#27272A] bg-[#141417] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative overflow-hidden rounded-card border border-brand-200 bg-surface p-5 sm:p-6 space-y-4 shadow-glow">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 end-0 h-48 w-2/3 rounded-full bg-brand-500/10 blur-3xl"
+          />
+          <div className="relative flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#10B981]/15 text-[#10B981]">
+              <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl accent-fill">
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
               </span>
               <div>
-                <h2 className="text-sm font-semibold text-[#FAFAFA]">{t.dashboard.assistantTitle}</h2>
-                <p className="text-xs text-[#A1A1AA]">{t.dashboard.assistantSub}</p>
+                <h2 className="text-sm font-semibold text-slate-900">{t.dashboard.assistantTitle}</h2>
+                <p className="text-xs text-slate-500">{t.dashboard.assistantSub}</p>
               </div>
             </div>
             {bids.length > 0 && (
@@ -389,7 +401,7 @@ export function DashboardClient({
                 value={selectedTenderId}
                 onChange={(e) => setSelectedTenderId(e.target.value)}
                 aria-label="Select tender for AI assistant"
-                className="h-8 rounded-lg border border-[#27272A] bg-[#09090B] px-2.5 text-xs text-[#FAFAFA] max-w-xs"
+                className="h-8 rounded-lg border border-line-strong bg-slate-50 px-2.5 text-xs text-slate-900 max-w-xs focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
               >
                 {bids.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -400,33 +412,34 @@ export function DashboardClient({
             )}
           </div>
 
-          <form onSubmit={handleAssistantAsk} className="flex flex-wrap items-center gap-2">
+          <form onSubmit={handleAssistantAsk} className="relative flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[240px]">
-              <Sparkles className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#10B981]" aria-hidden="true" />
+              <Sparkles className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-700" aria-hidden="true" />
               <input
                 type="text"
+                aria-label={t.dashboard.assistantTitle}
                 value={assistantPrompt}
                 onChange={(e) => setAssistantPrompt(e.target.value)}
                 placeholder={t.dashboard.assistantPlaceholder}
-                className="w-full h-10 rounded-lg border border-[#27272A] bg-[#09090B] ps-9 pe-3 text-xs text-[#FAFAFA] placeholder:text-[#A1A1AA] focus:border-[#10B981] focus:outline-none"
+                className="w-full h-11 rounded-control border border-line-strong bg-slate-50 ps-9 pe-3 text-sm text-slate-900 placeholder:text-slate-400 transition-[border-color,box-shadow] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
               />
             </div>
             <button
               type="submit"
               disabled={assistantBusy || !assistantPrompt.trim() || bids.length === 0}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-[#10B981] text-[#09090B] text-xs font-semibold hover:bg-[#059669] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 h-11 px-5 rounded-control accent-fill text-sm font-semibold shadow-card transition-[filter,box-shadow] hover:brightness-110 hover:shadow-glow disabled:opacity-50 disabled:hover:shadow-card disabled:hover:brightness-100"
             >
               <span>{assistantBusy ? '…' : t.dashboard.assistantAsk}</span>
             </button>
           </form>
 
           {assistantAnswer && (
-            <div className="rounded-lg border border-[#27272A] bg-[#09090B] p-3.5 text-xs text-[#FAFAFA] space-y-2 whitespace-pre-wrap">
+            <div className="relative rounded-xl border border-line bg-slate-50 p-4 text-sm text-slate-800 space-y-2 whitespace-pre-wrap animate-fade-in">
               <p>{assistantAnswer}</p>
               {assistantCitations.length > 0 && (
-                <div className="pt-2 border-t border-[#27272A] flex flex-wrap gap-1.5">
+                <div className="pt-2 border-t border-line flex flex-wrap gap-1.5">
                   {assistantCitations.map((c, idx) => (
-                    <span key={idx} className="rounded border border-[#27272A] bg-[#141417] px-2 py-0.5 text-[11px] text-[#10B981]">
+                    <span key={idx} className="rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-mono text-[11px] text-brand-800">
                       {c}
                     </span>
                   ))}
@@ -452,6 +465,47 @@ export function DashboardClient({
               />
             </dl>
           </Card>
+
+          {kpis && (
+            <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+              <Card padded={false}>
+                <dl className="grid grid-cols-3 gap-px bg-line rounded-card overflow-hidden h-full">
+                  <Stat label={t.dashboard.overdueDeadlines} value={kpis.overdueDeadlines} tone="warn" />
+                  <Stat
+                    label={t.dashboard.winRate}
+                    value={kpis.winLoss.winRatePct === null ? '-' : `${kpis.winLoss.winRatePct}%`}
+                    tone="good"
+                    hint={`${kpis.winLoss.won}/${kpis.winLoss.decided} · ${t.dashboard.winRateHint}`}
+                  />
+                  <Stat label={t.dashboard.awaitingResult} value={kpis.winLoss.awaitingResult} />
+                </dl>
+              </Card>
+              <Card>
+                <h2 className="text-sm font-semibold text-slate-900">{t.dashboard.keyDatesTitle}</h2>
+                {kpis.upcomingKeyDates.length === 0 ? (
+                  <p className="mt-2 text-sm text-slate-600">{t.dashboard.noKeyDates}</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-line">
+                    {kpis.upcomingKeyDates.map((d) => (
+                      <li key={`${d.bidId}-${d.kind}-${d.date}`} className="flex items-center justify-between gap-3 py-2">
+                        <Link href={`/bids/${d.bidId}`} className="min-w-0 text-sm text-slate-900 hover:underline">
+                          <span className="font-medium">{KEY_DATE_LABELS[d.kind].en}</span>
+                          <span className="text-slate-600"> · {d.bidTitle}</span>
+                        </Link>
+                        <Badge tone={d.urgency === 'overdue' || d.urgency === 'today' ? 'danger' : d.urgency === 'soon' ? 'warning' : 'neutral'}>
+                          {d.urgency === 'overdue'
+                            ? `${Math.abs(d.daysLeft ?? 0)}d late`
+                            : d.urgency === 'today'
+                              ? 'Today'
+                              : `${d.date}`}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          )}
 
       <Card padded={false} className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-line">

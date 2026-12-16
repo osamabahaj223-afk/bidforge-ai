@@ -18,6 +18,8 @@ Commercial Proposal) and blocks final export until named people have reviewed an
 | Knowledge library | Versioned assets (`draft` → `review` → `approved` → `retired`). Only approved, unexpired assets are used. Editing an approved asset sends it back to review. |
 | Drafting | **Deterministic templates by default.** Optionally, technical sections can be drafted by a model you configure (local or external); the output must pass the grounding guardrail or the template is used instead. Commercial sections never go to a model. |
 | Estimator | Server-side `decimal.js` arithmetic. Cost rates come from the approved rate card, not from the browser. Margin floor with executive exception. |
+| Saudi submission readiness | Checklist of the documents Saudi tenders ask for (CR, Zakat, GOSI, Chamber, Saudization, guarantees, local content, Arabic), checked against the bid opening date, with guarantee amounts, Hijri dates and cited sources. Advisory: the tender booklet prevails. See [docs/saudi-tender-requirements.md](docs/saudi-tender-requirements.md). |
+| Key dates and bid results | Each bid keeps the tender's key dates (enquiries, site visit, opening, award) with Hijri dates and overdue flags, and records won or lost with loss reasons, winning price and lessons. The dashboard shows win rate and key dates due in the next 14 days. |
 | Approvals and export | Four approval stages per document, bound to a content hash. One person cannot sign two stages of the same version. Final PDF/DOCX export is gated on the server; draft previews are watermarked. |
 | Audit and admin | Hash-chained, append-only audit log; user management; data-subject requests; retention purge; provider kill switch. |
 

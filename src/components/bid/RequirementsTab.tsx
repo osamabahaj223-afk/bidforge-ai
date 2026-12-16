@@ -63,7 +63,7 @@ function RequirementItem({
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-white">
+        <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-canvas">
           {req.stable_code}
         </span>
         {mandatory ? <Badge tone="danger">Mandatory</Badge> : <Badge>Optional</Badge>}
@@ -307,7 +307,7 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
             className="h-1.5 rounded-full bg-slate-200 overflow-hidden"
           >
             <div
-              className={cx('h-full rounded-full transition-[width] duration-300', pct === 100 ? 'bg-emerald-600' : 'bg-brand-600')}
+              className={cx('h-full rounded-full transition-[width] duration-300', pct === 100 ? 'bg-emerald-600' : 'bg-linear-to-r from-accent to-accent-2 shadow-glow')}
               style={{ width: `${pct}%` }}
             />
           </div>

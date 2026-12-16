@@ -21,7 +21,7 @@ export default function RouteError({
     <main id="main-content" className="min-h-dvh bg-canvas flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md text-center" role="alert">
         <BrandMark className="w-10 h-10 mx-auto" />
-        <h1 className="mt-8 text-2xl font-semibold tracking-tight text-slate-900">This page failed to load</h1>
+        <h1 className="mt-8 text-3xl font-semibold tracking-tight text-sheen">This page failed to load</h1>
         <p className="mt-3 text-sm text-slate-600">
           Something went wrong on our side. Your saved work is not affected. Try again, and if it keeps happening
           give your administrator the reference below.

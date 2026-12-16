@@ -2,7 +2,42 @@
 
 ## [Unreleased]
 
+### Changed
+- Investor pitch deck (`BidForge_AI_Investor_Pitch.pptx`, built by `docs/deck/build-deck.cjs`) moved to the
+  night theme and updated: Gulf rules for seven buyers, the six-step bid agent, a defensibility slide, a
+  sourced market slide (figures and links in `docs/deck/facts.json`), competitor positioning from public
+  pages, a seed-round ask slide that stays hidden until the owner fills in the amount, runway and split,
+  and a visible founder-led team slide listing the first hires the seed would fund (marked as planned).
+  No traction, customers, revenue or team members are claimed.
+- New look across the app: a night theme by default (near-black background, faint grid, electric blue to
+  cyan accent), lit card edges, numbered home tiles, small mono labels above page titles and calm
+  entrance motion that switches off for people who ask for reduced motion. The sun and moon button keeps
+  a light theme, remembered per browser. Proposal content (previews, framed sections) always shows on
+  white paper. Every screen uses the same colour tokens, so the home page and header no longer differ
+  from the bid workspace.
+
+### Added
+- Technical and commercial envelopes for Gulf tenders: pick the tender country (Saudi Arabia, UAE federal,
+  Dubai, Qatar, Kuwait, Oman or Bahrain) and each of the Technical and Commercial steps shows its own
+  documents, checks and readiness. Bid bond amount (rounded up in the local currency), how long it must run,
+  offer validity, price leaks, unpriced lines and expiring documents are checked. Every rule names its source
+  (`docs/gulf-market-research.md`). Migration `0012`.
+- Bid agent: six steps (tender facts, requirement coverage, technical envelope, commercial envelope,
+  clarification questions, submission plan). Each step waits for a person to accept or skip it, every
+  decision is audited, and it only changes the tender facts the person ticks.
+
+### Fixed
+- The technical price leak check now finds QAR, KWD, OMR, BHD, AED and Arabic currency names and digits.
+- The Tender Assistant uses an approved local model, frames knowledge text, and keeps a model answer only
+  when it cites real evidence and carries no price.
+- A workspace admin can no longer deactivate, reset or unlock an account that belongs to another workspace.
+- Document expiry in the assistant and knowledge retrieval uses the Riyadh date, not UTC.
+- The Saudi submission screen hides the offer value and guarantee amounts from roles that may not see prices.
+- The Tender Assistant shows an error when a question fails.
+
 ### Security
+- CI scans every commit for passwords, keys and tokens with gitleaks (pinned, redacted output). A scan of
+  the full history found none. AI agents may now push without asking only to feature branches.
 - PostgreSQL Row-Level Security now covers every tenant-owned table, with `WITH CHECK`, and is actually
   enforced: the application connects as a restricted role and sets the tenant context on every statement
   (migration `0005_security_hardening`). Previously RLS covered only some tables and was bypassed.
@@ -32,6 +67,8 @@
 - Dependencies: `zod` upgraded to 4.x; `postcss` and `uuid` pinned to patched versions.
 
 ### Fixed
+- The dashboard's "Deadlines (14d)" count included deadlines that had already passed. Overdue deadlines
+  are now counted separately.
 - **The PostgreSQL path did not work.** Several statements compared boolean columns to `1`/`0`, which
   only SQLite accepts, and nothing was tested on PostgreSQL. The full test suite now runs on both
   databases (`npm run test:postgres`), with result types normalised so behaviour is identical.
@@ -52,6 +89,22 @@
 - Reading approvals or a bid no longer writes compliance findings.
 
 ### Added
+- Bid key dates and results (overview step, `/api/bids/{id}/tracking`, migration `0011`): each bid keeps
+  the tender's key dates (last day for enquiries, site visit, pre-bid meeting, submission, envelope
+  opening, expected award) with Hijri dates and overdue or due-soon flags, and records the result once the
+  buyer decides: won, lost, cancelled, withdrawn or no bid, award date, our price, the winning bidder and
+  price, loss reasons and lessons. Prices are hidden from roles that cannot see BOQ costs, kept out of the
+  audit log, and a reviewer's save cannot clear them. The dashboard's tenders view adds win rate, bids
+  awaiting a result, overdue deadlines and key dates due in the next 14 days.
+- Saudi submission readiness (review step, `/api/bids/{id}/submission-readiness`, migration `0010`): a
+  pre-submission checklist of the company documents, guarantees, bid files and local content items Saudi
+  buyers ask for, built from the Government Tenders and Procurement Law (M/128, 1440H), its Implementing
+  Regulations (1441H) and the Local Content Preference Regulations. Checks each document's expiry against the
+  bid opening date (Saudization certificate: 90 days from issue; initial guarantee: 90 days after opening),
+  calculates initial and final guarantee amounts with `decimal.js`, shows Gregorian and Umm al-Qura Hijri
+  dates, points to the pages of the tender pack that ask for each document, and lists the standard terms of
+  the 1440H law and of the new 1448H law (M/76). Terms that could not be confirmed from an official source,
+  and all 1448H terms, are marked "Requires authorized review". See `docs/saudi-tender-requirements.md`.
 - `npm run tenant:create` (`scripts/create-tenant.ts`): creates a real workspace and its first admin when demo mode is off.
 - Model-drafted technical sections through a local or external OpenAI-compatible endpoint, behind a
   grounding guardrail (`src/server/services/llm.ts`, `grounding.ts`). Commercial sections never use a model.

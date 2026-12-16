@@ -112,7 +112,8 @@ export function AdminClient({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+        <p className="eyebrow">Administration</p>
+        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">
           {isAdmin ? 'Administration' : 'Audit trail'}
         </h1>
         <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">

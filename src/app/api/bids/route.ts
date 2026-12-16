@@ -202,7 +202,9 @@ export async function POST(request: NextRequest) {
         { key: 'technical_architecture', title: 'Technical Architecture & Security', num: '2.', order: 2, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
         { key: 'delivery_methodology', title: 'Delivery Plan, Methodology & Team', num: '3.', order: 3, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
         { key: 'technical_assumptions_risks', title: 'Technical Assumptions, Risks & Compliance', num: '4.', order: 4, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        { key: 'arabic_summary', title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL)', num: '5.', order: 5, dir: 'rtl', opt: 1 },
+        ...(d.responseLanguage === 'ar' || d.responseLanguage === 'bilingual'
+          ? [{ key: 'arabic_summary', title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL)', num: '5.', order: 5, dir: 'rtl', opt: 1 }]
+          : []),
       ];
       for (const sec of defaultTechSections) {
         await tx.execute(
@@ -227,7 +229,9 @@ export async function POST(request: NextRequest) {
         { key: 'commercial_rate_breakdown', title: 'Rate Breakdown & Applicable Taxes', num: '2.', order: 2, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
         { key: 'commercial_payment_milestones', title: 'Payment Milestones & Proposal Validity', num: '3.', order: 3, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
         { key: 'commercial_assumptions', title: 'Commercial Terms, Assumptions & Exclusions', num: '4.', order: 4, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        { key: 'arabic_commercial_summary', title: 'الملخص المالي والشروط التجارية (Arabic RTL)', num: '5.', order: 5, dir: 'rtl', opt: 1 },
+        ...(d.responseLanguage === 'ar' || d.responseLanguage === 'bilingual'
+          ? [{ key: 'arabic_commercial_summary', title: 'الملخص المالي والشروط التجارية (Arabic RTL)', num: '5.', order: 5, dir: 'rtl', opt: 1 }]
+          : []),
       ];
       for (const sec of defaultCommSections) {
         await tx.execute(

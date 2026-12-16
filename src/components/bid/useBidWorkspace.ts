@@ -720,6 +720,7 @@ export function useBidWorkspace({
     session,
     bidId,
     data,
+    refresh,
     bid: data.bid,
     knowledge,
     workflow,

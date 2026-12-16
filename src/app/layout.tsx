@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from 'next';
+import { cookies } from 'next/headers';
+import { THEME_COOKIE, resolveTheme } from '@/lib/theme';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,12 +21,15 @@ export const dynamic = 'force-dynamic';
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#33599a',
+  themeColor: '#05090d',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Night is the default look; a person's choice is kept in a cookie so the server renders it
+  // straight away, with no flash of the other theme.
+  const theme = resolveTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
-    <html lang="en" dir="ltr" data-scroll-behavior="smooth">
+    <html lang="en" dir="ltr" data-scroll-behavior="smooth" data-theme={theme}>
       <body className="min-h-dvh antialiased">
         <a href="#main-content" className="skip-link">
           Skip to main content

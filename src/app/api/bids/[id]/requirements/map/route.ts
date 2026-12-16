@@ -47,7 +47,7 @@ export async function POST(
           m.mappedSectionKey,
           m.mappedDocumentType,
           m.suggestedSectionTitle,
-          m.unmappedReviewRequired ? 1 : 0,
+          Boolean(m.unmappedReviewRequired),
           now,
           m.requirementId,
           bidId,

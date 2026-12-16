@@ -370,7 +370,6 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
       { key: 'technical_architecture', title: 'Technical Architecture & Security', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'Detail cloud integration, OIDC SSO, and security controls.' },
       { key: 'delivery_methodology', title: 'Delivery Plan & SLA Governance', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Milestone Schedule'], guidance: 'Outline phased milestones, UAT, and post-go-live SLA.' },
       { key: 'commercial_assumptions', title: 'Commercial Assumptions & Exclusions', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List explicit pricing assumptions, exclusions, and dependencies.' },
-      { key: 'arabic_summary', title: 'الملخص التنفيذي (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic executive summary requiring native reviewer sign-off.' },
     ],
     appendices: [],
     recurringTables: [{ title: 'Compliance Matrix', columns: ['Requirement ID', 'Requirement', 'Compliance Status', 'Response Notes'] }],
@@ -431,7 +430,6 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
       { key: 'technical_architecture', title: 'Technical Architecture & Security', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'Detail cloud integration, OIDC SSO, and security controls.' },
       { key: 'delivery_methodology', title: 'Delivery Plan, Methodology & Team Governance', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Milestone Schedule'], guidance: 'Outline phased methodology, team roles, UAT, and SLA governance.' },
       { key: 'technical_assumptions_risks', title: 'Technical Assumptions, Risks & Compliance', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List scope boundaries, technical risks, mitigations, and compliance traceability.' },
-      { key: 'arabic_summary', title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic technical executive summary requiring native reviewer sign-off.' },
     ],
     appendices: [],
     recurringTables: [{ title: 'Technical Compliance Matrix', columns: ['Requirement ID', 'Requirement', 'Compliance Status', 'Technical Response'] }],
@@ -452,7 +450,6 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
       { key: 'commercial_rate_breakdown', title: 'Rate Breakdown & Applicable Taxes', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Rate Breakdown'], guidance: 'Present deterministic rate-card line items and tax disclosure.' },
       { key: 'commercial_payment_milestones', title: 'Payment Milestones & Proposal Validity', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Payment Schedule'], guidance: 'Specify milestone billing triggers, invoicing cadence, and validity period.' },
       { key: 'commercial_assumptions', title: 'Commercial Terms, Assumptions & Exclusions', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List explicit pricing assumptions, exclusions, and dependencies requiring finance sign-off.' },
-      { key: 'arabic_commercial_summary', title: 'الملخص المالي والشروط التجارية (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic commercial overview requiring finance & Arabic reviewer confirmation.' },
     ],
     appendices: [],
     recurringTables: [{ title: 'Pricing & Payment Schedule', columns: ['Item / Milestone', 'Description', 'Share / Unit', 'Amount (SAR)'] }],
@@ -914,7 +911,6 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
     { id: 'sec_demo_technical_architecture', key: 'technical_architecture', docType: 'technical', title: 'Technical Architecture & Security', num: '2.', order: 2, dir: 'ltr', opt: 0 },
     { id: 'sec_demo_delivery_methodology', key: 'delivery_methodology', docType: 'technical', title: 'Delivery Plan, Methodology & Team Governance', num: '3.', order: 3, dir: 'ltr', opt: 0 },
     { id: 'sec_demo_technical_assumptions_risks', key: 'technical_assumptions_risks', docType: 'technical', title: 'Technical Assumptions, Risks & Compliance', num: '4.', order: 4, dir: 'ltr', opt: 0 },
-    { id: 'sec_demo_arabic_summary', key: 'arabic_summary', docType: 'technical', title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL Ready)', num: '5.', order: 5, dir: 'rtl', opt: 1 },
   ];
 
   const commSections = [
@@ -922,7 +918,6 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
     { id: 'sec_demo_commercial_rate_breakdown', key: 'commercial_rate_breakdown', docType: 'commercial', title: 'Rate Breakdown & Applicable Taxes', num: '2.', order: 2, dir: 'ltr', opt: 0 },
     { id: 'sec_demo_commercial_payment_milestones', key: 'commercial_payment_milestones', docType: 'commercial', title: 'Payment Milestones & Proposal Validity', num: '3.', order: 3, dir: 'ltr', opt: 0 },
     { id: 'sec_demo_commercial_assumptions', key: 'commercial_assumptions', docType: 'commercial', title: 'Commercial Terms, Assumptions & Exclusions', num: '4.', order: 4, dir: 'ltr', opt: 0 },
-    { id: 'sec_demo_arabic_commercial_summary', key: 'arabic_commercial_summary', docType: 'commercial', title: 'الملخص المالي والشروط التجارية (Arabic RTL Ready)', num: '5.', order: 5, dir: 'rtl', opt: 1 },
   ];
 
   for (const sec of [...techSections, ...commSections]) {
@@ -981,7 +976,6 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
         { key: 'technical_architecture', title: 'Technical Architecture & Security', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'Detail cloud integration, OIDC SSO, and security controls.' },
         { key: 'delivery_methodology', title: 'Delivery Plan, Methodology & Team Governance', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Milestone Schedule'], guidance: 'Outline phased methodology, team roles, UAT, and SLA governance.' },
         { key: 'technical_assumptions_risks', title: 'Technical Assumptions, Risks & Compliance', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List scope boundaries, technical risks, mitigations, and compliance traceability.' },
-        { key: 'arabic_summary', title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic technical executive summary requiring native reviewer sign-off.' },
       ],
       appendices: [],
       recurringTables: [{ title: 'Technical Compliance Matrix', columns: ['Requirement ID', 'Requirement', 'Compliance Status', 'Technical Response'] }],
@@ -1018,7 +1012,6 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
         { key: 'commercial_rate_breakdown', title: 'Rate Breakdown & Applicable Taxes', numberPrefix: '2.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Rate Breakdown'], guidance: 'Present deterministic rate-card line items and tax disclosure.' },
         { key: 'commercial_payment_milestones', title: 'Payment Milestones & Proposal Validity', numberPrefix: '3.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: ['Payment Schedule'], guidance: 'Specify milestone billing triggers, invoicing cadence, and validity period.' },
         { key: 'commercial_assumptions', title: 'Commercial Terms, Assumptions & Exclusions', numberPrefix: '4.', required: true, optional: false, rtlDirection: 'ltr', expectedTables: [], guidance: 'List explicit pricing assumptions, exclusions, and dependencies requiring finance sign-off.' },
-        { key: 'arabic_commercial_summary', title: 'الملخص المالي والشروط التجارية (Arabic RTL Ready)', numberPrefix: '5.', required: false, optional: true, rtlDirection: 'rtl', expectedTables: [], guidance: 'Arabic commercial overview requiring finance & Arabic reviewer confirmation.' },
       ],
       appendices: [],
       recurringTables: [{ title: 'Pricing & Payment Schedule', columns: ['Item / Milestone', 'Description', 'Share / Unit', 'Amount (SAR)'] }],
@@ -1076,7 +1069,6 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
       { id: 'sec_demo_commercial_rate_breakdown', key: 'commercial_rate_breakdown', title: 'Rate Breakdown & Applicable Taxes', num: '2.', order: 2, dir: 'ltr', opt: 0 },
       { id: 'sec_demo_commercial_payment_milestones', key: 'commercial_payment_milestones', title: 'Payment Milestones & Proposal Validity', num: '3.', order: 3, dir: 'ltr', opt: 0 },
       { id: 'sec_demo_commercial_assumptions', key: 'commercial_assumptions', title: 'Commercial Terms, Assumptions & Exclusions', num: '4.', order: 4, dir: 'ltr', opt: 0 },
-      { id: 'sec_demo_arabic_commercial_summary', key: 'arabic_commercial_summary', title: 'الملخص المالي والشروط التجارية (Arabic RTL Ready)', num: '5.', order: 5, dir: 'rtl', opt: 1 },
     ];
     for (const s of commSecs) {
       const existsSec = await db.queryOne(
@@ -1093,6 +1085,18 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
     }
     await db.execute(
       `UPDATE extracted_requirements SET mapped_document_type = CASE WHEN category = 'Commercial' THEN 'commercial' ELSE 'technical' END WHERE bid_id = ?`,
+      [bidA]
+    );
+  }
+
+  // Clean up legacy Arabic RTL sections from English demo bid if previously seeded
+  if (demoBid) {
+    await db.execute(
+      `UPDATE draft_sections SET current_version_id = NULL WHERE bid_id = ? AND id IN ('sec_demo_arabic_summary', 'sec_demo_arabic_commercial_summary')`,
+      [bidA]
+    );
+    await db.execute(
+      `DELETE FROM draft_sections WHERE bid_id = ? AND id IN ('sec_demo_arabic_summary', 'sec_demo_arabic_commercial_summary')`,
       [bidA]
     );
   }
