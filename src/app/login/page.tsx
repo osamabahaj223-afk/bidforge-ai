@@ -12,6 +12,9 @@ export const dynamic = 'force-dynamic';
 const DEMO_ACCOUNTS: DemoAccount[] = [
   { email: 'admin@demo-najd.example', role: 'admin', name: 'Khalid Al-Saud', tenant: 'Najd Systems & Advisory (demo)' },
   { email: 'owner@demo-najd.example', role: 'bid_owner', name: 'Tariq Al-Mansoor (Bidder)', tenant: 'Najd Systems & Advisory (demo)' },
+  { email: 'tech@demo-najd.example', role: 'technical_reviewer', name: 'Noura Al-Harbi (Tech Reviewer)', tenant: 'Najd Systems & Advisory (demo)' },
+  { email: 'finance@demo-najd.example', role: 'commercial_reviewer', name: 'Faisal Al-Qahtani (Commercial Reviewer)', tenant: 'Najd Systems & Advisory (demo)' },
+  { email: 'exec@demo-najd.example', role: 'executive_approver', name: 'Salma Al-Dosari (Executive Approver)', tenant: 'Najd Systems & Advisory (demo)' },
 ];
 
 export default async function LoginPage() {

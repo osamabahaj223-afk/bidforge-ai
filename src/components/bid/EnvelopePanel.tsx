@@ -162,7 +162,7 @@ function DocumentRow({
   const warning = doc.issues.find((i) => i.severity === 'warning');
   const panelId = `envelope-doc-${doc.key.replace(/[^a-z0-9_-]/gi, '-')}`;
   return (
-    <li className="border-t border-line first:border-t-0 py-3">
+    <li id={`envelope-doc-row-${doc.key}`} className="border-t border-line first:border-t-0 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 text-start">
           <div className="text-sm font-medium text-slate-900">{doc.titleEn}</div>
@@ -178,13 +178,19 @@ function DocumentRow({
                 In tender: {doc.mentionedInTender[0]!.fileName} p.{doc.mentionedInTender[0]!.page}
               </Badge>
             )}
-            {doc.verification === 'requires_authorized_review' && <Badge tone="warning">Requires authorized review</Badge>}
           </div>
           {(blocker ?? warning) && (
             <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{(blocker ?? warning)!.message}</p>
           )}
         </div>
-        <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-expanded={open}
+          aria-controls={panelId}
+          data-doc-toggle={doc.key}
+          onClick={() => setOpen((v) => !v)}
+        >
           {open ? 'Close' : canEdit ? 'Update' : 'Details'}
         </Button>
       </div>
@@ -413,7 +419,25 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
             <Badge tone={view.counts.blockers > 0 ? 'danger' : view.readinessPct === 100 ? 'success' : 'warning'}>
               {view.counts.readyMandatory} of {view.counts.mandatory} required documents ready
             </Badge>
-            {view.counts.blockers > 0 && <Badge tone="danger">{view.counts.blockers} to fix</Badge>}
+            {view.counts.blockers > 0 && (
+              <>
+                <Badge tone="danger">{view.counts.blockers} to fix</Badge>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const first = view.documents.find((d) => d.issues.some((iss) => iss.severity === 'blocker'));
+                    if (!first) return;
+                    const row = document.getElementById(`envelope-doc-row-${first.key}`);
+                    row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    const btn = row?.querySelector<HTMLButtonElement>(`[data-doc-toggle="${first.key}"]`);
+                    if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
+                  }}
+                >
+                  Fix next →
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -531,7 +555,26 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
                   <Badge tone={v.counts.blockers > 0 ? 'danger' : v.readinessPct === 100 ? 'success' : 'warning'}>
                     {v.counts.readyMandatory} of {v.counts.mandatory} required ready
                   </Badge>
-                  {v.counts.blockers > 0 && <Badge tone="danger">{v.counts.blockers} to fix</Badge>}
+                  {v.counts.blockers > 0 && (
+                    <>
+                      <Badge tone="danger">{v.counts.blockers} to fix</Badge>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          const targetKey = v.issues.find((i) => i.severity === 'blocker')?.itemKey;
+                          const row = targetKey ? document.getElementById(`submission-item-row-${targetKey}`) : null;
+                          if (row) {
+                            row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            const btn = row.querySelector<HTMLButtonElement>(`[data-item-toggle="${targetKey}"]`);
+                            if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
+                          }
+                        }}
+                      >
+                        Go to unfinished →
+                      </Button>
+                    </>
+                  )}
                   {v.counts.warnings > 0 && <Badge tone="warning">{v.counts.warnings} to check</Badge>}
                 </div>
                 {v.issues.find((i) => i.severity === 'blocker') && (

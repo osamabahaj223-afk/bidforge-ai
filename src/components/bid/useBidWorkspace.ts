@@ -472,12 +472,12 @@ export function useBidWorkspace({
       await refresh({ resetEditor: true });
     });
 
-  const saveSection = (rtlDirection?: 'ltr' | 'rtl') =>
+  const saveSection = (rtlDirection?: 'ltr' | 'rtl', overrideContent?: string) =>
     run(rtlDirection ? 'section-direction' : 'save-section', async () => {
       const id = activeSectionRef.current;
       if (!id) return;
       const { res, out } = await sendJson(`/api/bids/${bidId}/sections/${id}`, 'PATCH', {
-        content: sectionText,
+        content: overrideContent ?? sectionText,
         rtlDirection,
       });
       if (!res.ok) {
@@ -623,6 +623,7 @@ export function useBidWorkspace({
     decision: 'approved' | 'changes_requested';
     reason: string;
     isExceptionApproval: boolean;
+    delegateOverride?: boolean;
     docType: DocType;
   }): Promise<boolean> => {
     const version = (data.versions ?? []).find((v) => docTypeOf(v) === args.docType);
@@ -638,6 +639,7 @@ export function useBidWorkspace({
         decision: args.decision,
         reason: args.reason,
         isExceptionApproval: args.isExceptionApproval,
+        delegateOverride: Boolean(args.delegateOverride),
         bidVersionId: version.id,
         versionHash: version.content_hash,
       });

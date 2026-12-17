@@ -1100,4 +1100,48 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
       [bidA]
     );
   }
+
+  // Ensure all demo reviewer accounts exist and are active in demo mode so separation-of-duties
+  // personas (tech, commercial, executive) can sign in on existing local demo databases.
+  const cfg = getConfig();
+  if (cfg.enableDemoMode) {
+    const hasTenant = await db.queryOne(`SELECT id FROM tenants WHERE id = ?`, [tenantA]);
+    if (hasTenant) {
+      const demoPasswordHash = hashPassword(cfg.demoUserPassword ?? DEMO_PASSWORD);
+      const requiredDemoUsers = [
+        { id: 'usr_owner_a', email: 'owner@demo-najd.example', name: 'Tariq Al-Mansoor (Bid Owner)', role: 'bid_owner' },
+        { id: 'usr_tech_a', email: 'tech@demo-najd.example', name: 'Noura Al-Harbi (Tech Reviewer)', role: 'technical_reviewer' },
+        { id: 'usr_comm_a', email: 'finance@demo-najd.example', name: 'Faisal Al-Qahtani (Commercial Reviewer)', role: 'commercial_reviewer' },
+        { id: 'usr_exec_a', email: 'exec@demo-najd.example', name: 'Salma Al-Dosari (Executive Approver)', role: 'executive_approver' },
+        { id: 'usr_admin_a', email: 'admin@demo-najd.example', name: 'Khalid Al-Saud (Tenant Admin)', role: 'admin' },
+      ];
+      for (const u of requiredDemoUsers) {
+        const existingUser = await db.queryOne<{ id: string }>(`SELECT id FROM users WHERE email = ?`, [u.email]);
+        if (!existingUser) {
+          await db.execute(
+            `INSERT INTO users (id, email, name, password_hash, mfa_enabled, is_active, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [u.id, u.email, u.name, demoPasswordHash, false, true, now]
+          );
+          await db.execute(
+            `INSERT INTO memberships (id, tenant_id, user_id, role, created_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (id) DO NOTHING`,
+            [`mem_${u.id}`, tenantA, u.id, u.role, now]
+          );
+        } else {
+          await db.execute(
+            `UPDATE users SET password_hash = ?, is_active = ?, locked_until = NULL, failed_login_count = 0 WHERE id = ?`,
+            [demoPasswordHash, true, existingUser.id]
+          );
+          await db.execute(
+            `INSERT INTO memberships (id, tenant_id, user_id, role, created_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (id) DO NOTHING`,
+            [`mem_${existingUser.id}`, tenantA, existingUser.id, u.role, now]
+          );
+        }
+      }
+    }
+  }
 }

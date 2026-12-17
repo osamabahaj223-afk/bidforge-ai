@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  CheckCircle2,
   Eye,
   FilePlus2,
   PencilLine,
@@ -14,6 +15,11 @@ import {
   TriangleAlert,
   WandSparkles,
 } from 'lucide-react';
+import {
+  extractPendingConfirmations,
+  resolveAllConfirmationsInContent,
+  resolveConfirmationInContent,
+} from '@/lib/confirmations';
 import { RichSectionView } from '../RichSectionView';
 import { Alert } from '../ui/Alert';
 import { Badge } from '../ui/Badge';
@@ -222,9 +228,11 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
   const section = ws.activeSection;
   const [renaming, setRenaming] = useState(false);
   const [newTitle, setNewTitle] = useState('');
+  const [confDrafts, setConfDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setRenaming(false);
+    setConfDrafts({});
   }, [section?.id]);
 
   if (!section) {
@@ -245,6 +253,35 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
   const index = ws.docSections.findIndex((s) => s.id === section.id);
   const optional = Boolean(section.is_optional);
   const rtl = section.rtl_direction === 'rtl';
+  const pendingConfirmations = extractPendingConfirmations(ws.sectionText);
+
+  async function confirmSingleStatement(lineIndex: number, itemId: string) {
+    const updated = resolveConfirmationInContent(ws.sectionText, lineIndex, confDrafts[itemId]);
+    ws.setSectionText(updated);
+    await ws.saveSection(undefined, updated);
+  }
+
+  async function confirmAllStatements() {
+    const updated = resolveAllConfirmationsInContent(ws.sectionText);
+    ws.setSectionText(updated);
+    await ws.saveSection(undefined, updated);
+  }
+
+  function jumpToConfirmationLine(lineIndex: number) {
+    ws.setViewMode('edit');
+    setTimeout(() => {
+      const ta = document.getElementById('section-editor') as HTMLTextAreaElement | null;
+      if (!ta) return;
+      const lines = ws.sectionText.split(/\r?\n/);
+      let offset = 0;
+      for (let i = 0; i < lineIndex && i < lines.length; i++) {
+        offset += (lines[i]?.length ?? 0) + 1;
+      }
+      const lineLen = lines[lineIndex]?.length ?? 0;
+      ta.focus();
+      ta.setSelectionRange(offset, offset + lineLen);
+    }, 50);
+  }
 
   return (
     <Card padded={false} className="overflow-hidden">
@@ -437,6 +474,79 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
 
       {/* Body */}
       <div className="px-4 sm:px-6 py-5 bg-slate-50/50 space-y-4" dir={section.rtl_direction}>
+        {pendingConfirmations.length > 0 && ws.can.draftEdit && (
+          <div dir="ltr" className="rounded-lg border border-amber-300 bg-amber-50/80 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-amber-950">
+                <TriangleAlert className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                <span className="text-xs font-semibold">
+                  {pendingConfirmations.length} statement{pendingConfirmations.length === 1 ? '' : 's'} need
+                  confirmation in this section
+                </span>
+              </div>
+              {pendingConfirmations.length > 1 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={ws.busy}
+                  loading={ws.pending === 'save-section'}
+                  onClick={() => void confirmAllStatements()}
+                  icon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  Confirm all ({pendingConfirmations.length})
+                </Button>
+              )}
+            </div>
+            <ul className="space-y-2">
+              {pendingConfirmations.map((item) => (
+                <li
+                  key={item.id}
+                  className="rounded-md border border-amber-200 bg-white p-2.5 space-y-2 text-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <Badge tone="warning">
+                        {item.kind === 'required_evidence' ? 'Required Evidence' : 'Needs Confirmation'} · Line{' '}
+                        {item.lineIndex + 1}
+                      </Badge>
+                      <p dir="auto" className="text-slate-800 break-words">
+                        {item.statement}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={ws.busy}
+                        onClick={() => jumpToConfirmationLine(item.lineIndex)}
+                      >
+                        Jump to line
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={ws.busy}
+                        loading={ws.pending === 'save-section'}
+                        onClick={() => void confirmSingleStatement(item.lineIndex, item.id)}
+                        icon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                      >
+                        Confirm
+                      </Button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    className={cx(controlClass, 'text-xs')}
+                    placeholder="Optional: enter verified wording or evidence reference before confirming…"
+                    value={confDrafts[item.id] ?? ''}
+                    onChange={(e) => setConfDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {ws.viewMode === 'edit' && ws.can.draftEdit ? (
           <div dir="ltr" className="space-y-2">
             <label htmlFor="section-editor" className="sr-only">

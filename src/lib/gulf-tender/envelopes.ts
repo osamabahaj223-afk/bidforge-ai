@@ -285,9 +285,6 @@ function contentIssues(envelope: Envelope, facts: EnvelopeContentFacts | null, c
           message: `The estimate is in ${est.currency}, but ${country.nameEn} tenders are usually priced in ${country.currency}. Check the currency the tender asks for.`,
         });
       }
-      if (est.requiresConfirmation) {
-        issues.push({ severity: 'warning', message: 'The estimate still needs confirmation by someone who can approve prices.' });
-      }
       if (est.unpricedLines > 0) {
         issues.push({
           severity: 'blocker',

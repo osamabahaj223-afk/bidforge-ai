@@ -117,8 +117,7 @@ export async function POST(
   }
 
   // Separation of duties: one person cannot sign more than one approval stage of the same
-  // document version, whatever their role allows. (Recording a margin exception on the stage
-  // they already hold is the same signature, not a second stage.)
+  // document version, unless an admin explicitly records an out-of-office / leave delegate override.
   if (d.decision === 'approved') {
     const otherStage = await db.queryOne<{ stage: string }>(
       `SELECT stage FROM approvals
@@ -127,10 +126,11 @@ export async function POST(
        LIMIT 1`,
       [auth.session.tenantId, bidId, d.documentType, version.id, version.content_hash, auth.session.userId, d.stage]
     );
-    if (otherStage) {
+    const allowDelegate = auth.session.role === 'admin' && d.delegateOverride === true;
+    if (otherStage && !allowDelegate) {
       return NextResponse.json(
         {
-          error: `Separation of duties: you already approved the "${otherStage.stage}" stage for this version. A different person must sign "${d.stage}".`,
+          error: `Separation of duties: you already approved the "${otherStage.stage}" stage for this version. A different person must sign "${d.stage}"${auth.session.role === 'admin' ? ', or tick Out-of-Office Delegate override' : ''}.`,
         },
         { status: 409 }
       );
@@ -180,7 +180,11 @@ export async function POST(
     await recordAuditEvent(tx, {
       tenantId: auth.session.tenantId,
       actorId: auth.session.userId,
-      eventType: d.isExceptionApproval ? 'approval.exception_recorded' : 'approval.recorded',
+      eventType: d.isExceptionApproval
+        ? 'approval.exception_recorded'
+        : d.delegateOverride
+          ? 'approval.delegate_override'
+          : 'approval.recorded',
       resourceType: 'approval',
       resourceId: approvalId,
       metadata: {

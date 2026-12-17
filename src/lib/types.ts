@@ -224,6 +224,7 @@ export const ApprovalDecisionSchema = z.object({
   decision: z.enum(['approved', 'rejected', 'changes_requested']),
   reason: z.string().trim().min(3).max(2000),
   isExceptionApproval: z.boolean().default(false),
+  delegateOverride: z.boolean().default(false),
   bidVersionId: z.string().min(1),
   versionHash: z.string().min(8),
 });

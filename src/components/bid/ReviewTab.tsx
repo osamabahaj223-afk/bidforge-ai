@@ -21,6 +21,7 @@ import { Dialog } from '../ui/Dialog';
 import { CheckboxField, TextAreaField } from '../ui/FormField';
 import { Segmented } from '../ui/Tabs';
 import { cx, formatDateTime, humanize } from '../ui/cx';
+import { extractPendingConfirmations } from '@/lib/confirmations';
 import type { ApprovalRow, DocType, StepKey } from './types';
 import { DOC_LABEL, STAGE_LABEL, docTypeOf } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
@@ -136,6 +137,60 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
           })}
         </ul>
       )}
+
+      {(() => {
+        const sectionsWithPending = (ws.data.sections ?? [])
+          .filter((s) => docTypeOf(s) === ws.docType)
+          .map((s) => ({
+            sec: s,
+            items: extractPendingConfirmations(s.content ?? ''),
+          }))
+          .filter((entry) => entry.items.length > 0 || Number(entry.sec.needs_confirmation_count ?? 0) > 0);
+        if (sectionsWithPending.length === 0) return null;
+        return (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3.5 space-y-2.5">
+            <p className="text-xs font-semibold text-amber-950">
+              Pending statements requiring confirmation ({ws.docType})
+            </p>
+            <ul className="space-y-2">
+              {sectionsWithPending.map(({ sec, items }) => {
+                const count = items.length || Number(sec.needs_confirmation_count ?? 0);
+                const firstStmt = items[0]?.statement;
+                return (
+                  <li
+                    key={sec.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-white px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="font-medium text-slate-900">
+                        {sec.section_number ? `${sec.section_number} ` : ''}
+                        {sec.title}{' '}
+                        <Badge tone="warning">{count} pending</Badge>
+                      </p>
+                      {firstStmt && (
+                        <p className="text-slate-600 truncate">{firstStmt}</p>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        const targetDoc = docTypeOf(sec);
+                        ws.setDocType(targetDoc);
+                        ws.selectSection(sec.id);
+                        ws.setStep(targetDoc === 'commercial' ? 'commercial' : 'technical');
+                      }}
+                    >
+                      Go &amp; Confirm
+                      <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })()}
     </Card>
   );
 }
@@ -151,15 +206,32 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
   const [draft, setDraft] = useState<DecisionDraft | null>(null);
   const [reason, setReason] = useState('');
   const [exception, setException] = useState(false);
+  const [delegateOverride, setDelegateOverride] = useState(false);
   const [reasonError, setReasonError] = useState<string | null>(null);
 
   const history: ApprovalRow[] = (ws.data.approvals ?? []).filter((a) => docTypeOf(a) === ws.docType);
   const latestFor = (stage: string): ApprovalRow | undefined => history.find((a) => a.stage === stage);
   const canException = ws.docType === 'commercial' && ws.can.signException && gate.belowFloor;
 
+  const alreadySignedOtherStage = (stage: string) =>
+    Boolean(
+      version &&
+        history.some(
+          (a) =>
+            a.bid_version_id === version.id &&
+            a.version_hash === version.content_hash &&
+            a.reviewer_id === ws.session.userId &&
+            a.decision === 'approved' &&
+            a.stage !== stage
+        )
+    );
+
   function open(next: DecisionDraft) {
-    setReason('');
+    const needsDelegate =
+      ws.session.role === 'admin' && next.decision === 'approved' && alreadySignedOtherStage(next.stage);
+    setReason(needsDelegate ? 'Approved as Admin Out-of-Office / Leave Delegate.' : '');
     setException(false);
+    setDelegateOverride(needsDelegate);
     setReasonError(null);
     setDraft(next);
   }
@@ -181,6 +253,7 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
       decision: draft.decision,
       reason: clean,
       isExceptionApproval: draft.decision === 'approved' && exception,
+      delegateOverride: draft.decision === 'approved' && delegateOverride,
       docType: ws.docType,
     });
     if (ok) setDraft(null);
@@ -334,6 +407,16 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
                 : 'Section 3.2 cites an expired reference; replace it'
             }
           />
+          {draft?.decision === 'approved' && ws.session.role === 'admin' && alreadySignedOtherStage(draft.stage) && (
+            <div className="rounded-lg border border-brand-200 bg-brand-50/60 p-3">
+              <CheckboxField
+                checked={delegateOverride}
+                onChange={(e) => setDelegateOverride(e.target.checked)}
+                label="Approve as Out-of-Office / Leave Delegate"
+                hint="Records an audited Admin delegation because the designated reviewer is unavailable."
+              />
+            </div>
+          )}
           {draft?.decision === 'approved' && canException && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
               <CheckboxField

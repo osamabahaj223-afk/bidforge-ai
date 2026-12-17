@@ -228,18 +228,20 @@ function evaluateItem(
 
   if (state.status === 'ready' && req.validity) {
     const rule = req.validity;
-    if (rule.kind === 'days_from_issue' && !state.issueDate && !state.expiryDate) {
-      issues.push({
-        severity: 'warning',
-        itemKey: req.key,
-        message: `Add the issue date of the ${name.toLowerCase()}: it is valid for ${rule.days} days from issue.`,
-      });
-    } else if (rule.kind !== 'days_from_issue' && !effectiveExpiry) {
-      issues.push({
-        severity: 'warning',
-        itemKey: req.key,
-        message: `Add the expiry date of the ${name.toLowerCase()} so it can be checked against the bid opening date.`,
-      });
+    if (req.key !== 'initial_guarantee') {
+      if (rule.kind === 'days_from_issue' && !state.issueDate && !state.expiryDate) {
+        issues.push({
+          severity: 'warning',
+          itemKey: req.key,
+          message: `Add the issue date of the ${name.toLowerCase()}: it is valid for ${rule.days} days from issue.`,
+        });
+      } else if (rule.kind !== 'days_from_issue' && !effectiveExpiry) {
+        issues.push({
+          severity: 'warning',
+          itemKey: req.key,
+          message: `Add the expiry date of the ${name.toLowerCase()} so it can be checked against the bid opening date.`,
+        });
+      }
     }
 
     if (effectiveExpiry) {

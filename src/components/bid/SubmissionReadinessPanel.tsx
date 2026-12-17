@@ -87,10 +87,13 @@ export function ItemEditor({
   canEdit,
   onSave,
 }: {
-  item: Pick<EvaluatedItem, 'state'>;
+  item: Pick<EvaluatedItem, 'state'> & { category?: string; checkExpiry?: boolean; key?: string };
   canEdit: boolean;
   onSave: (next: EvaluatedItem['state']) => Promise<string | null>;
 }) {
+  const showDates = item.category
+    ? item.category === 'company_documents'
+    : Boolean(item.checkExpiry && item.key !== 'gulf.bid_bond');
   const [draft, setDraft] = useState(item.state);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,22 +136,26 @@ export function ItemEditor({
         disabled={!canEdit}
         onChange={(e) => setDraft({ ...draft, referenceNo: e.target.value })}
       />
-      <TextField
-        label="Issue date"
-        type="date"
-        value={draft.issueDate ?? ''}
-        disabled={!canEdit}
-        hint={draft.issueDate ? formatDualDate(draft.issueDate) : undefined}
-        onChange={(e) => setDraft({ ...draft, issueDate: e.target.value || null })}
-      />
-      <TextField
-        label="Expiry date"
-        type="date"
-        value={draft.expiryDate ?? ''}
-        disabled={!canEdit}
-        hint={draft.expiryDate ? formatDualDate(draft.expiryDate) : undefined}
-        onChange={(e) => setDraft({ ...draft, expiryDate: e.target.value || null })}
-      />
+      {showDates && (
+        <>
+          <TextField
+            label="Issue date"
+            type="date"
+            value={draft.issueDate ?? ''}
+            disabled={!canEdit}
+            hint={draft.issueDate ? formatDualDate(draft.issueDate) : undefined}
+            onChange={(e) => setDraft({ ...draft, issueDate: e.target.value || null })}
+          />
+          <TextField
+            label="Expiry date"
+            type="date"
+            value={draft.expiryDate ?? ''}
+            disabled={!canEdit}
+            hint={draft.expiryDate ? formatDualDate(draft.expiryDate) : undefined}
+            onChange={(e) => setDraft({ ...draft, expiryDate: e.target.value || null })}
+          />
+        </>
+      )}
       <TextAreaField
         label="Notes"
         wrapperClassName="sm:col-span-2"
@@ -189,7 +196,7 @@ function ItemRow({
   const panelId = `submission-item-${item.key}`;
 
   return (
-    <li className="border-t border-line first:border-t-0 py-3">
+    <li id={`submission-item-row-${item.key}`} className="border-t border-line first:border-t-0 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 text-start">
           <div className="text-sm font-medium text-slate-900">{item.titleEn}</div>
@@ -205,13 +212,19 @@ function ItemRow({
                 In tender: {item.mentionedInTender[0]!.fileName} p.{item.mentionedInTender[0]!.page}
               </Badge>
             )}
-            {item.verification === 'requires_authorized_review' && <Badge tone="warning">Requires authorized review</Badge>}
           </div>
           {(blocker ?? warning) && (
             <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{(blocker ?? warning)!.message}</p>
           )}
         </div>
-        <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-expanded={open}
+          aria-controls={panelId}
+          data-item-toggle={item.key}
+          onClick={() => setOpen((v) => !v)}
+        >
           {open ? 'Close' : canEdit ? 'Update' : 'Details'}
         </Button>
       </div>
@@ -402,7 +415,27 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
             <Badge tone={blockers > 0 ? 'danger' : r.readinessPct === 100 ? 'success' : 'warning'}>
               {r.counts.readyMandatory} of {r.counts.mandatory} required items ready
             </Badge>
-            {blockers > 0 && <Badge tone="danger">{blockers} to fix</Badge>}
+            {blockers > 0 && (
+              <>
+                <Badge tone="danger">{blockers} to fix</Badge>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const first =
+                      r.items.find((i) => i.issues.some((iss) => iss.severity === 'blocker')) ??
+                      r.items.find((i) => i.applicability === 'mandatory' && i.state.status !== 'ready');
+                    if (!first) return;
+                    const row = document.getElementById(`submission-item-row-${first.key}`);
+                    row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    const btn = row?.querySelector<HTMLButtonElement>(`[data-item-toggle="${first.key}"]`);
+                    if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
+                  }}
+                >
+                  Fix next →
+                </Button>
+              </>
+            )}
           </>
         }
       />

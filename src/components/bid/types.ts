@@ -140,6 +140,7 @@ export interface ApprovalRow {
   reason: string;
   is_exception_approval: Flag;
   decided_at: string;
+  reviewer_id?: string;
   reviewer_name: string | null;
 }
 
