@@ -41,10 +41,9 @@ const I18nContext = createContext<I18nContextValue>({
 });
 
 /**
- * Arabic is on by default. Set NEXT_PUBLIC_ENABLE_ARABIC=false to hide the language switch
- * (for example while the Arabic wording waits for a native speaker's review).
+ * English-only by default. Set NEXT_PUBLIC_ENABLE_ARABIC=true to show the Arabic/RTL switch.
  */
-export const ARABIC_UI_ENABLED = process.env.NEXT_PUBLIC_ENABLE_ARABIC !== 'false';
+export const ARABIC_UI_ENABLED = process.env.NEXT_PUBLIC_ENABLE_ARABIC === 'true';
 
 function rememberLanguage(lang: AppLanguage): void {
   if (typeof document === 'undefined') return;

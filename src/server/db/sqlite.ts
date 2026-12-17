@@ -105,7 +105,27 @@ export class SqliteAdapter implements DatabaseAdapter {
       const exists = this.db.prepare(`SELECT 1 FROM schema_migrations WHERE name = ?`).get(file);
       if (exists) continue;
       const sql = fs.readFileSync(path.join(dir, file), 'utf8');
-      this.db.exec(sql);
+      try {
+        this.db.exec(sql);
+      } catch (err) {
+        if (err instanceof Error && /duplicate column name:/i.test(err.message)) {
+          // SQLite lacks ADD COLUMN IF NOT EXISTS; re-run statement-by-statement ignoring already-added columns.
+          for (const stmt of sql.split(';')) {
+            const trimmed = stmt.trim();
+            if (!trimmed) continue;
+            try {
+              this.db.exec(`${trimmed};`);
+            } catch (stmtErr) {
+              if (stmtErr instanceof Error && /duplicate column name:/i.test(stmtErr.message)) {
+                continue;
+              }
+              throw stmtErr;
+            }
+          }
+        } else {
+          throw err;
+        }
+      }
       this.db
         .prepare(`INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)`)
         .run(file, new Date().toISOString());
