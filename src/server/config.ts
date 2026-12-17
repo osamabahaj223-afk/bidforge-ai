@@ -11,6 +11,10 @@ export interface AppConfig {
   maxUploadBytes: number;
   maxPdfPages: number;
   maxArchiveUncompressedBytes: number;
+  /** Most pages of one file read with OCR; later scanned pages are marked for manual review. */
+  maxOcrPages: number;
+  /** Largest uploaded image, in pixels (width x height), so one photo cannot exhaust memory. */
+  maxImagePixels: number;
   enableDemoMode: boolean;
   /** Password for the synthetic demo accounts. Only used when demo mode is explicitly enabled. */
   demoUserPassword?: string;
@@ -116,6 +120,8 @@ export function getConfig(): AppConfig {
     maxUploadBytes: positiveInt(process.env.MAX_UPLOAD_BYTES, 10 * 1024 * 1024),
     maxPdfPages: positiveInt(process.env.MAX_PDF_PAGES, 150),
     maxArchiveUncompressedBytes: positiveInt(process.env.MAX_ARCHIVE_UNCOMPRESSED_BYTES, 25 * 1024 * 1024),
+    maxOcrPages: positiveInt(process.env.MAX_OCR_PAGES, 50),
+    maxImagePixels: positiveInt(process.env.MAX_IMAGE_PIXELS, 40_000_000),
     // Demo mode seeds synthetic tenants with a published password, so it is strictly opt-in.
     enableDemoMode: process.env.ENABLE_DEMO_MODE === 'true',
     demoUserPassword: process.env.DEMO_USER_PASSWORD || undefined,

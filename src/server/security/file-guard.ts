@@ -1,8 +1,10 @@
 import path from 'node:path';
 import JSZip from 'jszip';
 import { getConfig } from '../config';
+import { readImageInfo } from './image-info';
 
-export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.xlsx', '.txt'] as const;
+/** Images are scans or screenshots of tender pages; they are read with OCR. */
+export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg'] as const;
 export type AllowedExtension = (typeof ALLOWED_EXTENSIONS)[number];
 
 export interface FileGuardResult {
@@ -151,6 +153,29 @@ export async function inspectUploadedFile(
       };
     }
     return { ok: true, extension: '.pdf', detectedMime: 'application/pdf', scanStatus: 'clean' };
+  }
+
+  if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') {
+    const info = readImageInfo(buffer);
+    const expected = ext === '.png' ? 'png' : 'jpeg';
+    if (!info || info.format !== expected) {
+      return {
+        ok: false,
+        scanStatus: 'failed',
+        reason: `File extension is ${ext} but the file is not a ${expected.toUpperCase()} image`,
+      };
+    }
+    if (info.width === 0 || info.height === 0) {
+      return { ok: false, scanStatus: 'failed', reason: 'Image has no size' };
+    }
+    if (info.width * info.height > cfg.maxImagePixels) {
+      return {
+        ok: false,
+        scanStatus: 'failed',
+        reason: `Image is ${info.width} x ${info.height} pixels, more than the limit of ${cfg.maxImagePixels} pixels. Resize it or upload a PDF.`,
+      };
+    }
+    return { ok: true, extension: ext, detectedMime: `image/${expected}`, scanStatus: 'clean' };
   }
 
   if (ext === '.txt') {

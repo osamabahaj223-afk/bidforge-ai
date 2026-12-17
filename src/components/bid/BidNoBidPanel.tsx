@@ -29,6 +29,7 @@ export function BidNoBidPanel({
   canEdit: boolean;
   canApprove: boolean;
 }) {
+  const { tr } = useI18n();
   const { t } = useI18n();
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [scores, setScores] = useState({
@@ -105,11 +106,11 @@ export function BidNoBidPanel({
   }
 
   const criteria: Array<{ key: keyof typeof scores; label: string }> = [
-    { key: 'strategicFitScore', label: 'Strategic Fit (1-5)' },
-    { key: 'technicalCapabilityScore', label: 'Technical Capability (1-5)' },
-    { key: 'commercialViabilityScore', label: 'Commercial Viability (1-5)' },
-    { key: 'resourceAvailabilityScore', label: 'Resource Availability (1-5)' },
-    { key: 'riskExposureScore', label: 'Risk Manageability (1-5)' },
+    { key: 'strategicFitScore', label: tr('Strategic Fit (1-5)') },
+    { key: 'technicalCapabilityScore', label: tr('Technical Capability (1-5)') },
+    { key: 'commercialViabilityScore', label: tr('Commercial Viability (1-5)') },
+    { key: 'resourceAvailabilityScore', label: tr('Resource Availability (1-5)') },
+    { key: 'riskExposureScore', label: tr('Risk Manageability (1-5)') },
   ];
 
   return (
@@ -152,13 +153,13 @@ export function BidNoBidPanel({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Rationale / Conditions</label>
+          <label className="block text-xs font-medium text-slate-600 mb-1">{tr('Rationale / Conditions')}</label>
           <input
             type="text"
             disabled={!canEdit || busy}
             value={rationale}
             onChange={(e) => setRationale(e.target.value)}
-            placeholder="Key risks, customer relationship, or bid conditions…"
+            placeholder={tr('Key risks, customer relationship, or bid conditions…')}
             className={`${controlClass} h-8 text-xs`}
           />
         </div>

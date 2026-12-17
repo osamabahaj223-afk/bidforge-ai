@@ -4,7 +4,11 @@ export type DocType = 'technical' | 'commercial';
 export type StepKey =
   | 'overview'
   | 'intake'
+  | 'agents'
+  | 'analysis'
   | 'requirements'
+  | 'compliance'
+  | 'clarifications'
   | 'estimate'
   | 'technical'
   | 'commercial'
@@ -29,6 +33,10 @@ export interface BidRecord {
   template_id?: string | null;
   technical_template_id?: string | null;
   commercial_template_id?: string | null;
+  reference_number?: string | null;
+  client_department?: string | null;
+  tender_fee?: string | null;
+  contract_duration?: string | null;
 }
 
 export interface VersionRow {
@@ -48,6 +56,14 @@ export interface SourceFileRow {
   parse_status: string;
   parse_error: string | null;
   ocr_used: Flag;
+  /** How the pages were read, when OCR was used or some pages need checking. */
+  ocr_summary?: {
+    ocrPages: number;
+    lowConfidencePages: number[];
+    unreadablePages: number[];
+    lowestConfidence: number | null;
+    provider: string | null;
+  } | null;
   version_number: number;
   superseded_by: string | null;
   created_at: string;

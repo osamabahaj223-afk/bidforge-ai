@@ -6,6 +6,7 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
 import { controlClass } from '../ui/FormField';
+import { useI18n } from '@/lib/i18n';
 
 interface ContractRisk {
   id: string;
@@ -29,6 +30,7 @@ interface EpcItem {
 }
 
 export function ContractRiskAndEpcPanel({ bidId, canEdit }: { bidId: string; canEdit: boolean }) {
+  const { tr } = useI18n();
   const [risks, setRisks] = useState<ContractRisk[]>([]);
   const [epcItems, setEpcItems] = useState<EpcItem[]>([]);
   const [epcType, setEpcType] = useState('wbs');
@@ -82,13 +84,13 @@ export function ContractRiskAndEpcPanel({ bidId, canEdit }: { bidId: string; can
       <Card className="space-y-4">
         <CardHeader
           icon={<ShieldAlert className="w-4 h-4" aria-hidden="true" />}
-          title="Contract & Commercial Risk Analysis"
-          description="Advisory clause extraction (LDs, bonds, indemnities, payment terms) for legal/commercial review."
+          title={tr('Contract & Commercial Risk Analysis')}
+          description={tr('Advisory clause extraction (LDs, bonds, indemnities, payment terms) for legal/commercial review.')}
           actions={
             canEdit && (
               <Button size="sm" variant="secondary" loading={busy} onClick={() => void analyzeRisks()}>
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Analyze Contract Clauses</span>
+                <span>{tr('Analyze Contract Clauses')}</span>
               </Button>
             )
           }
@@ -108,21 +110,21 @@ export function ContractRiskAndEpcPanel({ bidId, canEdit }: { bidId: string; can
                 </div>
                 <p className="text-slate-600">{r.evidence_excerpt}</p>
                 <p className="text-slate-500">
-                  <strong>Advisory:</strong> {r.recommended_mitigation} ({r.source_location})
+                  <strong>{tr('Advisory:')}</strong> {r.recommended_mitigation} ({r.source_location})
                 </p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-slate-500">No contract risk findings analyzed yet.</p>
+          <p className="text-xs text-slate-500">{tr('No contract risk findings analyzed yet.')}</p>
         )}
       </Card>
 
       <Card className="space-y-4">
         <CardHeader
           icon={<HardHat className="w-4 h-4" aria-hidden="true" />}
-          title="EPC & Engineering Registers"
-          description="Track WBS, deliverables, procurement packages, equipment, milestones, and interfaces."
+          title={tr('EPC & Engineering Registers')}
+          description={tr('Track WBS, deliverables, procurement packages, equipment, milestones, and interfaces.')}
         />
 
         {canEdit && (
@@ -132,24 +134,24 @@ export function ContractRiskAndEpcPanel({ bidId, canEdit }: { bidId: string; can
               onChange={(e) => setEpcType(e.target.value)}
               className={`${controlClass} h-8 w-40 text-xs`}
             >
-              <option value="wbs">WBS</option>
-              <option value="deliverable">Deliverable</option>
-              <option value="procurement_package">Procurement Pkg</option>
-              <option value="equipment">Equipment</option>
-              <option value="milestone">Milestone</option>
-              <option value="interface">Interface</option>
-              <option value="epc_risk">EPC Risk</option>
+              <option value="wbs">{tr('WBS')}</option>
+              <option value="deliverable">{tr('Deliverable')}</option>
+              <option value="procurement_package">{tr('Procurement Pkg')}</option>
+              <option value="equipment">{tr('Equipment')}</option>
+              <option value="milestone">{tr('Milestone')}</option>
+              <option value="interface">{tr('Interface')}</option>
+              <option value="epc_risk">{tr('EPC Risk')}</option>
             </select>
             <input
               type="text"
               value={epcTitle}
               onChange={(e) => setEpcTitle(e.target.value)}
-              placeholder="Register item title…"
+              placeholder={tr('Register item title…')}
               className={`${controlClass} h-8 flex-1 min-w-[160px] text-xs`}
             />
             <Button type="submit" size="sm" variant="secondary" disabled={busy || !epcTitle.trim()}>
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Add</span>
+              <span>{tr('Add')}</span>
             </Button>
           </form>
         )}
@@ -167,7 +169,7 @@ export function ContractRiskAndEpcPanel({ bidId, canEdit }: { bidId: string; can
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-slate-500">No EPC register items recorded yet.</p>
+          <p className="text-xs text-slate-500">{tr('No EPC register items recorded yet.')}</p>
         )}
       </Card>
     </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CreateBidSchema, type TemplateConfig } from '@/lib/types';
+import { countryFromJurisdiction, defaultSectionRows } from '@/lib/gulf-tender/proposal-sections';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { randomId, sha256Hex } from '@/server/security/crypto';
@@ -155,6 +156,14 @@ export async function POST(request: NextRequest) {
         now,
       ]
     );
+    if (d.referenceNumber || d.clientDepartment) {
+      await tx.execute(`UPDATE bids SET reference_number = ?, client_department = ? WHERE id = ? AND tenant_id = ?`, [
+        d.referenceNumber,
+        d.clientDepartment,
+        bidId,
+        auth.session.tenantId,
+      ]);
+    }
 
     await tx.execute(
       `INSERT INTO bid_versions (id, tenant_id, bid_id, document_type, version_number, content_hash, summary_note, created_by, created_at)
@@ -188,7 +197,7 @@ export async function POST(request: NextRequest) {
       ]
     );
 
-    if (chosenTechCfg) {
+    if (chosenTechCfg && (d.technicalTemplateId || d.templateId)) {
       await applyTemplateToBidSections({
         db: tx,
         tenantId: auth.session.tenantId,
@@ -197,15 +206,7 @@ export async function POST(request: NextRequest) {
         templateConfig: chosenTechCfg,
       });
     } else {
-      const defaultTechSections = [
-        { key: 'executive_summary', title: 'Executive Summary & Scope Overview', num: '1.', order: 1, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        { key: 'technical_architecture', title: 'Technical Architecture & Security', num: '2.', order: 2, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        { key: 'delivery_methodology', title: 'Delivery Plan, Methodology & Team', num: '3.', order: 3, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        { key: 'technical_assumptions_risks', title: 'Technical Assumptions, Risks & Compliance', num: '4.', order: 4, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        ...(d.responseLanguage === 'ar' || d.responseLanguage === 'bilingual'
-          ? [{ key: 'arabic_summary', title: 'الملخص التنفيذي والنطاق الفني (Arabic RTL)', num: '5.', order: 5, dir: 'rtl', opt: 1 }]
-          : []),
-      ];
+      const defaultTechSections = defaultSectionRows('technical', countryFromJurisdiction(d.jurisdiction), d.responseLanguage);
       for (const sec of defaultTechSections) {
         await tx.execute(
           `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
@@ -215,7 +216,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (chosenCommCfg) {
+    if (chosenCommCfg && d.commercialTemplateId) {
       await applyTemplateToBidSections({
         db: tx,
         tenantId: auth.session.tenantId,
@@ -224,15 +225,7 @@ export async function POST(request: NextRequest) {
         templateConfig: chosenCommCfg,
       });
     } else {
-      const defaultCommSections = [
-        { key: 'commercial_pricing_schedule', title: 'Commercial Summary & Pricing Schedule', num: '1.', order: 1, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        { key: 'commercial_rate_breakdown', title: 'Rate Breakdown & Applicable Taxes', num: '2.', order: 2, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        { key: 'commercial_payment_milestones', title: 'Payment Milestones & Proposal Validity', num: '3.', order: 3, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        { key: 'commercial_assumptions', title: 'Commercial Terms, Assumptions & Exclusions', num: '4.', order: 4, dir: d.responseLanguage === 'ar' ? 'rtl' : 'ltr', opt: 0 },
-        ...(d.responseLanguage === 'ar' || d.responseLanguage === 'bilingual'
-          ? [{ key: 'arabic_commercial_summary', title: 'الملخص المالي والشروط التجارية (Arabic RTL)', num: '5.', order: 5, dir: 'rtl', opt: 1 }]
-          : []),
-      ];
+      const defaultCommSections = defaultSectionRows('commercial', countryFromJurisdiction(d.jurisdiction), d.responseLanguage);
       for (const sec of defaultCommSections) {
         await tx.execute(
           `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)

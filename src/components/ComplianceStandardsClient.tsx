@@ -7,6 +7,7 @@ import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card, CardHeader } from './ui/Card';
 import { controlClass } from './ui/FormField';
+import { useI18n } from '@/lib/i18n';
 
 interface StandardRow {
   standardCode?: string;
@@ -30,6 +31,7 @@ interface IndustryPack {
 }
 
 export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
+  const { tr } = useI18n();
   const [standards, setStandards] = useState<StandardRow[]>([]);
   const [packs, setPacks] = useState<IndustryPack[]>([]);
   const [disclaimer, setDisclaimer] = useState('');
@@ -89,47 +91,47 @@ export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
       <Card>
         <CardHeader
           icon={<Scale className="w-4 h-4" aria-hidden="true" />}
-          title="Regulatory Standards & Applicability Matrix"
-          description="Track PDPL, NCA, GTPL, and ISO applicability per tenant. Nothing here is automatic certification."
+          title={tr('Regulatory Standards & Applicability Matrix')}
+          description={tr('Track PDPL, NCA, GTPL, and ISO applicability per tenant. Nothing here is automatic certification.')}
         />
 
         {isAdmin && (
           <form onSubmit={saveStandard} className="flex flex-wrap items-end gap-2 mb-5 pb-4 border-b border-line">
             <div className="w-40">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Standard Code</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">{tr('Standard Code')}</label>
               <input
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="NCA-CCC"
+                placeholder={tr('NCA-CCC')}
                 className={`${controlClass} h-9 text-xs`}
               />
             </div>
             <div className="flex-1 min-w-[200px]">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Title</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">{tr('Title')}</label>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="NCA Cloud Cybersecurity Controls"
+                placeholder={tr('NCA Cloud Cybersecurity Controls')}
                 className={`${controlClass} h-9 text-xs`}
               />
             </div>
             <div className="w-52">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Applicability</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">{tr('Applicability')}</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
                 className={`${controlClass} h-9 text-xs`}
               >
-                <option value="requires_authorized_review">Requires Authorized Review</option>
-                <option value="applicable">Applicable</option>
-                <option value="conditional">Conditional</option>
-                <option value="not_applicable">Not Applicable</option>
+                <option value="requires_authorized_review">{tr('Requires Authorized Review')}</option>
+                <option value="applicable">{tr('Applicable')}</option>
+                <option value="conditional">{tr('Conditional')}</option>
+                <option value="not_applicable">{tr('Not Applicable')}</option>
               </select>
             </div>
             <Button type="submit" size="sm" loading={busy} disabled={!code.trim() || !title.trim()}>
-              Save Standard
+              {tr('Save Standard')}
             </Button>
           </form>
         )}
@@ -138,11 +140,11 @@ export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
           <table className="w-full text-xs border-collapse">
             <thead className="bg-slate-50 border-b border-line text-slate-600">
               <tr>
-                <th className="py-2 px-3 text-start">Code</th>
-                <th className="py-2 px-3 text-start">Standard</th>
-                <th className="py-2 px-3 text-start">Jurisdiction</th>
-                <th className="py-2 px-3 text-start">Status</th>
-                <th className="py-2 px-3 text-start">Notes</th>
+                <th className="py-2 px-3 text-start">{tr('Code')}</th>
+                <th className="py-2 px-3 text-start">{tr('Standard')}</th>
+                <th className="py-2 px-3 text-start">{tr('Jurisdiction')}</th>
+                <th className="py-2 px-3 text-start">{tr('Status')}</th>
+                <th className="py-2 px-3 text-start">{tr('Notes')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -169,15 +171,15 @@ export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
 
       <Card>
         <CardHeader
-          title="Configurable Industry Packs"
-          description="Shared platform packs for IT/SI, EPC & Construction, Consulting, and Facilities Management."
+          title={tr('Configurable Industry Packs')}
+          description={tr('Shared platform packs for IT/SI, EPC & Construction, Consulting, and Facilities Management.')}
         />
         <div className="grid sm:grid-cols-2 gap-3 text-xs">
           {packs.map((p, idx) => (
             <div key={p.packKey ?? p.pack_key ?? idx} className="rounded-lg border border-line p-3">
               <p className="font-semibold text-slate-900">{p.name}</p>
               <p className="text-slate-500 mt-1">
-                Default Currency: {p.defaultCurrency ?? p.default_currency} · VAT: {p.defaultTaxPct ?? p.default_tax_pct}%
+                {tr('Default Currency:')} {p.defaultCurrency ?? p.default_currency} {tr('· VAT:')} {p.defaultTaxPct ?? p.default_tax_pct}%
               </p>
             </div>
           ))}

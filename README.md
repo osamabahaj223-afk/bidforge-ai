@@ -13,7 +13,7 @@ Commercial Proposal) and blocks final export until named people have reviewed an
 
 | Area | Behaviour |
 |---|---|
-| Tender intake | Upload `.pdf`, `.docx`, `.xlsx`, `.txt` (10 MB default). Extension allowlist, magic-byte checks, executable/macro/PDF-JavaScript rejection, streamed ZIP-bomb limits. |
+| Tender intake | Upload `.pdf`, `.docx`, `.xlsx`, `.txt`, or scans and screenshots as `.png` / `.jpg` (10 MB default). Scanned pages are read with OCR on the server in Arabic and English, with a confidence per page ([docs/ocr.md](docs/ocr.md)). Extension allowlist, magic-byte checks, executable/macro/PDF-JavaScript rejection, streamed ZIP-bomb limits. |
 | Requirement matrix | **Rule-based** extraction (keyword and pattern matching, no model) with page/section location and source quote. Reviewers set status, owner and response. |
 | Knowledge library | Versioned assets (`draft` → `review` → `approved` → `retired`). Only approved, unexpired assets are used. Editing an approved asset sends it back to review. |
 | Drafting | **Deterministic templates by default.** Optionally, technical sections can be drafted by a model you configure (local or external); the output must pass the grounding guardrail or the template is used instead. Commercial sections never go to a model. |
@@ -157,7 +157,9 @@ Production reference: [deploy/README.md](deploy/README.md) and [deploy/docker-co
 
 ## Known limitations
 
-- **No OCR.** Scanned PDF pages without a text layer are reported as unread; they are not transcribed.
+- **OCR is Tesseract on the server.** Scanned pages are read in Arabic and English with a confidence per page.
+  Handwriting, stamps and very poor scans read badly; such pages are marked for a person to check and are
+  left out of the analysis rather than passed on as garbled text. See [docs/ocr.md](docs/ocr.md).
 - **Malware scanning is heuristic only** (signatures for executables, EICAR, macros, PDF JavaScript).
   `MALWARE_SCANNER=clamav_icap` is accepted as a setting but no scanner integration exists.
 - **Uploads are not encrypted by the application.** Use encrypted volumes or object storage.
@@ -167,4 +169,6 @@ Production reference: [deploy/README.md](deploy/README.md) and [deploy/docker-co
 - **Prompt-injection screening is a heuristic tripwire.** Containment comes from the model having no
   tools and from the grounding guardrail, not from the filter.
 - **SQLite is for local tests only.** It has no Row-Level Security.
-- The UI is English; proposal content and exports support Arabic (right-to-left).
+- The UI has English and Arabic (right-to-left). The Arabic wording is machine-made and waits for a native
+  review ([docs/arabic-review.md](docs/arabic-review.md)). Text written by the model and the tender's own text
+  stay in the language they were written in.

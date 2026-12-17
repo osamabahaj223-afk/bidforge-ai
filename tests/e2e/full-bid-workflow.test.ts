@@ -125,7 +125,7 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
     );
     expect(draftRes.status).toBe(201);
     const draftData = await draftRes.json();
-    expect(draftData.runs.length).toBe(8);
+    expect(draftData.runs.length).toBe(19);
 
     // 6. Save below-floor estimate first (10% margin < 22% floor)
     const lowMarginRes = await saveEstimate(

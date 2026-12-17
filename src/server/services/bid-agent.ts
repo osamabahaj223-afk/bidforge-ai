@@ -1,4 +1,5 @@
 import type { DatabaseAdapter } from '../db/adapter';
+import { isManualReviewMarker } from './text-quality';
 import { randomId } from '../security/crypto';
 import { scanAndFrameUntrustedText } from '../security/injection';
 import { recordAuditEvent } from './audit';
@@ -52,7 +53,7 @@ function parseOutput(json: string): AgentStepOutput {
   return { summary: 'This step could not be read.', findings: [], wording: 'deterministic' };
 }
 
-async function loadTenderPages(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<TenderPage[]> {
+export async function loadTenderPages(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<TenderPage[]> {
   const files = await db.query<{ original_name: string; extracted_pages_json: string | null }>(
     `SELECT original_name, extracted_pages_json FROM source_files
      WHERE tenant_id = ? AND bid_id = ? AND superseded_by IS NULL AND parse_status != 'failed'
@@ -66,7 +67,10 @@ async function loadTenderPages(db: DatabaseAdapter, tenantId: string, bidId: str
       const parsed = JSON.parse(f.extracted_pages_json) as unknown;
       if (!Array.isArray(parsed)) continue;
       for (const p of parsed as Array<{ page?: unknown; text?: unknown }>) {
-        if (typeof p?.text === 'string') pages.push({ fileName: f.original_name, page: Number(p.page) || 1, text: p.text });
+        // Pages with no usable text carry a manual-review marker; they are not tender wording.
+        if (typeof p?.text === 'string' && !isManualReviewMarker(p.text)) {
+          pages.push({ fileName: f.original_name, page: Number(p.page) || 1, text: p.text });
+        }
       }
     } catch {
       // A file whose text cannot be read is reported at intake.
@@ -84,7 +88,7 @@ function envelopeFindings(view: EnvelopeView): AgentFinding[] {
   return findings;
 }
 
-async function computeTenderFacts(ctx: AgentContext, bid: AgentBid): Promise<AgentStepOutput> {
+export async function computeTenderFacts(ctx: AgentContext, bid: AgentBid): Promise<AgentStepOutput> {
   const pages = await loadTenderPages(ctx.db, ctx.tenantId, bid.id);
   if (pages.length === 0) {
     return {
@@ -164,7 +168,7 @@ async function computeTenderFacts(ctx: AgentContext, bid: AgentBid): Promise<Age
   };
 }
 
-async function computeRequirements(ctx: AgentContext, bid: AgentBid): Promise<AgentStepOutput> {
+export async function computeRequirements(ctx: AgentContext, bid: AgentBid): Promise<AgentStepOutput> {
   const rows = await ctx.db.query<{
     stable_code: string;
     mandatory: number | boolean;
@@ -222,7 +226,7 @@ async function computeRequirements(ctx: AgentContext, bid: AgentBid): Promise<Ag
   };
 }
 
-async function computeEnvelope(ctx: AgentContext, bid: AgentBid, envelope: 'technical' | 'commercial'): Promise<AgentStepOutput> {
+export async function computeEnvelope(ctx: AgentContext, bid: AgentBid, envelope: 'technical' | 'commercial'): Promise<AgentStepOutput> {
   const payload = await buildEnvelopes(ctx.db, ctx.tenantId, bid, { canSeePrices: ctx.canSeePrices }, ctx.now);
   const view = payload.result[envelope];
   const shared = envelope === 'commercial' ? payload.result.issues.filter((i) => i.severity !== 'info') : [];
@@ -238,7 +242,7 @@ async function computeEnvelope(ctx: AgentContext, bid: AgentBid, envelope: 'tech
   };
 }
 
-async function computeClarifications(ctx: AgentContext, bid: AgentBid): Promise<{ output: AgentStepOutput; provider: string }> {
+export async function computeClarifications(ctx: AgentContext, bid: AgentBid, options: { useModel?: boolean } = {}): Promise<{ output: AgentStepOutput; provider: string }> {
   const rows = await ctx.db.query<{
     stable_code: string;
     text: string;
@@ -280,7 +284,7 @@ async function computeClarifications(ctx: AgentContext, bid: AgentBid): Promise<
   let wording: AgentStepOutput['wording'] = 'deterministic';
   let provider = 'deterministic';
   const policy = await getTenantProviderPolicy(ctx.db, ctx.tenantId);
-  if (!policy.killSwitch) {
+  if (!policy.killSwitch && options.useModel !== false) {
     const target = resolveLlmTarget(policy);
     if (target.kind !== 'none') {
       // The model only rewords questions that were already found. Requirement text is framed as

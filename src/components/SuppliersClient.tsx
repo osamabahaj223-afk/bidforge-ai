@@ -6,6 +6,7 @@ import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card, CardHeader } from './ui/Card';
 import { controlClass } from './ui/FormField';
+import { useI18n } from '@/lib/i18n';
 
 interface Supplier {
   id: string;
@@ -19,6 +20,7 @@ interface Supplier {
 }
 
 export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
+  const { tr } = useI18n();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [name, setName] = useState('');
   const [category, setCategory] = useState('IT & Networking');
@@ -61,24 +63,24 @@ export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
       <Card>
         <CardHeader
           icon={<Building2 className="w-4 h-4" aria-hidden="true" />}
-          title="Supplier & Subcontractor Registry"
-          description="Tenant-scoped vendor directory for BOQ quotation comparison and subcontractor costing."
+          title={tr('Supplier & Subcontractor Registry')}
+          description={tr('Tenant-scoped vendor directory for BOQ quotation comparison and subcontractor costing.')}
         />
 
         {canEdit && (
           <form onSubmit={handleCreate} className="flex flex-wrap items-end gap-3 mb-5 pb-4 border-b border-line">
             <div className="flex-1 min-w-[200px]">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Supplier Name</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">{tr('Supplier Name')}</label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Najd Electrical Contracting"
+                placeholder={tr('e.g. Najd Electrical Contracting')}
                 className={`${controlClass} h-9 text-xs`}
               />
             </div>
             <div className="w-44">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">{tr('Category')}</label>
               <input
                 type="text"
                 value={category}
@@ -87,7 +89,7 @@ export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
               />
             </div>
             <div className="w-28">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Country</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">{tr('Country')}</label>
               <input
                 type="text"
                 value={country}
@@ -97,7 +99,7 @@ export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
             </div>
             <Button type="submit" size="sm" loading={busy} disabled={!name.trim()}>
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Add Supplier</span>
+              <span>{tr('Add Supplier')}</span>
             </Button>
           </form>
         )}
@@ -107,10 +109,10 @@ export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
             <table className="w-full text-xs border-collapse">
               <thead className="bg-slate-50 border-b border-line text-slate-600">
                 <tr>
-                  <th className="py-2 px-3 text-start">Name</th>
-                  <th className="py-2 px-3 text-start">Category</th>
-                  <th className="py-2 px-3 text-start">Country</th>
-                  <th className="py-2 px-3 text-start">Status</th>
+                  <th className="py-2 px-3 text-start">{tr('Name')}</th>
+                  <th className="py-2 px-3 text-start">{tr('Category')}</th>
+                  <th className="py-2 px-3 text-start">{tr('Country')}</th>
+                  <th className="py-2 px-3 text-start">{tr('Status')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -121,7 +123,7 @@ export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
                     <td className="py-2 px-3">{s.country}</td>
                     <td className="py-2 px-3">
                       <Badge tone={Boolean(s.approved_vendor) ? 'success' : 'neutral'}>
-                        {Boolean(s.approved_vendor) ? 'Approved Vendor' : 'Pending'}
+                        {Boolean(s.approved_vendor) ? tr('Approved Vendor') : tr('Pending')}
                       </Badge>
                     </td>
                   </tr>
@@ -130,7 +132,7 @@ export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
             </table>
           </div>
         ) : (
-          <p className="text-xs text-slate-500">No suppliers registered yet for this tenant.</p>
+          <p className="text-xs text-slate-500">{tr('No suppliers registered yet for this tenant.')}</p>
         )}
       </Card>
     </div>

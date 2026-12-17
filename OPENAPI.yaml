@@ -667,6 +667,95 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/bids/{id}/pipeline:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Latest three-agent pipeline run and the models that may be picked
+      description: |
+        Returns the latest run of the Tender Analyst, Proposal Writer and Compliance Reviewer, with the
+        discussion between them, plus the model options for this workspace (built-in rules, and the one
+        approved model when a provider is configured). Amounts are hidden from roles that cannot see prices.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ run, models, modelNote }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Drafting]
+      summary: Start a new pipeline run (any run still in progress is cancelled)
+      x-permission: bid:write
+      responses:
+        '201': { description: '`{ run }` with three idle agents' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/pipeline/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Drafting]
+      summary: Cancel a pipeline run
+      x-permission: bid:write
+      responses:
+        '200': { description: '`{ run }`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The run is already finished }
+  /api/bids/{id}/pipeline/{runId}/agents/{agent}:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+      - { name: runId, in: path, required: true, schema: { type: string } }
+      - { name: agent, in: path, required: true, schema: { type: string, enum: [tender_analyst, proposal_writer, compliance_reviewer] } }
+    post:
+      tags: [Drafting]
+      summary: Run one agent, or accept or skip its proposal
+      description: |
+        `run` produces a proposal and adds its messages to the discussion; nothing is saved to the bid.
+        `accept` on the Tender Analyst saves only the facts listed in `applyFacts`. `accept` on the
+        Proposal Writer only returns the ticked sections; drafting goes through `/draft-runs`. Every run and
+        decision is audited. Money figures are always computed on the server.
+      x-permission: bid:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action]
+                  properties:
+                    action: { type: string, enum: [run] }
+                    model: { type: string, description: '`rules` or an id returned by GET /pipeline' }
+                - type: object
+                  required: [action]
+                  properties:
+                    action: { type: string, enum: [accept, skip] }
+                    note: { type: string, maxLength: 1000 }
+                    applyFacts: { type: array, items: { type: string } }
+                    draftSections: { type: array, items: { type: string } }
+      responses:
+        '200': { description: '`{ run }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The agent has not run yet, was already decided, or the run is finished }
+  /api/bids/{id}/intelligence:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Bid intelligence side panel
+      description: |
+        Key tender facts as saved on the bid, alerts and deadlines, what the latest compliance review found
+        missing (null until it has run), matching company documents and source references.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ intelligence }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/bids/{id}/sections:
     parameters:
       - $ref: '#/components/parameters/BidId'
@@ -731,6 +820,38 @@ paths:
               properties: { sectionId: { type: string } }
       responses:
         '200': { description: 'Deleted, with snapshot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/sections/gulf-standard:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Standard Gulf proposal sections the bid does not have yet, for its country
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ country, technical, commercial, disclaimer }`; each entry has key, titles, level, verification, sources and suggested' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Drafting]
+      summary: Add picked standard sections; existing sections are never changed
+      x-permission: draft:edit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documentType, keys]
+              properties:
+                documentType: { $ref: '#/components/schemas/DocumentType' }
+                keys: { type: array, items: { type: string }, minItems: 1, maxItems: 40 }
+      responses:
+        '200': { description: 'Nothing new to add; `{ added: [] }`' }
+        '201': { description: '`{ country, documentType, added, snapshot }`' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

@@ -13,6 +13,7 @@ describe('OCR Adapter & Gemini Vision Fallback', () => {
 
   it('uses OCR_ENDPOINT_URL when configured, taking precedence over GEMINI_API_KEY', async () => {
     process.env.OCR_ENDPOINT_URL = 'https://ocr.example.internal/extract';
+    process.env.OCR_ALLOW_EXTERNAL = 'true';
     process.env.GEMINI_API_KEY = 'test-gemini-key';
 
     const fetchMock = vi.fn().mockResolvedValue({
@@ -32,9 +33,11 @@ describe('OCR Adapter & Gemini Vision Fallback', () => {
     );
   });
 
-  it('falls back to Gemini Vision OCR when OCR_ENDPOINT_URL is unset and GEMINI_API_KEY is set', async () => {
+  it('uses Gemini Vision OCR only when OCR_PROVIDER=gemini and outside OCR is allowed', async () => {
     delete process.env.OCR_ENDPOINT_URL;
     process.env.GEMINI_API_KEY = 'test-gemini-key';
+    process.env.OCR_PROVIDER = 'gemini';
+    process.env.OCR_ALLOW_EXTERNAL = 'true';
 
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -72,6 +75,8 @@ describe('OCR Adapter & Gemini Vision Fallback', () => {
   it('flags requiresManualReview when Gemini confidence is below 0.6', async () => {
     delete process.env.OCR_ENDPOINT_URL;
     process.env.GEMINI_API_KEY = 'test-gemini-key';
+    process.env.OCR_PROVIDER = 'gemini';
+    process.env.OCR_ALLOW_EXTERNAL = 'true';
 
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -95,6 +100,8 @@ describe('OCR Adapter & Gemini Vision Fallback', () => {
   it('falls back to [MANUAL_REVIEW_REQUIRED] when Gemini Vision OCR fails or returns HTTP error', async () => {
     delete process.env.OCR_ENDPOINT_URL;
     process.env.GEMINI_API_KEY = 'test-gemini-key';
+    process.env.OCR_PROVIDER = 'gemini';
+    process.env.OCR_ALLOW_EXTERNAL = 'true';
 
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: false,
@@ -106,5 +113,37 @@ describe('OCR Adapter & Gemini Vision Fallback', () => {
     expect(res.requiresManualReview).toBe(true);
     expect(res.confidence).toBe(0);
     expect(res.text).toContain('[MANUAL_REVIEW_REQUIRED page=4]');
+  });
+
+  it('never sends pages to Gemini or a remote OCR service unless outside OCR is switched on', async () => {
+    process.env.GEMINI_API_KEY = 'test-gemini-key';
+    process.env.OCR_ENDPOINT_URL = 'https://ocr.example.internal/extract';
+    delete process.env.OCR_ALLOW_EXTERNAL;
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    for (const provider of ['gemini', 'endpoint']) {
+      process.env.OCR_PROVIDER = provider;
+      const res = await createConfiguredOcrAdapter().extractWithMetadata!(1, Buffer.from('x'), 'image/png');
+      expect(res.requiresManualReview).toBe(true);
+      expect(res.text).toContain('[MANUAL_REVIEW_REQUIRED page=1]');
+    }
+    process.env.OCR_PROVIDER = 'auto';
+    expect(createConfiguredOcrAdapter().name).toBe('local-tesseract');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still allows an OCR service on this machine without the outside switch', () => {
+    process.env.OCR_ENDPOINT_URL = 'http://127.0.0.1:8884/ocr';
+    delete process.env.OCR_ALLOW_EXTERNAL;
+    delete process.env.OCR_PROVIDER;
+    expect(createConfiguredOcrAdapter().name).toBe('configured-ocr-endpoint');
+  });
+
+  it('marks every scanned page for manual review when OCR is off', async () => {
+    process.env.OCR_PROVIDER = 'off';
+    const res = await createConfiguredOcrAdapter().extractWithMetadata!(7, Buffer.from('x'), 'application/pdf');
+    expect(res.requiresManualReview).toBe(true);
+    expect(res.text).toContain('[MANUAL_REVIEW_REQUIRED page=7]');
   });
 });

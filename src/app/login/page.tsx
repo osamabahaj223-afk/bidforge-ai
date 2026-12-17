@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { LoginForm, type DemoAccount } from '@/components/LoginForm';
+import { I18nProvider } from '@/lib/i18n';
+import { LANGUAGE_COOKIE, resolveLanguage } from '@/lib/i18n/language';
 import { getServerSession } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { DEMO_PASSWORD } from '@/server/db/seed';
@@ -28,5 +31,12 @@ export default async function LoginPage() {
   const demoMode = cfg.enableDemoMode;
   const demoPassword = demoMode && !cfg.demoUserPassword ? DEMO_PASSWORD : undefined;
 
-  return <LoginForm demoAccounts={demoMode ? DEMO_ACCOUNTS : []} demoPassword={demoPassword} />;
+  const lang = resolveLanguage((await cookies()).get(LANGUAGE_COOKIE)?.value);
+
+  // Before sign-in the language choice lives only in the bf_lang cookie (no account to save it on).
+  return (
+    <I18nProvider initialLanguage={lang} persist={false}>
+      <LoginForm demoAccounts={demoMode ? DEMO_ACCOUNTS : []} demoPassword={demoPassword} />
+    </I18nProvider>
+  );
 }

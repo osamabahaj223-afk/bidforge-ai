@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { summarizeStoredPages } from '@/server/services/page-summary';
 import { z } from 'zod';
 import { extractBoqItemsFromBidSources, type BoqRequirementInput, type BoqSourceFileInput } from '@/lib/boq-parser';
 import type { TemplateConfig } from '@/lib/types';
@@ -141,6 +142,7 @@ export async function GET(
   const boqExtraction = extractBoqItemsFromBidSources(sourceFiles, requirements);
   const sanitizedSourceFiles = sourceFiles.map((sf) => {
     const rest = { ...(sf as unknown as Record<string, unknown>) };
+    rest.ocr_summary = summarizeStoredPages(rest.extracted_pages_json);
     delete rest.extracted_pages_json;
     return rest;
   });
@@ -175,7 +177,24 @@ const PatchBidSchema = z.object({
   documentType: z.enum(['technical', 'commercial']).optional(),
   technicalTemplateId: z.string().min(1).optional(),
   commercialTemplateId: z.string().min(1).optional(),
+  referenceNumber: z.string().trim().max(80).optional(),
+  clientDepartment: z.string().trim().max(200).optional(),
+  /** Tender fee as a plain decimal in the bid currency, or null to clear it. */
+  tenderFee: z
+    .string()
+    .trim()
+    .regex(/^\d{1,12}(?:\.\d{1,2})?$/)
+    .nullable()
+    .optional(),
+  contractDuration: z.string().trim().max(80).optional(),
 });
+
+const DETAIL_COLUMNS = {
+  referenceNumber: 'reference_number',
+  clientDepartment: 'client_department',
+  tenderFee: 'tender_fee',
+  contractDuration: 'contract_duration',
+} as const;
 
 export async function PATCH(
   request: NextRequest,
@@ -205,6 +224,32 @@ export async function PATCH(
   if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
 
   const now = new Date().toISOString();
+
+  const details = (Object.keys(DETAIL_COLUMNS) as Array<keyof typeof DETAIL_COLUMNS>).filter((k) => parsed.data[k] !== undefined);
+  if (details.length > 0) {
+    await db.transaction(async (tx) => {
+      for (const key of details) {
+        // Column names come from DETAIL_COLUMNS, never from the request.
+        await tx.execute(`UPDATE bids SET ${DETAIL_COLUMNS[key]} = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`, [
+          parsed.data[key] ?? null,
+          now,
+          bidId,
+          auth.session.tenantId,
+        ]);
+      }
+      await recordAuditEvent(tx, {
+        tenantId: auth.session.tenantId,
+        actorId: auth.session.userId,
+        eventType: 'bid.details_updated',
+        resourceType: 'bid',
+        resourceId: bidId,
+        metadata: { fields: details },
+      });
+    }, auth.session.tenantId);
+    if (!parsed.data.companyProfileId && !parsed.data.templateId && !parsed.data.technicalTemplateId && !parsed.data.commercialTemplateId) {
+      return NextResponse.json({ ok: true, updated: details });
+    }
+  }
 
   if (parsed.data.companyProfileId) {
     const prof = await db.queryOne<{ id: string; profile_name: string }>(
