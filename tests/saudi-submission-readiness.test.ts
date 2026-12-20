@@ -248,6 +248,24 @@ describe('Saudi submission readiness evaluation', () => {
     expect(mentions.initial_guarantee?.[0]?.page).toBe(7);
     expect(mentions.chamber_membership).toBeUndefined();
   });
+
+  it('does not warn about missing expiry dates on optional (not_applicable) items', () => {
+    const r = evaluateSubmissionReadiness({
+      profile: profile(),
+      items: [
+        ready('classification_certificate', { expiryDate: null }),
+        ready('contractors_authority_membership', { expiryDate: null }),
+        ready('engineers_council_membership', { expiryDate: null }),
+        ready('investment_licence', { expiryDate: null }),
+      ],
+      today: TODAY,
+    });
+    for (const key of ['classification_certificate', 'contractors_authority_membership', 'engineers_council_membership', 'investment_licence']) {
+      const item = r.items.find((i) => i.key === key)!;
+      expect(item.applicability).toBe('not_applicable');
+      expect(item.issues.filter((i) => i.severity === 'warning')).toHaveLength(0);
+    }
+  });
 });
 
 describe('Submission readiness API', () => {

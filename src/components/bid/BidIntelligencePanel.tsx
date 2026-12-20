@@ -10,6 +10,22 @@ import { TextField } from '../ui/FormField';
 import { cx } from '../ui/cx';
 import { useI18n } from '@/lib/i18n';
 import { ArabicTitle } from '@/components/ui/ArabicTitle';
+import type { DocType, StepKey } from './types';
+
+function targetForAlert(text: string): { step: StepKey; docType?: DocType } {
+  const lower = text.toLowerCase();
+  if (lower.includes('clarification')) return { step: 'clarifications' };
+  return { step: 'overview' };
+}
+
+function targetForMissing(text: string): { step: StepKey; docType?: DocType } {
+  const lower = text.toLowerCase();
+  if (/(margin|estimate|pricing|price|boq|rate|tax|vat)/.test(lower)) return { step: 'estimate' };
+  if (/(requirement|unreviewed|stale|unmapped)/.test(lower)) return { step: 'requirements' };
+  if (/(commercial)/.test(lower)) return { step: 'commercial', docType: 'commercial' };
+  if (/(technical|section|draft|evidence|citation|confirmation)/.test(lower)) return { step: 'technical', docType: 'technical' };
+  return { step: 'review' };
+}
 
 const DATE_KEYS = new Set(['submissionDeadline', 'clarificationDeadline', 'openingDate']);
 
@@ -30,7 +46,15 @@ function Section({ icon, title, children, footer }: { icon: React.ReactNode; tit
  * Bid intelligence: the key tender facts saved on the bid, alerts, what the last compliance
  * review found missing, matching company documents and the source of each fact.
  */
-export function BidIntelligencePanel({ bidId, refreshKey }: { bidId: string; refreshKey: string }) {
+export function BidIntelligencePanel({
+  bidId,
+  refreshKey,
+  onResolve,
+}: {
+  bidId: string;
+  refreshKey: string;
+  onResolve?: (step: StepKey, docType?: DocType) => void;
+}) {
   const { tr, lang } = useI18n();
   const [data, setData] = useState<BidIntelligence | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,15 +106,32 @@ export function BidIntelligencePanel({ bidId, refreshKey }: { bidId: string; ref
               <p className="text-[13px] text-emerald-700">{tr('Nothing urgent.')}</p>
             ) : (
               <ul className="space-y-1.5 text-[13px]">
-                {data.alerts.map((a, i) => (
-                  <li
-                    key={i}
-                    className={cx('flex items-start gap-1.5', a.tone === 'danger' ? 'text-red-700' : a.tone === 'warning' ? 'text-amber-800' : 'text-slate-600')}
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-                    {tr(a.text)}
-                  </li>
-                ))}
+                {data.alerts.map((a, i) => {
+                  const target = targetForAlert(a.text);
+                  return (
+                    <li
+                      key={i}
+                      className={cx(
+                        'flex items-start justify-between gap-2',
+                        a.tone === 'danger' ? 'text-red-700' : a.tone === 'warning' ? 'text-amber-800' : 'text-slate-600'
+                      )}
+                    >
+                      <span className="flex items-start gap-1.5 min-w-0">
+                        <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                        <span>{tr(a.text)}</span>
+                      </span>
+                      {onResolve && (
+                        <button
+                          type="button"
+                          onClick={() => onResolve(target.step, target.docType)}
+                          className="shrink-0 text-xs font-medium text-brand-700 hover:underline whitespace-nowrap"
+                        >
+                          {tr('Resolve →')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Section>
@@ -101,12 +142,30 @@ export function BidIntelligencePanel({ bidId, refreshKey }: { bidId: string; ref
             ) : data.missing.length === 0 ? (
               <p className="text-[13px] text-emerald-700">{tr('The last review found nothing missing.')}</p>
             ) : (
-              <ul className="space-y-1 text-[13px]">
-                {data.missing.slice(0, 8).map((m, i) => (
-                  <li key={i} className={m.severity === 'blocker' ? 'text-red-700' : 'text-amber-800'}>
-                    {tr(m.text)}
-                  </li>
-                ))}
+              <ul className="space-y-1.5 text-[13px]">
+                {data.missing.slice(0, 8).map((m, i) => {
+                  const target = targetForMissing(m.text);
+                  return (
+                    <li
+                      key={i}
+                      className={cx(
+                        'flex items-start justify-between gap-2',
+                        m.severity === 'blocker' ? 'text-red-700' : 'text-amber-800'
+                      )}
+                    >
+                      <span className="min-w-0">{tr(m.text)}</span>
+                      {onResolve && (
+                        <button
+                          type="button"
+                          onClick={() => onResolve(target.step, target.docType)}
+                          className="shrink-0 text-xs font-medium text-brand-700 hover:underline whitespace-nowrap"
+                        >
+                          {tr('Resolve →')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Section>

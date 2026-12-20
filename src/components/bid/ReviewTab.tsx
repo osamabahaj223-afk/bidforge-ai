@@ -47,12 +47,15 @@ const STEP_LINK: Record<StepKey, string> = {
 
 function FixLink({ ws, step, docType }: { ws: BidWorkspace; step: StepKey; docType: DocType }) {
   const { tr } = useI18n();
-  if (step === 'review') return null;
   return (
     <Button
       variant="link"
       className="shrink-0"
       onClick={() => {
+        if (step === 'review') {
+          document.getElementById('approvals-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
         ws.setDocType(docType);
         ws.setStep(step);
       }}
@@ -72,7 +75,7 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
   // The export gate is evaluated live; stored findings can lag behind it until checks are re-run.
   const gateContentReasons = gate.canExportFinal ? [] : (gate.reasons ?? []).filter((r) => !isApprovalReason(r));
   return (
-    <Card className="space-y-4">
+    <Card id="approvals-card" className="space-y-4">
       <CardHeader
         icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
         title={tr('Readiness checks')}
@@ -101,7 +104,7 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
                 {tr(prettyReason(reason))}
               </p>
               <div className="flex justify-end">
-                <FixLink ws={ws} step={stepForReason(reason)} docType={ws.docType} />
+                <FixLink ws={ws} step={stepForReason(reason, ws.docType)} docType={ws.docType} />
               </div>
             </li>
           ))}
@@ -114,7 +117,7 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
         <ul className="space-y-2.5">
           {[...blockers, ...others].map((f) => {
             const blocker = f.severity === 'blocker';
-            const step = stepForFindingCategory(f.category);
+            const step = stepForFindingCategory(f.category, ws.docType);
             return (
               <li
                 key={f.id}
@@ -137,7 +140,7 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
                   <span dir="auto" className="text-xs text-slate-500">
                     {tr('Rule:')} {f.source_ref}
                   </span>
-                  {step && <FixLink ws={ws} step={step} docType={ws.docType} />}
+                  <FixLink ws={ws} step={step} docType={ws.docType} />
                 </div>
               </li>
             );
@@ -268,7 +271,7 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
   }
 
   return (
-    <Card className="space-y-4">
+    <Card id="approvals-card" className="space-y-4">
       <CardHeader
         icon={<Stamp className="w-4 h-4" aria-hidden="true" />}
         title={tr('Approvals')}
@@ -546,7 +549,7 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
                 <span dir="auto" className="text-[13px] text-slate-800 min-w-0">
                   {tr(prettyReason(reason))}
                 </span>
-                <FixLink ws={ws} step={stepForReason(reason)} docType={ws.docType} />
+                <FixLink ws={ws} step={stepForReason(reason, ws.docType)} docType={ws.docType} />
               </li>
             ))}
           </ul>

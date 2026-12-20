@@ -2,7 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { WorkspaceData } from '@/components/bid/types';
-import { pipelineSignalsOf, summarizeWorkflow, type PipelineSignals } from '@/components/bid/workflow';
+import {
+  pipelineSignalsOf,
+  stepForFindingCategory,
+  stepForReason,
+  summarizeWorkflow,
+  type PipelineSignals,
+} from '@/components/bid/workflow';
 import type { DatabaseAdapter } from '@/server/db/adapter';
 import { ensureDemoPipelineRun } from '@/server/db/seed';
 import { loadLatestPipeline } from '@/server/services/bid-pipeline';
@@ -157,5 +163,13 @@ describe('Demo workspace content', () => {
   it('counts priced tenders for the dashboard', async () => {
     const kpis = await getTenantDashboardKpis(db, TENANT);
     expect(kpis.pricedTenders).toBe(0);
+  });
+
+  it('routes every finding category and reason to a direct resolution step', () => {
+    expect(stepForFindingCategory('Tax & Regulatory Advisory', 'commercial')).toBe('estimate');
+    expect(stepForFindingCategory('Proposal Completeness', 'commercial')).toBe('commercial');
+    expect(stepForFindingCategory('Proposal Completeness', 'technical')).toBe('technical');
+    expect(stepForFindingCategory('Unknown Category', 'commercial')).toBe('estimate');
+    expect(stepForReason('[Commercial Proposal] Tax / procurement ruleset Requires Authorized Review', 'commercial')).toBe('estimate');
   });
 });

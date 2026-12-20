@@ -219,13 +219,13 @@ function ItemRow({
         </div>
         <Button
           size="sm"
-          variant="ghost"
+          variant={blocker ?? warning ? 'secondary' : 'ghost'}
           aria-expanded={open}
           aria-controls={panelId}
           data-item-toggle={item.key}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? 'Close' : canEdit ? 'Update' : 'Details'}
+          {open ? 'Close' : !canEdit ? 'Details' : blocker || warning ? 'Resolve' : 'Update'}
         </Button>
       </div>
       {open && (
@@ -472,11 +472,26 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
 
       {generalIssues.map((issue, idx) => (
         <Alert key={idx} tone={severityTone(issue.severity)}>
-          {issue.message}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{issue.message}</span>
+            {canEdit && (
+              <Button
+                size="sm"
+                variant="link"
+                className="shrink-0"
+                onClick={() => {
+                  setShowProfile(true);
+                  document.getElementById('submission-profile-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }}
+              >
+                Resolve →
+              </Button>
+            )}
+          </div>
         </Alert>
       ))}
 
-      <div className="rounded-lg border border-line p-3">
+      <div id="submission-profile-box" className="rounded-lg border border-line p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm text-slate-700 text-start">
             {r.sector === 'government' ? 'Government tender' : 'Private sector tender'} ·{' '}

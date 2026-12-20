@@ -82,27 +82,39 @@ export function gateFor(data: WorkspaceData, docType: DocType): ExportGate {
 }
 
 /** Send a server-written blocker sentence to the place where the person can fix it. */
-export function stepForReason(reason: string): StepKey {
+export function stepForReason(reason: string, docType: DocType = 'technical'): StepKey {
   const r = reason.toLowerCase();
-  if (/(margin|estimate|pricing|price|rate card|commercial estimate)/.test(r)) return 'estimate';
+  if (/(margin|estimate|pricing|price|rate card|commercial estimate|tax|ruleset|vat|gtpl)/.test(r)) return 'estimate';
   if (/(requirement|unreviewed|stale|unmapped|source drift)/.test(r)) return 'requirements';
-  if (/(section|draft|confirmation|evidence|citation|empty)/.test(r)) return 'technical';
+  if (/(leakage|two-envelope)/.test(r)) return 'technical';
+  if (/(risk|epc)/.test(r)) return 'epc';
+  if (/(clarification)/.test(r)) return 'clarifications';
+  if (/(section|draft|confirmation|evidence|citation|empty)/.test(r)) {
+    return docType === 'commercial' ? 'commercial' : 'technical';
+  }
   return 'review';
 }
 
-export function stepForFindingCategory(category: string): StepKey | null {
+export function stepForFindingCategory(category: string, docType: DocType = 'technical'): StepKey {
   switch (category) {
     case 'Requirement Completeness':
     case 'Source Drift':
       return 'requirements';
     case 'Proposal Completeness':
     case 'Evidence Grounding':
+      return docType === 'commercial' ? 'commercial' : 'technical';
+    case 'Two-Envelope Separation':
+    case 'Price Leakage':
       return 'technical';
     case 'Commercial Estimate':
     case 'Margin Guardrail':
+    case 'Tax & Regulatory Advisory':
       return 'estimate';
+    case 'Contract Risk':
+    case 'EPC Risk':
+      return 'epc';
     default:
-      return null;
+      return docType === 'commercial' ? 'estimate' : 'technical';
   }
 }
 

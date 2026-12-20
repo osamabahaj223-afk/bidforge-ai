@@ -146,7 +146,14 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
         </div>
 
         <div className="lg:col-start-2 2xl:col-start-3 2xl:row-start-1 2xl:sticky 2xl:top-4">
-          <BidIntelligencePanel bidId={bid.id} refreshKey={intelKey} />
+          <BidIntelligencePanel
+            bidId={bid.id}
+            refreshKey={intelKey}
+            onResolve={(step, docType) => {
+              if (docType) ws.setDocType(docType);
+              ws.setStep(step);
+            }}
+          />
         </div>
       </div>
 

@@ -228,7 +228,7 @@ function evaluateItem(
 
   if (state.status === 'ready' && req.validity) {
     const rule = req.validity;
-    if (req.key !== 'initial_guarantee') {
+    if (req.key !== 'initial_guarantee' && applicability !== 'not_applicable') {
       if (rule.kind === 'days_from_issue' && !state.issueDate && !state.expiryDate) {
         issues.push({
           severity: 'warning',
