@@ -398,9 +398,9 @@ pres.addSection({ title: 'Market and model' });
 // ------------------------------------------------------------------ 14. Business model
 {
   const s = content('Market and model', 'Business model', 'Recurring revenue with room to expand',
-    'This is a model to validate, not an established price list. Pricing, packaging and gross margin come out of customer discovery and the paid pilots.');
+    'Yearly subscription is the model. The proposed tiers on the next slide are to be validated with design partners; gross margin comes out of the paid pilots.');
   const items = [
-    ['Subscription', 'Per workspace or annual organisation licence'],
+    ['Yearly subscription', 'Annual licence per organisation, paid up front'],
     ['Usage tiers', 'Bid volume, document pages and processing bands'],
     ['Enterprise', 'Single sign-on, Saudi-hosted or private deployment, retention controls, support'],
     ['Expansion', 'More teams, Gulf countries, templates, integrations and knowledge packs'],
@@ -412,7 +412,31 @@ pres.addSection({ title: 'Market and model' });
     text(s, h, { x: x + 0.28, y: 2.95, w: 2.3, h: 0.7, fontSize: 18, bold: true });
     text(s, b, { x: x + 0.28, y: 3.55, w: 2.3, h: 1.6, fontSize: 14, color: MUTED });
   });
-  text(s, 'Illustrative. Pricing, packaging, gross margin and willingness to pay are still to be established with customers.', { x: M, y: 5.6, w: W - 2 * M, h: 0.4, fontSize: 13, italic: true, color: MUTED });
+  text(s, 'Sold as a yearly subscription. Proposed prices are on the next slide; gross margin and willingness to pay are still to be proven with design partners.', { x: M, y: 5.6, w: W - 2 * M, h: 0.4, fontSize: 13, italic: true, color: MUTED });
+}
+
+// ------------------------------------------------------------------ 14b. Pricing (proposed yearly subscription)
+{
+  const s = content('Market and model', 'Pricing', 'Yearly subscription, priced below global tools',
+    'Proposed prices (20 December 2026), not yet tested with customers. Benchmarks are what buyers pay for global RFP tools: Vendr buyer data for Loopio (median $22,786 a year, 231 purchases) and Responsive (median $14,750 a year, 133 purchases, updated February 2026); published plans for AutoRFP.ai ($899 to $1,299 a month) and Inventive AI (from $830 a month, billed yearly), as reported by Inventive AI. BidForge is priced under them to win Saudi mid-market teams, with Arabic, Etimad and Gulf rules as the difference. About 56 Professional customers would cover the planned monthly spend of about $56,000. Prices exclude 15% VAT.');
+  const tiers = [
+    ['Starter', 'SAR 18,000', 'USD 4,800 a year', 'Small contractors and SMEs', ['3 users', 'Up to 5 bids a month', 'Saudi rules and pre-submission checklist', 'Arabic and English exports']],
+    ['Professional', 'SAR 45,000', 'USD 12,000 a year', 'Mid-size IT and engineering firms', ['10 users, unlimited bids', 'Six-step AI bid agent', 'All 7 Gulf buyers', 'Knowledge library and approvals']],
+    ['Enterprise', 'From SAR 120,000', 'From USD 32,000 a year', 'Large bid teams and groups', ['Unlimited users', 'Single sign-on and audit exports', 'Saudi-hosted or private deployment', 'Dedicated support']],
+  ];
+  tiers.forEach(([name_, sar, usd, who, inc], i) => {
+    const x = M + i * 4.1, hi = i === 1;
+    card(s, x, 1.85, 3.9, 3.75, hi ? TINT : CARD, hi ? HEX.accent1 : EDGE);
+    text(s, name_.toUpperCase(), { x: x + 0.3, y: 2.05, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: hi ? CYAN : BLUE, charSpacing: 3 });
+    text(s, sar, { x: x + 0.3, y: 2.4, w: 3.4, h: 0.55, fontSize: 26, bold: true });
+    text(s, usd, { x: x + 0.3, y: 2.98, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
+    text(s, who, { x: x + 0.3, y: 3.35, w: 3.4, h: 0.3, fontSize: 13, bold: true, color: hi ? CYAN : TXT });
+    bullets(s, inc, { x: x + 0.3, y: 3.8, w: 3.4, h: 1.7, fontSize: 13, color: TXT, paraSpaceAfter: 5 });
+  });
+  card(s, M, 5.78, W - 2 * M, 0.62);
+  text(s, 'WHAT BUYERS PAY TODAY', { x: M + 0.3, y: 5.97, w: 2.6, h: 0.3, fontSize: 10.5, bold: true, color: CYAN, charSpacing: 2 });
+  text(s, 'Loopio about $22,800  ·  Responsive about $14,800  ·  AutoRFP.ai from about $10,800  ·  Inventive AI from about $10,000 (a year)', { x: 3.25, y: 5.97, w: 9.45, h: 0.3, fontSize: 12, color: TXT });
+  source(s, 'Proposed prices, excluding 15% VAT; to be tested with design partners. Benchmarks: Vendr buyer medians for Loopio and Responsive (2026); AutoRFP.ai and Inventive AI plans as reported by Inventive AI.', 6.55);
 }
 
 // ------------------------------------------------------------------ 15. Go to market
@@ -475,7 +499,7 @@ pres.addSection({ title: 'Plan' });
   });
   card(s, 8.3, 1.95, 4.43, 4.2, TINT, HEX.accent1);
   text(s, 'WHERE WE ARE', { x: 8.6, y: 2.2, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Hosting and pricing not yet decided', 'Founder-led; first hires funded by the pre-seed', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
+  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Yearly pricing proposed; hosting not yet decided', 'Founder-led; first hires funded by the pre-seed', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
 }
 
 // ------------------------------------------------------------------ 18. The ask, 19. Team, 20. Hiring plan

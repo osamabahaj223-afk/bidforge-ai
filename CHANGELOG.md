@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- Investor pitch deck: a new pricing slide proposes a yearly subscription in three tiers (Starter
+  SAR 18,000, Professional SAR 45,000, Enterprise from SAR 120,000 a year), set against what buyers pay
+  for global RFP tools. The business model and investment case slides now say the product is sold yearly.
+  Prices are proposals to test with design partners.
+
 ### Added
 - AI dashboard (`/ai`, linked from the header): an admin can save the workspace's own OpenAI, Anthropic
   Claude or Google Gemini API key. The key is encrypted at rest (AES-256-GCM, bound to the workspace),
