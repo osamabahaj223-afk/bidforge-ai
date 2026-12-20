@@ -42,7 +42,7 @@ function kindLabel(kind: ActivityKind, tr: (k: string) => string): string {
     case 'model':
       return tr('Model call');
     case 'handoff':
-      return tr('Hand-off');
+      return tr('Message');
     case 'decision':
       return tr('Decision');
     case 'review':
@@ -104,12 +104,15 @@ function timeOf(iso: string, lang: 'en' | 'ar'): string {
 export function AgentActivityBox({
   events,
   working = null,
+  workingText = null,
   live = false,
   className,
 }: {
   events: ActivityEvent[];
   /** The agent working right now, shown as a line at the end while it works. */
   working?: PipelineAgentKey | null;
+  /** A line to show at the end while the agents work together. */
+  workingText?: string | null;
   /** True while a run is going; shows the live marker. */
   live?: boolean;
   className?: string;
@@ -136,7 +139,7 @@ export function AgentActivityBox({
   useEffect(() => {
     const el = listRef.current;
     if (el && stickToEnd.current) el.scrollTop = el.scrollHeight;
-  }, [shown.length, working]);
+  }, [shown.length, working, workingText]);
 
   function name(s: Speaker, actorName: string | null = null): string {
     if (s === 'user') return actorName ?? tr('You');
@@ -147,7 +150,7 @@ export function AgentActivityBox({
   const filters: Array<{ key: Filter; label: string }> = [
     { key: 'all', label: tr('All') },
     { key: 'decisions', label: tr('Decisions') },
-    { key: 'handoffs', label: tr('Hand-offs') },
+    { key: 'handoffs', label: tr('Discussion') },
     { key: 'tools', label: tr('Tools and models') },
   ];
 
@@ -186,7 +189,7 @@ export function AgentActivityBox({
         </div>
       </div>
 
-      {shown.length === 0 && !working ? (
+      {shown.length === 0 && !working && !workingText ? (
         <p className="px-4 py-8 text-center text-sm text-slate-500">
           {events.length === 0
             ? tr('Nothing yet. Run the agents and each step they take shows here as it happens.')
@@ -230,11 +233,11 @@ export function AgentActivityBox({
               </p>
             </li>
           ))}
-          {working && (
+          {(working || workingText) && (
             <li className="px-3 py-2.5 sm:px-4">
               <p className="flex items-center gap-2 text-[13px] text-slate-600">
                 <span className="pulse-dot h-2 w-2 rounded-full bg-brand-500" aria-hidden="true" />
-                {tr('{0} is working…', tr(PIPELINE_AGENTS[working].titleEn))}
+                {workingText ?? (working ? tr('{0} is working…', tr(PIPELINE_AGENTS[working].titleEn)) : null)}
               </p>
             </li>
           )}

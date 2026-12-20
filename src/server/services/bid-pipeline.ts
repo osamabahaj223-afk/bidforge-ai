@@ -25,6 +25,7 @@ import {
   FACT_LABELS,
   ACTIVITY_KINDS,
   ACTIVITY_TEXT,
+  fillActivityText,
   PIPELINE_AGENTS,
   PIPELINE_AGENT_KEYS,
   RULES_MODEL_ID,
@@ -1040,6 +1041,222 @@ export async function runPipelineAgent(
     resourceType: 'bid',
     resourceId: bid.id,
     metadata: { runId, agent, model: modelId === RULES_MODEL_ID ? 'rules' : 'model', wording: work.output.wording },
+  });
+  return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, run, ctx.canSeePrices) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Working together: all three agents at once, then a discussion
+// ---------------------------------------------------------------------------------------------
+
+type ModelTarget = Extract<LlmTarget, { kind: 'local' | 'external' }>;
+
+interface Reply {
+  from: PipelineAgentKey;
+  to: Speaker;
+  key: ActivityTextKey;
+  args: Array<string | number>;
+}
+
+const REQ_CODE = /\b[A-Z]{2,6}-\d{1,5}\b/g;
+
+/**
+ * Lets a model word one discussion reply. The model sees only the reply the server wrote and the
+ * message it answers, never prices. Its wording is kept only if it passes the same checks as other
+ * model text and names no requirement the server's reply did not name.
+ */
+async function wordReply(target: ModelTarget, maxTokens: number, reply: Reply, inbound: string | null, draft: string): Promise<string | null> {
+  const res = await callChatCompletion({
+    target,
+    maxTokens: Math.min(300, maxTokens),
+    system:
+      `You are the ${PIPELINE_AGENTS[reply.from].titleEn} in a team of three bid agents talking to each other. ` +
+      'Reword the reply you are given in one to three plain sentences, as a colleague answering a colleague. You have no tools. ' +
+      'Keep every requirement code and number it contains, add no new facts, amounts, links or promises, and never say the bid is compliant or approved.',
+    user: [inbound ? `Message you are answering: ${redactAmounts(inbound)}` : '', `Reply to reword: ${draft}`].filter(Boolean).join('\n'),
+  });
+  if (!res.ok) return null;
+  const text = acceptModelSummary(res.text);
+  if (!text) return null;
+  const allowed = new Set(draft.match(REQ_CODE) ?? []);
+  for (const code of text.match(REQ_CODE) ?? []) if (!allowed.has(code)) return null;
+  return text;
+}
+
+/**
+ * Runs the three agents at the same time on one run and lets them discuss: each first posts what
+ * it found and what it needs from the others, then answers the points addressed to it, and they
+ * end with the next steps they agree on. Each agent then proposes its part for a person to accept
+ * or skip, exactly as when it runs alone. Nothing is saved to the bid.
+ */
+export async function discussPipeline(ctx: AgentContext, bid: PipelineBid, runId: string, modelId: string): Promise<PipelineResult> {
+  const run = await findRun(ctx, bid.id, runId);
+  if (!run) return { ok: false, status: 404, error: 'Pipeline run not found' };
+  if (run.status !== 'in_progress') return { ok: false, status: 409, error: 'This pipeline run has ended. Start a new one.' };
+  const rows = await Promise.all(PIPELINE_AGENT_KEYS.map((k) => agentRow(ctx, runId, k)));
+  if (rows.some((r) => !r)) return { ok: false, status: 404, error: 'Agent not found in this run' };
+  if (rows.some((r) => r!.status === 'proposed' || r!.status === 'accepted' || r!.status === 'skipped')) {
+    return { ok: false, status: 409, error: 'The agents already worked in this run. Start a new run for a new discussion.' };
+  }
+  const model = await resolveModel(ctx.db, ctx.tenantId, modelId);
+  if (!model.ok) return { ok: false, status: 400, error: 'That model is not available for this workspace.' };
+
+  const ids = { tenantId: ctx.tenantId, bidId: bid.id, runId, userId: ctx.userId };
+  // Lines are written one at a time, in order, even though the agents work at the same time.
+  let queue: Promise<void> = Promise.resolve();
+  const log = (events: ActivityInput[]) => {
+    queue = queue.then(() => appendActivity(ctx.db, ids, events));
+    return queue;
+  };
+  const say = (messages: Array<{ from: Speaker; to: Speaker; text: string }>) => {
+    queue = queue.then(() => appendMessages(ctx.db, ctx.tenantId, bid.id, runId, messages));
+    return queue;
+  };
+
+  await log([
+    { actor: 'system', kind: 'run', key: 'discussionStarted' },
+    ...PIPELINE_AGENT_KEYS.map((k): ActivityInput => ({ actor: k, kind: 'start', key: 'agentStarted', args: [model.label] })),
+  ]);
+
+  const toolLines = (agent: PipelineAgentKey, work: AgentWork): ActivityInput[] => [
+    ...work.tools.map((t): ActivityInput => ({ actor: agent, kind: 'tool', key: t.key, args: t.args })),
+    ...(work.modelAsked && model.target
+      ? [{ actor: agent, kind: 'model', key: work.modelAsked.used ? 'modelUsed' : 'modelNotUsed', args: [model.target.model, work.modelAsked.subject] } satisfies ActivityInput]
+      : []),
+  ];
+  const settle = async (agent: PipelineAgentKey, job: Promise<AgentWork>): Promise<AgentWork | null> => {
+    try {
+      const work = await job;
+      await log(toolLines(agent, work));
+      return work;
+    } catch {
+      await log([{ actor: agent, target: 'user', kind: 'error', key: 'failed' }]);
+      return null;
+    }
+  };
+
+  // All three start at once. The writer also gets the analyst's findings as soon as they exist.
+  const analystJob = runTenderAnalyst(ctx, bid, model.target !== null);
+  const [analyst, writer, reviewer] = await Promise.all([
+    settle('tender_analyst', analystJob),
+    settle(
+      'proposal_writer',
+      analystJob.then(
+        (a) => runProposalWriter(ctx, bid, a.output),
+        () => runProposalWriter(ctx, bid, null)
+      )
+    ),
+    settle('compliance_reviewer', runComplianceReviewer(ctx, bid, model.target, model.maxTokens)),
+  ]);
+  const work: Record<PipelineAgentKey, AgentWork | null> = { tender_analyst: analyst, proposal_writer: writer, compliance_reviewer: reviewer };
+
+  // Round 1: what each found and what it needs from the others.
+  const openings = PIPELINE_AGENT_KEYS.flatMap((k) => work[k]?.messages ?? []);
+  await say(openings);
+  await log(openings.map((m): ActivityInput => ({ actor: m.from, target: m.to, kind: 'handoff', key: 'handoff', args: [m.text] })));
+
+  // Round 2: each agent answers the points addressed to it.
+  const replies: Array<Reply & { inbound: string | null }> = [];
+  const inboundFrom = (from: Speaker, to: Speaker) => openings.find((m) => m.from === from && m.to === to)?.text ?? null;
+  const reqs = await loadRequirements(ctx.db, ctx.tenantId, bid.id);
+  const openMandatory = reqs.filter((r) => isTrue(r.mandatory) && !(r.response_text ?? '').trim()).map((r) => r.stable_code);
+  const plans = writer?.output.sections ?? [];
+  const titlesFor = (codes: string[]) => [...new Set(plans.filter((p) => p.openRequirements.some((c) => codes.includes(c))).map((p) => p.title))];
+
+  if (analyst && writer && inboundFrom('tender_analyst', 'proposal_writer') && openMandatory.length > 0) {
+    const titles = titlesFor(openMandatory);
+    replies.push(
+      plans.length === 0
+        ? { from: 'proposal_writer', to: 'tender_analyst', key: 'writerNoSections', args: [], inbound: inboundFrom('tender_analyst', 'proposal_writer') }
+        : titles.length > 0
+          ? { from: 'proposal_writer', to: 'tender_analyst', key: 'writerTakesOrder', args: [titles.slice(0, 4).join(', ')], inbound: inboundFrom('tender_analyst', 'proposal_writer') }
+          : { from: 'proposal_writer', to: 'tender_analyst', key: 'writerGapsUnmapped', args: [openMandatory.slice(0, 6).join(', ')], inbound: inboundFrom('tender_analyst', 'proposal_writer') }
+    );
+  }
+  const highRisks = (analyst?.output.risks ?? []).filter((r) => r.level === 'high' || r.level === 'critical');
+  if (reviewer && highRisks.length > 0) {
+    const kinds = [...new Set(highRisks.map((r) => r.category))].slice(0, 4).join(', ');
+    replies.push({ from: 'compliance_reviewer', to: 'tender_analyst', key: 'reviewerRisks', args: [kinds], inbound: inboundFrom('tender_analyst', 'compliance_reviewer') });
+  }
+  const gaps = (reviewer?.output.matrix?.gaps ?? []).filter((g) => g.mandatory).map((g) => g.code);
+  if (writer && gaps.length > 0) {
+    const titles = titlesFor(gaps);
+    replies.push(
+      titles.length > 0
+        ? { from: 'proposal_writer', to: 'compliance_reviewer', key: 'writerTakesGaps', args: [gaps.slice(0, 6).join(', '), titles.slice(0, 3).join(', ')], inbound: inboundFrom('compliance_reviewer', 'proposal_writer') }
+        : { from: 'proposal_writer', to: 'compliance_reviewer', key: 'writerGapsUnmapped', args: [gaps.slice(0, 6).join(', ')], inbound: inboundFrom('compliance_reviewer', 'proposal_writer') }
+    );
+  }
+  if (analyst && inboundFrom('compliance_reviewer', 'tender_analyst')) {
+    const envelopeFacts = (analyst.output.facts ?? []).filter((f) => (ENVELOPE_FACT_KEYS as readonly string[]).includes(f.key));
+    replies.push(
+      envelopeFacts.length > 0
+        ? {
+            from: 'tender_analyst',
+            to: 'compliance_reviewer',
+            key: 'analystEnvelope',
+            args: [envelopeFacts.map((f) => `${f.label.toLowerCase()}: ${f.display}`).join('; ')],
+            inbound: inboundFrom('compliance_reviewer', 'tender_analyst'),
+          }
+        : { from: 'tender_analyst', to: 'compliance_reviewer', key: 'analystEnvelopeNone', args: [], inbound: inboundFrom('compliance_reviewer', 'tender_analyst') }
+    );
+  }
+
+  for (const reply of replies) {
+    const draft = fillActivityText(ACTIVITY_TEXT[reply.key], reply.args);
+    const worded = model.target ? await wordReply(model.target, model.maxTokens, reply, reply.inbound, draft) : null;
+    await say([{ from: reply.from, to: reply.to, text: worded ?? draft }]);
+    await log([
+      ...(model.target
+        ? [{ actor: reply.from, kind: 'model', key: worded ? 'modelUsed' : 'modelNotUsed', args: [model.target.model, 'discussion reply'] } satisfies ActivityInput]
+        : []),
+      worded
+        ? { actor: reply.from, target: reply.to, kind: 'handoff', key: 'handoff', args: [worded] }
+        : { actor: reply.from, target: reply.to, kind: 'handoff', key: reply.key, args: reply.args },
+    ]);
+  }
+
+  // Round 3: the next steps they agree on, then each proposes its part.
+  const blockers = (reviewer?.output.missing ?? []).filter((m) => m.severity === 'blocker').length;
+  const emptySections = plans.filter((p) => p.empty).length;
+  const agreed: Reply = {
+    from: 'compliance_reviewer',
+    to: 'user',
+    key: 'agreed',
+    args: [analyst?.output.facts?.length ?? 0, emptySections, blockers, openMandatory.length],
+  };
+  await say([{ from: agreed.from, to: agreed.to, text: fillActivityText(ACTIVITY_TEXT.agreed, agreed.args) }]);
+  await log([{ actor: agreed.from, target: 'user', kind: 'decision', key: 'agreed', args: agreed.args }]);
+
+  const now = new Date().toISOString();
+  for (const [idx, key] of PIPELINE_AGENT_KEYS.entries()) {
+    const w = work[key];
+    const row = rows[idx]!;
+    if (!w) {
+      await ctx.db.execute(`UPDATE bid_pipeline_agents SET status = 'failed', model = ?, ran_by = ?, ran_at = ? WHERE id = ? AND tenant_id = ?`, [
+        modelId,
+        ctx.userId,
+        now,
+        row.id,
+        ctx.tenantId,
+      ]);
+      continue;
+    }
+    await ctx.db.execute(
+      `UPDATE bid_pipeline_agents SET status = 'proposed', model = ?, output_json = ?, ran_by = ?, ran_at = ?, decided_by = NULL, decided_at = NULL
+       WHERE id = ? AND tenant_id = ?`,
+      [modelId, JSON.stringify(w.output), ctx.userId, now, row.id, ctx.tenantId]
+    );
+    await log([{ actor: key, target: 'user', kind: 'decision', key: 'proposed', args: [w.output.summary] }]);
+  }
+  await queue;
+  await recordAuditEvent(ctx.db, {
+    tenantId: ctx.tenantId,
+    actorId: ctx.userId,
+    eventType: 'ai.pipeline_discussed',
+    resourceType: 'bid',
+    resourceId: bid.id,
+    metadata: { runId, model: modelId === RULES_MODEL_ID ? 'rules' : 'model', replies: replies.length },
   });
   return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, run, ctx.canSeePrices) };
 }
