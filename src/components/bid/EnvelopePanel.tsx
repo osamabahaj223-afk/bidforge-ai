@@ -12,6 +12,8 @@ import { Button } from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
 import { SelectField, TextField } from '../ui/FormField';
 import { ItemEditor, SubmissionReadinessPanel } from './SubmissionReadinessPanel';
+import { useI18n } from '@/lib/i18n';
+import { ArabicTitle } from '@/components/ui/ArabicTitle';
 
 interface Payload {
   country: CountryCode;
@@ -58,13 +60,6 @@ function severityTone(s: ReadinessIssue['severity']): 'danger' | 'warning' | 'in
   return s === 'blocker' ? 'danger' : s === 'warning' ? 'warning' : 'info';
 }
 
-function ArabicTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <span dir="rtl" lang="ar" className="block text-xs text-slate-500">
-      {children}
-    </span>
-  );
-}
 
 function formatAmount(value: string | null, currency: string): string {
   if (!value) return '—';
@@ -81,6 +76,7 @@ async function errorFrom(res: Response, fallback: string): Promise<string> {
 }
 
 function useEnvelopes(bidId: string) {
+  const { tr } = useI18n();
   const [data, setData] = useState<Payload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -88,15 +84,15 @@ function useEnvelopes(bidId: string) {
     try {
       const res = await fetch(`/api/bids/${bidId}/envelopes`);
       if (!res.ok) {
-        setLoadError('The envelope checklist could not be loaded.');
+        setLoadError(tr('The envelope checklist could not be loaded.'));
         return;
       }
       setData((await res.json()) as Payload);
       setLoadError(null);
     } catch {
-      setLoadError('The envelope checklist could not be loaded.');
+      setLoadError(tr('The envelope checklist could not be loaded.'));
     }
-  }, [bidId]);
+  }, [bidId, tr]);
 
   useEffect(() => {
     void load();
@@ -157,6 +153,7 @@ function DocumentRow({
   canEdit: boolean;
   onSave: (next: ChecklistItemState) => Promise<string | null>;
 }) {
+  const { tr, bi, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const blocker = doc.issues.find((i) => i.severity === 'blocker');
   const warning = doc.issues.find((i) => i.severity === 'warning');
@@ -165,22 +162,22 @@ function DocumentRow({
     <li id={`envelope-doc-row-${doc.key}`} className="border-t border-line first:border-t-0 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 text-start">
-          <div className="text-sm font-medium text-slate-900">{doc.titleEn}</div>
+          <div className="text-sm font-medium text-slate-900">{bi(doc.titleEn, doc.titleAr)}</div>
           <ArabicTitle>{doc.titleAr}</ArabicTitle>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <Badge tone={doc.required === 'mandatory' ? 'brand' : 'neutral'}>{REQUIRED_LABELS[doc.required]}</Badge>
+            <Badge tone={doc.required === 'mandatory' ? 'brand' : 'neutral'}>{tr(REQUIRED_LABELS[doc.required])}</Badge>
             <Badge tone={STATUS_TONES[doc.state.status]} dot>
-              {STATUS_LABELS[doc.state.status]}
+              {tr(STATUS_LABELS[doc.state.status])}
             </Badge>
-            {doc.state.expiryDate && <Badge tone="neutral">Valid to {formatDualDate(doc.state.expiryDate)}</Badge>}
+            {doc.state.expiryDate && <Badge tone="neutral">{tr('Valid to')} {formatDualDate(doc.state.expiryDate, lang)}</Badge>}
             {doc.mentionedInTender.length > 0 && (
               <Badge tone="brand">
-                In tender: {doc.mentionedInTender[0]!.fileName} p.{doc.mentionedInTender[0]!.page}
+                {tr('In tender:')} {doc.mentionedInTender[0]!.fileName} {tr('p.')}{doc.mentionedInTender[0]!.page}
               </Badge>
             )}
           </div>
           {(blocker ?? warning) && (
-            <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{(blocker ?? warning)!.message}</p>
+            <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{tr((blocker ?? warning)!.message)}</p>
           )}
         </div>
         <Button
@@ -191,7 +188,7 @@ function DocumentRow({
           data-doc-toggle={doc.key}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? 'Close' : canEdit ? 'Update' : 'Details'}
+          {open ? tr('Close') : canEdit ? tr('Update') : tr('Details')}
         </Button>
       </div>
       {open && (
@@ -231,6 +228,7 @@ function SettingsForm({
   onSave: (country: CountryCode, settings: GulfTenderSettings) => Promise<string | null>;
   onDone: () => void;
 }) {
+  const { tr, lang } = useI18n();
   const [country, setCountry] = useState<CountryCode>(data.country);
   const [draft, setDraft] = useState<GulfTenderSettings>(data.settings);
   const [busy, setBusy] = useState(false);
@@ -254,7 +252,7 @@ function SettingsForm({
       inputMode="decimal"
       value={(draft[key] as string | null) ?? ''}
       disabled={!canEdit || (priced && data.pricesRedacted)}
-      hint={priced && data.pricesRedacted ? 'Only roles that price or approve commercially see this.' : hint}
+      hint={priced && data.pricesRedacted ? tr('Only roles that price or approve commercially see this.') : hint}
       onChange={(e) => setDraft({ ...draft, [key]: e.target.value || null })}
     />
   );
@@ -262,7 +260,7 @@ function SettingsForm({
   return (
     <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2">
       <SelectField
-        label="Country of the tender"
+        label={tr('Country of the tender')}
         value={country}
         disabled={!canEdit}
         hint={`${profile.portal} · ${profile.lawEn}`}
@@ -276,33 +274,32 @@ function SettingsForm({
       </SelectField>
       {isSaudi ? (
         <p className="text-[13px] text-slate-600 text-start sm:col-span-1 self-center">
-          Saudi tender details (law, dates, offer value, guarantee rate) are kept in the Saudi submission readiness checklist in the
-          Review step.
+          {tr('Saudi tender details (law, dates, offer value, guarantee rate) are kept in the Saudi submission readiness checklist in the Review step.')}
         </p>
       ) : (
         <>
           <TextField
-            label="Opening date"
+            label={tr('Opening date')}
             type="date"
             value={draft.openingDate ?? ''}
             disabled={!canEdit}
-            hint={formatDualDate(draft.openingDate) ?? undefined}
+            hint={formatDualDate(draft.openingDate, lang) ?? undefined}
             onChange={(e) => setDraft({ ...draft, openingDate: e.target.value || null })}
           />
           <SelectField
-            label="Does the tender ask for separate technical and commercial envelopes?"
+            label={tr('Does the tender ask for separate technical and commercial envelopes?')}
             value={draft.tenderRequiresTwoEnvelopes === null ? '' : draft.tenderRequiresTwoEnvelopes ? 'yes' : 'no'}
             disabled={!canEdit}
             onChange={(e) =>
               setDraft({ ...draft, tenderRequiresTwoEnvelopes: e.target.value === '' ? null : e.target.value === 'yes' })
             }
           >
-            <option value="">Not checked yet</option>
-            <option value="yes">Yes, two envelopes</option>
-            <option value="no">No, one envelope</option>
+            <option value="">{tr('Not checked yet')}</option>
+            <option value="yes">{tr('Yes, two envelopes')}</option>
+            <option value="no">{tr('No, one envelope')}</option>
           </SelectField>
           <TextField
-            label="Offer validity (days from opening)"
+            label={tr('Offer validity (days from opening)')}
             inputMode="numeric"
             value={draft.offerValidityDays === null ? '' : String(draft.offerValidityDays)}
             disabled={!canEdit}
@@ -316,11 +313,11 @@ function SettingsForm({
           {text('bidBondPct', 'Bid bond rate in the tender (%)')}
           {text('bidBondAmount', `Bid bond amount issued (${profile.currency})`, undefined, true)}
           <TextField
-            label="Bid bond valid until"
+            label={tr('Bid bond valid until')}
             type="date"
             value={draft.bidBondValidUntil ?? ''}
             disabled={!canEdit}
-            hint={formatDualDate(draft.bidBondValidUntil) ?? undefined}
+            hint={formatDualDate(draft.bidBondValidUntil, lang) ?? undefined}
             onChange={(e) => setDraft({ ...draft, bidBondValidUntil: e.target.value || null })}
           />
         </>
@@ -333,7 +330,7 @@ function SettingsForm({
       {canEdit && (
         <div className="sm:col-span-2 flex justify-end">
           <Button type="submit" variant="primary" size="sm" loading={busy}>
-            Save tender details
+            {tr('Save tender details')}
           </Button>
         </div>
       )}
@@ -342,15 +339,16 @@ function SettingsForm({
 }
 
 function RulesList({ result }: { result: EnvelopeResult }) {
+  const { tr } = useI18n();
   return (
     <details className="rounded-lg border border-line p-3">
       <summary className="cursor-pointer text-sm font-medium text-slate-900">
-        Rules read for {result.country.nameEn} ({result.rules.length})
+        {tr('Rules read for')} {result.country.nameEn} ({result.rules.length})
       </summary>
       <dl className="mt-3 space-y-3">
         {result.rules.map((r, idx) => (
           <div key={`${r.label}-${idx}`}>
-            <dt className="text-[13px] font-medium text-slate-900">{r.label}</dt>
+            <dt className="text-[13px] font-medium text-slate-900">{tr(r.label)}</dt>
             <dd className="text-[13px] text-slate-700">
               {r.value}
               <span className="block text-xs text-slate-500">
@@ -362,7 +360,7 @@ function RulesList({ result }: { result: EnvelopeResult }) {
                   r.source.citation
                 )}{' '}
                 · {r.source.publisher}
-                {r.verification === 'requires_authorized_review' && ' · Requires authorized review'}
+                {r.verification === 'requires_authorized_review' && tr(' · Requires authorized review')}
               </span>
             </dd>
           </div>
@@ -374,6 +372,7 @@ function RulesList({ result }: { result: EnvelopeResult }) {
 
 /** The checklist of one envelope, shown above the drafting area of the technical or commercial step. */
 export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; envelope: Envelope; canEdit: boolean }) {
+  const { tr, bi, lang } = useI18n();
   const { data, loadError, saveItem, saveSettings, reload } = useEnvelopes(bidId);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -383,7 +382,7 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
         <Alert tone="danger">
           {loadError}{' '}
           <button type="button" className="underline underline-offset-2" onClick={() => void reload()}>
-            Try again
+            {tr('Try again')}
           </button>
         </Alert>
       </Card>
@@ -392,7 +391,7 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
   if (!data) {
     return (
       <Card>
-        <p className="text-sm text-slate-500">Loading the envelope checklist…</p>
+        <p className="text-sm text-slate-500">{tr('Loading the envelope checklist…')}</p>
       </Card>
     );
   }
@@ -409,19 +408,19 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
         icon={<FileLock2 className="w-4 h-4" aria-hidden="true" />}
         title={
           <>
-            {title.en}
+            {bi(title.en, title.ar)}
             <ArabicTitle>{title.ar}</ArabicTitle>
           </>
         }
-        description={title.description}
+        description={tr(title.description)}
         actions={
           <>
             <Badge tone={view.counts.blockers > 0 ? 'danger' : view.readinessPct === 100 ? 'success' : 'warning'}>
-              {view.counts.readyMandatory} of {view.counts.mandatory} required documents ready
+              {view.counts.readyMandatory} {tr('of')} {view.counts.mandatory} {tr('required documents ready')}
             </Badge>
             {view.counts.blockers > 0 && (
               <>
-                <Badge tone="danger">{view.counts.blockers} to fix</Badge>
+                <Badge tone="danger">{view.counts.blockers} {tr('to fix')}</Badge>
                 <Button
                   size="sm"
                   variant="secondary"
@@ -434,7 +433,7 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
                     if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
                   }}
                 >
-                  Fix next →
+                  {tr('Fix next →')}
                 </Button>
               </>
             )}
@@ -445,15 +444,17 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
       <div className="rounded-lg border border-line p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm text-slate-700 text-start">
-            <span className="font-medium text-slate-900">{r.country.nameEn}</span>
-            <span dir="rtl" lang="ar" className="ms-1 text-slate-500">
-              ({r.country.nameAr})
-            </span>{' '}
-            · {r.country.portal} · {r.envelopeModeText}
-            {r.separateEnvelopes === true && <span className="block text-xs text-slate-500">Separate envelopes apply to this bid.</span>}
+            <span className="font-medium text-slate-900">{bi(r.country.nameEn, r.country.nameAr)}</span>
+            {lang !== 'ar' && (
+              <span dir="rtl" lang="ar" className="ms-1 text-slate-500">
+                ({r.country.nameAr})
+              </span>
+            )}{' '}
+            · {tr(r.country.portal)} · {tr(r.envelopeModeText)}
+            {r.separateEnvelopes === true && <span className="block text-xs text-slate-500">{tr('Separate envelopes apply to this bid.')}</span>}
           </div>
           <Button size="sm" variant="secondary" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>
-            {showSettings ? 'Close tender details' : canEdit ? 'Country and tender details' : 'Tender details'}
+            {showSettings ? tr('Close tender details') : canEdit ? tr('Country and tender details') : tr('Tender details')}
           </Button>
         </div>
         {showSettings && (
@@ -464,30 +465,30 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
       {envelope === 'commercial' && (r.bidBond.pct || r.bidBond.mustRunUntil) && (
         <div className="grid gap-3 sm:grid-cols-3 text-start">
           <div className="rounded-lg border border-line p-3">
-            <div className="text-xs text-slate-500">Bid bond</div>
+            <div className="text-xs text-slate-500">{tr('Bid bond')}</div>
             <div className="text-sm font-medium text-slate-900">
-              {data.pricesRedacted ? 'Hidden for your role' : formatAmount(r.bidBond.requiredAmount, r.country.currency)}
+              {data.pricesRedacted ? tr('Hidden for your role') : formatAmount(r.bidBond.requiredAmount, r.country.currency)}
             </div>
             {r.bidBond.pct && (
               <div className="text-xs text-slate-500">
-                {r.bidBond.pct}% of the {r.bidBond.base === 'estimated_value' ? 'estimated value' : 'offer value'}
+                {r.bidBond.pct}{tr('% of the')} {r.bidBond.base === 'estimated_value' ? tr('estimated value') : tr('offer value')}
               </div>
             )}
           </div>
           <div className="rounded-lg border border-line p-3">
-            <div className="text-xs text-slate-500">Bond must run until at least</div>
+            <div className="text-xs text-slate-500">{tr('Bond must run until at least')}</div>
             <div className="text-sm font-medium text-slate-900">{r.bidBond.mustRunUntilDisplay ?? '—'}</div>
           </div>
           <div className="rounded-lg border border-line p-3">
-            <div className="text-xs text-slate-500">Offer valid until</div>
-            <div className="text-sm font-medium text-slate-900">{formatDualDate(r.offerValidUntil) ?? '—'}</div>
+            <div className="text-xs text-slate-500">{tr('Offer valid until')}</div>
+            <div className="text-sm font-medium text-slate-900">{formatDualDate(r.offerValidUntil, lang) ?? '—'}</div>
           </div>
         </div>
       )}
 
       {[...sharedIssues, ...generalIssues].map((issue, idx) => (
         <Alert key={idx} tone={severityTone(issue.severity)}>
-          {issue.message}
+          {tr(issue.message)}
         </Alert>
       ))}
 
@@ -498,7 +499,7 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
       </ul>
 
       <RulesList result={r} />
-      <Alert tone="info">{r.disclaimer}</Alert>
+      <Alert tone="info">{tr(r.disclaimer)}</Alert>
     </Card>
   );
 }
@@ -508,6 +509,7 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
  * follows, since it holds the law, dates and guarantee details.
  */
 export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: boolean }) {
+  const { tr, bi } = useI18n();
   const { data, loadError, reload } = useEnvelopes(bidId);
   if (loadError) {
     return (
@@ -515,7 +517,7 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
         <Alert tone="danger">
           {loadError}{' '}
           <button type="button" className="underline underline-offset-2" onClick={() => void reload()}>
-            Try again
+            {tr('Try again')}
           </button>
         </Alert>
       </Card>
@@ -524,7 +526,7 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
   if (!data) {
     return (
       <Card>
-        <p className="text-sm text-slate-500">Loading the envelope checklist…</p>
+        <p className="text-sm text-slate-500">{tr('Loading the envelope checklist…')}</p>
       </Card>
     );
   }
@@ -536,11 +538,11 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
           icon={<Scale className="w-4 h-4" aria-hidden="true" />}
           title={
             <>
-              Envelopes for {r.country.nameEn}
+              {tr('Envelopes for {0}', bi(r.country.nameEn, r.country.nameAr))}
               <ArabicTitle>المظاريف: {r.country.nameAr}</ArabicTitle>
             </>
           }
-          description={`${r.country.portal}. ${r.envelopeModeText}`}
+          description={`${tr(r.country.portal)}. ${tr(r.envelopeModeText)}`}
         />
         <div className="grid gap-3 sm:grid-cols-2 text-start">
           {(['technical', 'commercial'] as const).map((env) => {
@@ -548,16 +550,16 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
             return (
               <div key={env} className="rounded-lg border border-line p-3">
                 <div className="text-sm font-medium text-slate-900">
-                  {ENVELOPE_TITLES[env].en}
+                  {bi(ENVELOPE_TITLES[env].en, ENVELOPE_TITLES[env].ar)}
                   <ArabicTitle>{ENVELOPE_TITLES[env].ar}</ArabicTitle>
                 </div>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   <Badge tone={v.counts.blockers > 0 ? 'danger' : v.readinessPct === 100 ? 'success' : 'warning'}>
-                    {v.counts.readyMandatory} of {v.counts.mandatory} required ready
+                    {v.counts.readyMandatory} {tr('of')} {v.counts.mandatory} {tr('required ready')}
                   </Badge>
                   {v.counts.blockers > 0 && (
                     <>
-                      <Badge tone="danger">{v.counts.blockers} to fix</Badge>
+                      <Badge tone="danger">{v.counts.blockers} {tr('to fix')}</Badge>
                       <Button
                         size="sm"
                         variant="secondary"
@@ -571,14 +573,14 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
                           }
                         }}
                       >
-                        Go to unfinished →
+                        {tr('Go to unfinished →')}
                       </Button>
                     </>
                   )}
-                  {v.counts.warnings > 0 && <Badge tone="warning">{v.counts.warnings} to check</Badge>}
+                  {v.counts.warnings > 0 && <Badge tone="warning">{v.counts.warnings} {tr('to check')}</Badge>}
                 </div>
                 {v.issues.find((i) => i.severity === 'blocker') && (
-                  <p className="mt-1.5 text-xs font-medium text-red-700">{v.issues.find((i) => i.severity === 'blocker')!.message}</p>
+                  <p className="mt-1.5 text-xs font-medium text-red-700">{tr(v.issues.find((i) => i.severity === 'blocker')!.message)}</p>
                 )}
               </div>
             );
@@ -587,7 +589,7 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
         {r.country.code !== 'SA' &&
           r.issues.map((issue, idx) => (
             <Alert key={idx} tone={severityTone(issue.severity)}>
-              {issue.message}
+              {tr(issue.message)}
             </Alert>
           ))}
       </Card>

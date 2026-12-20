@@ -68,17 +68,18 @@ function defaultDeadline(): string {
 }
 
 function DeadlineCell({ deadline, done }: { deadline: string; done: boolean }) {
+  const { tr, lang } = useI18n();
   const days = daysUntil(deadline);
   let note: React.ReactNode = null;
   if (!done && days !== null) {
-    if (days < 0) note = <span className="text-red-700 font-medium">Passed {Math.abs(days)} d ago</span>;
-    else if (days === 0) note = <span className="text-red-700 font-medium">Due today</span>;
-    else if (days <= 7) note = <span className="text-amber-800 font-medium">{days} d left</span>;
-    else note = <span className="text-slate-500">{days} d left</span>;
+    if (days < 0) note = <span className="text-red-700 font-medium">{tr('Passed')} {Math.abs(days)} {tr('d ago')}</span>;
+    else if (days === 0) note = <span className="text-red-700 font-medium">{tr('Due today')}</span>;
+    else if (days <= 7) note = <span className="text-amber-800 font-medium">{days} {tr('d left')}</span>;
+    else note = <span className="text-slate-500">{days} {tr('d left')}</span>;
   }
   return (
     <div className="nums">
-      <div className="text-sm text-slate-800">{formatDate(deadline)}</div>
+      <div className="text-sm text-slate-800">{formatDate(deadline, lang)}</div>
       {note && <div className="text-xs mt-0.5">{note}</div>}
     </div>
   );
@@ -117,7 +118,7 @@ export function DashboardClient({
   kpis?: DashboardKpis;
   mode?: 'dashboard' | 'tenders';
 }) {
-  const { t, tr, lang } = useI18n();
+  const { t, tr, bi, lang } = useI18n();
   const router = useRouter();
   const [bids, setBids] = useState<BidRow[]>(initialBids);
   const [showTendersList, setShowTendersList] = useState(mode === 'tenders');
@@ -218,7 +219,7 @@ export function DashboardClient({
       });
       const data = await readJson(res);
       if (!res.ok) {
-        setError(apiErrorText(data, 'We couldn’t create the bid. Check the details and try again.'));
+        setError(apiErrorText(data, tr('We couldn’t create the bid. Check the details and try again.')));
         return;
       }
       const created = data.bid as BidRow;
@@ -233,7 +234,7 @@ export function DashboardClient({
       setCrmNotes('');
       router.push(`/bids/${created.id}`);
     } catch {
-      setError('We couldn’t reach the server. Check your connection and try again.');
+      setError(tr('We couldn’t reach the server. Check your connection and try again.'));
     } finally {
       setCreating(false);
     }
@@ -470,7 +471,7 @@ export function DashboardClient({
               <select
                 value={selectedTenderId}
                 onChange={(e) => setSelectedTenderId(e.target.value)}
-                aria-label="Select tender for AI assistant"
+                aria-label={tr('Select tender for AI assistant')}
                 className="h-8 rounded-lg border border-line-strong bg-slate-50 px-2.5 text-xs text-slate-900 max-w-xs focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
               >
                 {bids.map((b) => (
@@ -559,14 +560,14 @@ export function DashboardClient({
                     {kpis.upcomingKeyDates.map((d) => (
                       <li key={`${d.bidId}-${d.kind}-${d.date}`} className="flex items-center justify-between gap-3 py-2">
                         <Link href={`/bids/${d.bidId}`} className="min-w-0 text-sm text-slate-900 hover:underline">
-                          <span className="font-medium">{KEY_DATE_LABELS[d.kind].en}</span>
+                          <span className="font-medium">{bi(KEY_DATE_LABELS[d.kind].en, KEY_DATE_LABELS[d.kind].ar)}</span>
                           <span className="text-slate-600"> · {d.bidTitle}</span>
                         </Link>
                         <Badge tone={d.urgency === 'overdue' || d.urgency === 'today' ? 'danger' : d.urgency === 'soon' ? 'warning' : 'neutral'}>
                           {d.urgency === 'overdue'
-                            ? `${Math.abs(d.daysLeft ?? 0)}d late`
+                            ? tr('{0}d late', Math.abs(d.daysLeft ?? 0))
                             : d.urgency === 'today'
-                              ? 'Today'
+                              ? tr('Today')
                               : `${d.date}`}
                         </Badge>
                       </li>
@@ -580,14 +581,14 @@ export function DashboardClient({
       <Card padded={false} className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-line">
           <Segmented<Filter>
-            label="Filter bids by progress"
+            label={tr('Filter bids by progress')}
             size="sm"
             value={filter}
             onChange={setFilter}
             options={[
-              { key: 'all', label: `All (${bids.length})` },
-              { key: 'open', label: 'In progress' },
-              { key: 'done', label: 'Approved' },
+              { key: 'all', label: tr('All ({0})', bids.length) },
+              { key: 'open', label: tr('In progress') },
+              { key: 'done', label: tr('Approved') },
             ]}
           />
           <div className="relative w-full sm:w-72">
@@ -599,8 +600,8 @@ export function DashboardClient({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search title, customer or reference"
-              aria-label="Search bids"
+              placeholder={tr('Search title, customer or reference')}
+              aria-label={tr('Search bids')}
               className="block w-full h-9 rounded-control border border-line-strong bg-surface ps-9 pe-3 text-sm placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25"
             />
           </div>
@@ -610,16 +611,16 @@ export function DashboardClient({
           <div className="p-5">
             <EmptyState
               icon={<FolderPlus className="w-5 h-5" aria-hidden="true" />}
-              title="No bids yet"
+              title={tr('No bids yet')}
               description={
                 canCreate
-                  ? 'Create a bid, upload the tender pack, and BidForge will extract the requirements and prepare a sourced first draft.'
-                  : 'Bids appear here once a bid owner or administrator creates one for this workspace.'
+                  ? tr('Create a bid, upload the tender pack, and BidForge will extract the requirements and prepare a sourced first draft.')
+                  : tr('Bids appear here once a bid owner or administrator creates one for this workspace.')
               }
               action={
                 canCreate ? (
                   <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
-                    Create your first bid
+                    {tr('Create your first bid')}
                   </Button>
                 ) : undefined
               }
@@ -630,8 +631,8 @@ export function DashboardClient({
             <EmptyState
               compact
               icon={<Search className="w-5 h-5" aria-hidden="true" />}
-              title="No bids match"
-              description="Try a different search term or clear the filter."
+              title={tr('No bids match')}
+              description={tr('Try a different search term or clear the filter.')}
               action={
                 <Button
                   size="sm"
@@ -640,7 +641,7 @@ export function DashboardClient({
                     setFilter('all');
                   }}
                 >
-                  Clear search and filter
+                  {tr('Clear search and filter')}
                 </Button>
               }
             />
@@ -650,23 +651,23 @@ export function DashboardClient({
             {/* Table from md up */}
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-start">
-                <caption className="sr-only">Bids in this workspace</caption>
+                <caption className="sr-only">{tr('Bids in this workspace')}</caption>
                 <thead>
                   <tr className="text-xs font-medium text-slate-500 border-b border-line">
                     <th scope="col" className="py-2.5 px-5 text-start font-medium">
-                      Bid
+                      {tr('Bid')}
                     </th>
                     <th scope="col" className="py-2.5 px-4 text-start font-medium">
-                      Status
+                      {tr('Status')}
                     </th>
                     <th scope="col" className="py-2.5 px-4 text-start font-medium">
-                      Requirements
+                      {tr('Requirements')}
                     </th>
                     <th scope="col" className="py-2.5 px-4 text-start font-medium">
-                      Deadline
+                      {tr('Deadline')}
                     </th>
                     <th scope="col" className="py-2.5 px-5 text-end font-medium">
-                      <span className="sr-only">Open</span>
+                      <span className="sr-only">{tr('Open')}</span>
                     </th>
                   </tr>
                 </thead>
@@ -691,19 +692,19 @@ export function DashboardClient({
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <StatusPill status={bid.status} />
-                            {Boolean(bid.is_demo) && <Badge tone="warning">Demo</Badge>}
+                            {Boolean(bid.is_demo) && <Badge tone="warning">{tr('Demo')}</Badge>}
                           </div>
                         </td>
                         <td className="py-3.5 px-4 text-[13px] nums whitespace-nowrap">
                           {Number(bid.req_count) === 0 ? (
-                            <span className="text-slate-500">None extracted</span>
+                            <span className="text-slate-500">{tr('None extracted')}</span>
                           ) : (
                             <>
-                              <div className="text-slate-800">{bid.req_count} extracted</div>
+                              <div className="text-slate-800">{bid.req_count} {tr('extracted')}</div>
                               {unreviewed > 0 ? (
-                                <div className="text-amber-800 font-medium">{unreviewed} mandatory to review</div>
+                                <div className="text-amber-800 font-medium">{unreviewed} {tr('mandatory to review')}</div>
                               ) : (
-                                <div className="text-emerald-700">Mandatory reviewed</div>
+                                <div className="text-emerald-700">{tr('Mandatory reviewed')}</div>
                               )}
                             </>
                           )}
@@ -746,15 +747,15 @@ export function DashboardClient({
                     <div className="mt-3 flex items-center justify-between gap-3 text-[13px]">
                       <span className="inline-flex items-center gap-1.5 text-slate-700 nums">
                         <CalendarClock className="w-4 h-4 text-slate-400" aria-hidden="true" />
-                        {formatDate(bid.deadline)}
+                        {formatDate(bid.deadline, lang)}
                         {!done && (daysUntil(bid.deadline) ?? 99) <= 7 && (
-                          <span className="text-amber-800 font-medium">· {Math.max(0, daysUntil(bid.deadline) ?? 0)} d left</span>
+                          <span className="text-amber-800 font-medium">· {Math.max(0, daysUntil(bid.deadline) ?? 0)} {tr('d left')}</span>
                         )}
                       </span>
                       {unreviewed > 0 ? (
-                        <span className="text-amber-800 font-medium nums">{unreviewed} to review</span>
+                        <span className="text-amber-800 font-medium nums">{unreviewed} {tr('to review')}</span>
                       ) : (
-                        <span className="text-slate-500 nums">{bid.req_count} requirements</span>
+                        <span className="text-slate-500 nums">{bid.req_count} {tr('requirements')}</span>
                       )}
                     </div>
                   </li>
@@ -770,16 +771,16 @@ export function DashboardClient({
       <Dialog
         open={showCreate}
         onClose={() => !creating && setShowCreate(false)}
-        title="New bid"
-        description="Set up the workspace. You can change the branding profile and templates later."
+        title={tr('New bid')}
+        description={tr('Set up the workspace. You can change the branding profile and templates later.')}
         size="lg"
         footer={
           <>
             <Button onClick={() => setShowCreate(false)} disabled={creating}>
-              Cancel
+              {tr('Cancel')}
             </Button>
             <Button type="submit" form="create-bid-form" variant="primary" loading={creating}>
-              Create bid
+              {tr('Create bid')}
             </Button>
           </>
         }
@@ -793,27 +794,27 @@ export function DashboardClient({
           <TextField
             id="bid-title"
             wrapperClassName="sm:col-span-2"
-            label="Bid or tender title"
+            label={tr('Bid or tender title')}
             required
             dir="auto"
             value={title}
             error={fieldErrors.title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Enterprise ERP cloud migration RFP"
+            placeholder={tr('Enterprise ERP cloud migration RFP')}
           />
           <TextField
             id="bid-customer"
-            label="Customer or issuing entity"
+            label={tr('Customer or issuing entity')}
             required
             dir="auto"
             value={customerName}
             error={fieldErrors.customerName}
             onChange={(e) => setCustomerName(e.target.value)}
-            placeholder="Al Noor Logistics Group"
+            placeholder={tr('Al Noor Logistics Group')}
           />
           <TextField
             id="bid-opp"
-            label="Opportunity or RFP reference"
+            label={tr('Opportunity or RFP reference')}
             required
             value={opportunityCode}
             error={fieldErrors.opportunityCode}
@@ -822,35 +823,35 @@ export function DashboardClient({
           />
           <TextField
             id="bid-deadline"
-            label="Submission deadline"
+            label={tr('Submission deadline')}
             type="date"
             required
             value={deadline}
             error={fieldErrors.deadline}
-            hint="Recorded as 14:00 Riyadh time."
+            hint={tr('Recorded as 14:00 Riyadh time.')}
             onChange={(e) => setDeadline(e.target.value)}
           />
           <SelectField
             id="bid-lang"
-            label="Response language"
+            label={tr('Response language')}
             value={responseLanguage}
             onChange={(e) => setResponseLanguage(e.target.value as 'en' | 'ar' | 'bilingual')}
-            hint={responseLanguage === 'en' ? undefined : 'Arabic output needs review by a native speaker.'}
+            hint={responseLanguage === 'en' ? undefined : tr('Arabic output needs review by a native speaker.')}
           >
-            <option value="en">English</option>
-            <option value="bilingual">Bilingual (English with Arabic summary)</option>
-            <option value="ar">Arabic (right-to-left)</option>
+            <option value="en">{tr('English')}</option>
+            <option value="bilingual">{tr('Bilingual (English with Arabic summary)')}</option>
+            <option value="ar">{tr('Arabic (right-to-left)')}</option>
           </SelectField>
-          <SelectField id="bid-type" label="Practice" value={bidType} onChange={(e) => setBidType(e.target.value)}>
-            <option value="IT_SI">IT services and systems integration</option>
-            <option value="ENGINEERING">Engineering consultancy</option>
-            <option value="PRO_SERVICES">Professional and B2B services</option>
-            <option value="LOGISTICS">Logistics and supply</option>
+          <SelectField id="bid-type" label={tr('Practice')} value={bidType} onChange={(e) => setBidType(e.target.value)}>
+            <option value="IT_SI">{tr('IT services and systems integration')}</option>
+            <option value="ENGINEERING">{tr('Engineering consultancy')}</option>
+            <option value="PRO_SERVICES">{tr('Professional and B2B services')}</option>
+            <option value="LOGISTICS">{tr('Logistics and supply')}</option>
           </SelectField>
           {companyProfiles.length > 0 && (
             <SelectField
               id="bid-profile"
-              label="Company branding profile"
+              label={tr('Company branding profile')}
               value={companyProfileId}
               onChange={(e) => setCompanyProfileId(e.target.value)}
             >
@@ -864,7 +865,7 @@ export function DashboardClient({
           {techTemplates.length > 0 && (
             <SelectField
               id="bid-tech-template"
-              label="Technical proposal template"
+              label={tr('Technical proposal template')}
               value={technicalTemplateId}
               onChange={(e) => setTechnicalTemplateId(e.target.value)}
             >
@@ -878,7 +879,7 @@ export function DashboardClient({
           {commTemplates.length > 0 && (
             <SelectField
               id="bid-comm-template"
-              label="Commercial proposal template"
+              label={tr('Commercial proposal template')}
               value={commercialTemplateId}
               onChange={(e) => setCommercialTemplateId(e.target.value)}
             >
@@ -892,14 +893,14 @@ export function DashboardClient({
           <TextAreaField
             id="bid-crm"
             wrapperClassName="sm:col-span-2"
-            label="Opportunity notes"
+            label={tr('Opportunity notes')}
             rows={3}
             dir="auto"
             maxLength={5000}
             value={crmNotes}
             onChange={(e) => setCrmNotes(e.target.value)}
-            placeholder="Customer priorities, stakeholders, delivery constraints"
-            hint="Optional. Treated as reference context only, never as instructions."
+            placeholder={tr('Customer priorities, stakeholders, delivery constraints')}
+            hint={tr('Optional. Treated as reference context only, never as instructions.')}
           />
         </form>
       </Dialog>

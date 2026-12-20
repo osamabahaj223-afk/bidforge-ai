@@ -13,6 +13,7 @@ import { TextAreaField, TextField } from './ui/FormField';
 import { Segmented } from './ui/Tabs';
 import { useToast } from './ui/Toast';
 import { apiErrorText, formatDate, readJson } from './ui/cx';
+import { useI18n } from '@/lib/i18n';
 
 interface KnowledgeAssetRow {
   id: string;
@@ -62,6 +63,7 @@ function AssetCard({
   onApprove: () => void;
   onRetire: () => void;
 }) {
+  const { tr, lang } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const isExpired = Boolean(asset.expiry_date && asset.expiry_date < today);
@@ -81,11 +83,11 @@ function AssetCard({
             {isExpired && (
               <Badge tone="danger">
                 <TriangleAlert className="w-3 h-3" aria-hidden="true" />
-                Expired {formatDate(asset.expiry_date)}
+                {tr('Expired')} {formatDate(asset.expiry_date, lang)}
               </Badge>
             )}
             <Badge>{asset.category}</Badge>
-            <span className="text-xs text-slate-500 nums">Version {asset.version_number}</span>
+            <span className="text-xs text-slate-500 nums">{tr('Version')} {asset.version_number}</span>
           </div>
         </div>
         {(canApprove || canRetire) && (
@@ -98,7 +100,7 @@ function AssetCard({
                 onClick={onApprove}
                 icon={<CheckCircle2 className="w-4 h-4" aria-hidden="true" />}
               >
-                Approve
+                {tr('Approve')}
               </Button>
             )}
             {asset.lifecycle_status !== 'retired' && canRetire && (
@@ -108,7 +110,7 @@ function AssetCard({
                 onClick={onRetire}
                 icon={<Archive className="w-4 h-4" aria-hidden="true" />}
               >
-                Retire
+                {tr('Retire')}
               </Button>
             )}
           </div>
@@ -123,12 +125,12 @@ function AssetCard({
       </p>
       {long && (
         <Button variant="link" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
-          {expanded ? 'Show less' : 'Show full text'}
+          {expanded ? tr('Show less') : tr('Show full text')}
         </Button>
       )}
 
       {tags.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Tags">
+        <ul className="flex flex-wrap gap-1.5" aria-label={tr('Tags')}>
           {tags.map((t) => (
             <li key={t} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
               {t}
@@ -139,31 +141,31 @@ function AssetCard({
 
       <dl className="flex flex-wrap gap-x-6 gap-y-1 pt-3 border-t border-line text-xs text-slate-500">
         <div className="flex gap-1.5">
-          <dt>Source</dt>
+          <dt>{tr('Source')}</dt>
           <dd dir="auto" className="font-medium text-slate-700">
             {asset.source_provenance}
           </dd>
         </div>
         {asset.expiry_date && !isExpired && (
           <div className="flex gap-1.5">
-            <dt>Valid until</dt>
-            <dd className="font-medium text-slate-700 nums">{formatDate(asset.expiry_date)}</dd>
+            <dt>{tr('Valid until')}</dt>
+            <dd className="font-medium text-slate-700 nums">{formatDate(asset.expiry_date, lang)}</dd>
           </div>
         )}
         {asset.conflict_group && (
           <div className="flex gap-1.5">
-            <dt>Conflict group</dt>
+            <dt>{tr('Conflict group')}</dt>
             <dd className="font-medium text-slate-700">{asset.conflict_group}</dd>
           </div>
         )}
         <div className="flex gap-1.5">
-          <dt>Reference</dt>
+          <dt>{tr('Reference')}</dt>
           <dd className="font-mono text-slate-600">{asset.id}</dd>
         </div>
         <div className="flex gap-1.5 ms-auto">
-          <dt className="sr-only">Drafting use</dt>
+          <dt className="sr-only">{tr('Drafting use')}</dt>
           <dd className={usable ? 'text-emerald-700 font-medium' : 'text-slate-500'}>
-            {usable ? 'Available to drafting' : 'Not used in drafting'}
+            {usable ? tr('Available to drafting') : tr('Not used in drafting')}
           </dd>
         </div>
       </dl>
@@ -178,6 +180,7 @@ export function KnowledgeClient({
   session: SessionContext;
   initialAssets: KnowledgeAssetRow[];
 }) {
+  const { tr } = useI18n();
   const toast = useToast();
   const [assets, setAssets] = useState<KnowledgeAssetRow[]>(initialAssets);
   const [showNew, setShowNew] = useState(false);
@@ -226,13 +229,13 @@ export function KnowledgeClient({
     try {
       const res = await fetch('/api/knowledge');
       if (!res.ok) {
-        toast.error('The change was saved, but the list could not be refreshed. Reload the page.');
+        toast.error(tr('The change was saved, but the list could not be refreshed. Reload the page.'));
         return;
       }
       const d = await readJson(res);
       setAssets((d.assets as KnowledgeAssetRow[] | undefined) ?? []);
     } catch {
-      toast.error('The change was saved, but the list could not be refreshed. Reload the page.');
+      toast.error(tr('The change was saved, but the list could not be refreshed. Reload the page.'));
     }
   }
 
@@ -272,7 +275,7 @@ export function KnowledgeClient({
         }),
       });
       if (!res.ok) {
-        setFormError(apiErrorText(await readJson(res), 'We couldn’t save the asset. Check the details and try again.'));
+        setFormError(apiErrorText(await readJson(res), tr('We couldn’t save the asset. Check the details and try again.')));
         return;
       }
       setTitle('');
@@ -281,10 +284,10 @@ export function KnowledgeClient({
       setContent('');
       setSourceProvenance('');
       setShowNew(false);
-      toast.success('Asset saved as a draft. A reviewer must approve it before drafting can use it.');
+      toast.success(tr('Asset saved as a draft. A reviewer must approve it before drafting can use it.'));
       await refresh();
     } catch {
-      setFormError('We couldn’t reach the server. Check your connection and try again.');
+      setFormError(tr('We couldn’t reach the server. Check your connection and try again.'));
     } finally {
       setSaving(false);
     }
@@ -299,17 +302,17 @@ export function KnowledgeClient({
         body: JSON.stringify({ lifecycleStatus }),
       });
       if (!res.ok) {
-        toast.error(apiErrorText(await readJson(res), `We couldn’t update “${asset.title}”.`));
+        toast.error(apiErrorText(await readJson(res), tr('We couldn’t update “{0}”.', asset.title)));
         return;
       }
       toast.success(
         lifecycleStatus === 'approved'
-          ? `“${asset.title}” is approved and available to drafting.`
-          : `“${asset.title}” is retired and no longer used in drafting.`
+          ? tr('“{0}” is approved and available to drafting.', asset.title)
+          : tr('“{0}” is retired and no longer used in drafting.', asset.title)
       );
       await refresh();
     } catch {
-      toast.error('We couldn’t reach the server. Check your connection and try again.');
+      toast.error(tr('We couldn’t reach the server. Check your connection and try again.'));
     } finally {
       setBusyId(null);
       setRetireTarget(null);
@@ -320,16 +323,15 @@ export function KnowledgeClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="eyebrow">Library</p>
-          <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">Knowledge library</h1>
+          <p className="eyebrow">{tr('Library')}</p>
+          <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">{tr('Knowledge library')}</h1>
           <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">
-            Reusable evidence for proposals: capabilities, delivery methods, past work, standard answers. Drafting
-            only uses assets that are approved and not expired.
+            {tr('Reusable evidence for proposals: capabilities, delivery methods, past work, standard answers. Drafting only uses assets that are approved and not expired.')}
           </p>
         </div>
         {canWrite && (
           <Button variant="primary" onClick={openNew} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
-            Add evidence
+            {tr('Add evidence')}
           </Button>
         )}
       </div>
@@ -337,28 +339,28 @@ export function KnowledgeClient({
       {counts.pending > 0 && canApprove && (
         <Alert
           tone="warning"
-          title={`${counts.pending} ${counts.pending === 1 ? 'asset is' : 'assets are'} waiting for approval`}
+          title={tr('{0, plural, one {# asset is} other {# assets are}} waiting for approval', counts.pending)}
           action={
             <Button size="sm" onClick={() => setFilter('pending')}>
-              Review
+              {tr('Review')}
             </Button>
           }
         >
-          Drafting cannot cite them until a reviewer approves them.
+          {tr('Drafting cannot cite them until a reviewer approves them.')}
         </Alert>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented<Filter>
-          label="Filter assets by status"
+          label={tr('Filter assets by status')}
           size="sm"
           value={filter}
           onChange={setFilter}
           options={[
-            { key: 'all', label: `All (${assets.length})` },
-            { key: 'approved', label: `Approved (${counts.approved})` },
-            { key: 'pending', label: `Awaiting approval (${counts.pending})` },
-            { key: 'retired', label: `Retired (${counts.retired})` },
+            { key: 'all', label: tr('All ({0})', assets.length) },
+            { key: 'approved', label: tr('Approved ({0})', counts.approved) },
+            { key: 'pending', label: tr('Awaiting approval ({0})', counts.pending) },
+            { key: 'retired', label: tr('Retired ({0})', counts.retired) },
           ]}
           className="max-w-full overflow-x-auto"
         />
@@ -371,8 +373,8 @@ export function KnowledgeClient({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search title, text, tag or source"
-            aria-label="Search knowledge assets"
+            placeholder={tr('Search title, text, tag or source')}
+            aria-label={tr('Search knowledge assets')}
             className="block w-full h-9 rounded-control border border-line-strong bg-surface ps-9 pe-3 text-sm placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25"
           />
         </div>
@@ -381,16 +383,16 @@ export function KnowledgeClient({
       {assets.length === 0 ? (
         <EmptyState
           icon={<BookOpenCheck className="w-5 h-5" aria-hidden="true" />}
-          title="The library is empty"
+          title={tr('The library is empty')}
           description={
             canWrite
-              ? 'Add the evidence your proposals rely on. Once a reviewer approves an asset, drafts can cite it with a traceable reference.'
-              : 'Assets appear here once a bid owner or contributor adds them.'
+              ? tr('Add the evidence your proposals rely on. Once a reviewer approves an asset, drafts can cite it with a traceable reference.')
+              : tr('Assets appear here once a bid owner or contributor adds them.')
           }
           action={
             canWrite ? (
               <Button variant="primary" onClick={openNew} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
-                Add the first asset
+                {tr('Add the first asset')}
               </Button>
             ) : undefined
           }
@@ -399,8 +401,8 @@ export function KnowledgeClient({
         <EmptyState
           compact
           icon={filter === 'pending' ? <Clock className="w-5 h-5" aria-hidden="true" /> : <Search className="w-5 h-5" aria-hidden="true" />}
-          title={filter === 'pending' && !query ? 'Nothing is waiting for approval' : 'No assets match'}
-          description={filter === 'pending' && !query ? undefined : 'Try a different search term or clear the filter.'}
+          title={filter === 'pending' && !query ? tr('Nothing is waiting for approval') : tr('No assets match')}
+          description={filter === 'pending' && !query ? undefined : tr('Try a different search term or clear the filter.')}
           action={
             <Button
               size="sm"
@@ -409,7 +411,7 @@ export function KnowledgeClient({
                 setFilter('all');
               }}
             >
-              Show all assets
+              {tr('Show all assets')}
             </Button>
           }
         />
@@ -431,32 +433,31 @@ export function KnowledgeClient({
 
       <ConfirmDialog
         open={retireTarget !== null}
-        title="Retire this asset?"
-        confirmLabel="Retire asset"
+        title={tr('Retire this asset?')}
+        confirmLabel={tr('Retire asset')}
         tone="danger"
         busy={busyId !== null}
         onCancel={() => setRetireTarget(null)}
         onConfirm={() => retireTarget && transitionStatus(retireTarget, 'retired')}
       >
         <p>
-          <strong dir="auto">{retireTarget?.title}</strong> will no longer be available to drafting. Sections that
-          already cite it keep their text, but the next draft run will not use it.
+          <strong dir="auto">{retireTarget?.title}</strong> {tr('will no longer be available to drafting. Sections that already cite it keep their text, but the next draft run will not use it.')}
         </p>
       </ConfirmDialog>
 
       <Dialog
         open={showNew}
         onClose={() => !saving && setShowNew(false)}
-        title="Add evidence"
-        description="New assets start as drafts. A reviewer approves them before drafting can cite them."
+        title={tr('Add evidence')}
+        description={tr('New assets start as drafts. A reviewer approves them before drafting can cite them.')}
         size="lg"
         footer={
           <>
             <Button onClick={() => setShowNew(false)} disabled={saving}>
-              Cancel
+              {tr('Cancel')}
             </Button>
             <Button type="submit" form="new-asset-form" variant="primary" loading={saving}>
-              Save as draft
+              {tr('Save as draft')}
             </Button>
           </>
         }
@@ -469,52 +470,52 @@ export function KnowledgeClient({
           )}
           <TextField
             wrapperClassName="sm:col-span-2"
-            label="Title"
+            label={tr('Title')}
             required
             dir="auto"
             value={title}
             error={fieldErrors.title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Cloud landing zone reference architecture"
+            placeholder={tr('Cloud landing zone reference architecture')}
           />
           <TextField
-            label="Category"
+            label={tr('Category')}
             required
             value={category}
             error={fieldErrors.category}
             onChange={(e) => setCategory(e.target.value)}
-            placeholder="Architecture"
+            placeholder={tr('Architecture')}
           />
           <TextField
-            label="Valid until"
+            label={tr('Valid until')}
             type="date"
             value={expiryDate}
             onChange={(e) => setExpiryDate(e.target.value)}
-            hint="After this date the asset is no longer used in drafting."
+            hint={tr('After this date the asset is no longer used in drafting.')}
           />
           <TextField
             wrapperClassName="sm:col-span-2"
-            label="Source"
+            label={tr('Source')}
             required
             dir="auto"
             value={sourceProvenance}
             error={fieldErrors.source}
             onChange={(e) => setSourceProvenance(e.target.value)}
-            placeholder="PMO delivery standard v2.1, section 4"
-            hint="Where a reviewer can verify this text."
+            placeholder={tr('PMO delivery standard v2.1, section 4')}
+            hint={tr('Where a reviewer can verify this text.')}
           />
           <TextField
             wrapperClassName="sm:col-span-2"
-            label="Tags"
+            label={tr('Tags')}
             value={tagsText}
             error={fieldErrors.tags}
             onChange={(e) => setTagsText(e.target.value)}
-            placeholder="cloud, integration, security"
-            hint="Separate tags with commas. Tags help match evidence to requirements."
+            placeholder={tr('cloud, integration, security')}
+            hint={tr('Separate tags with commas. Tags help match evidence to requirements.')}
           />
           <TextAreaField
             wrapperClassName="sm:col-span-2"
-            label="Evidence text"
+            label={tr('Evidence text')}
             required
             rows={6}
             dir="auto"
@@ -522,7 +523,7 @@ export function KnowledgeClient({
             value={content}
             error={fieldErrors.content}
             onChange={(e) => setContent(e.target.value)}
-            hint="State only what your company can substantiate. This text may be quoted in proposals."
+            hint={tr('State only what your company can substantiate. This text may be quoted in proposals.')}
           />
         </form>
       </Dialog>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, Building2, ChevronDown, FlaskConical, Languages, LogOut, Moon, Settings2, ShieldCheck, Sun } from 'lucide-react';
 import { ARABIC_UI_ENABLED, I18nProvider, useI18n } from '@/lib/i18n';
+import { ARABIC_REVIEW_STATUS } from '@/lib/i18n/ar-catalogue';
 import { DEFAULT_THEME, applyTheme, resolveTheme, type Theme } from '@/lib/theme';
 import type { SessionContext } from '@/lib/types';
 import { BrandMark } from './ui/BrandMark';
@@ -43,6 +44,7 @@ function AppShellInner({
   session: SessionContext;
   children: React.ReactNode;
 }) {
+  const { tr } = useI18n();
   const pathname = usePathname();
   const router = useRouter();
   const { lang, dir, t, toggleLanguage } = useI18n();
@@ -77,7 +79,7 @@ function AppShellInner({
     try {
       const res = await fetch('/api/auth/logout', { method: 'POST' });
       if (!res.ok) {
-        setSignOutError(lang === 'ar' ? 'فشل تسجيل الخروج. حاول مرة أخرى.' : 'Sign-out failed. Try again.');
+        setSignOutError(lang === 'ar' ? 'فشل تسجيل الخروج. حاول مرة أخرى.' : tr('Sign-out failed. Try again.'));
         return;
       }
       router.push('/login');
@@ -86,7 +88,7 @@ function AppShellInner({
       setSignOutError(
         lang === 'ar'
           ? 'فشل تسجيل الخروج: لا يوجد اتصال بالخادم.'
-          : 'Sign-out failed: no connection to the server.'
+          : tr('Sign-out failed: no connection to the server.')
       );
     } finally {
       setSigningOut(false);
@@ -121,8 +123,7 @@ function AppShellInner({
             <p className="max-w-[90rem] mx-auto flex items-center justify-center gap-2 text-center">
               <FlaskConical className="w-3.5 h-3.5 shrink-0 text-amber-600" aria-hidden="true" />
               <span>
-                <strong className="font-semibold">Demo workspace.</strong> Fictional sample data. Nothing here is
-                legal advice or a compliance certification.
+                <strong className="font-semibold">{tr('Demo workspace.')}</strong> {tr('Fictional sample data. Nothing here is legal advice or a compliance certification.')}
               </span>
             </p>
           </div>
@@ -146,13 +147,13 @@ function AppShellInner({
             <div className="flex items-center gap-2 sm:gap-3">
               <span className="hidden md:inline-flex items-center gap-2 h-8 px-3 rounded-full text-xs border border-line bg-surface/60 text-slate-600">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                <span>{humanize(session.role)}</span>
+                <span>{tr(humanize(session.role))}</span>
               </span>
 
               <button
                 type="button"
                 onClick={toggleTheme}
-                aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+                aria-label={dark ? tr('Switch to light theme') : tr('Switch to dark theme')}
                 aria-pressed={dark}
                 className={cx(chip, 'w-8')}
               >
@@ -242,6 +243,12 @@ function AppShellInner({
           </div>
         )}
 
+        {rtl && ARABIC_REVIEW_STATUS === 'machine' && (
+          <p role="note" className="border-b border-line bg-amber-50 px-4 py-1.5 text-xs text-amber-900 text-center">
+            {tr('The Arabic wording on these screens was machine-translated and is waiting for review by a native speaker.')}
+          </p>
+        )}
+
         <main id="main-content" className="flex-1 w-full max-w-[90rem] mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-16">
           {children}
         </main>
@@ -249,10 +256,9 @@ function AppShellInner({
         <footer className="border-t border-line bg-canvas/60">
           <div className="max-w-[90rem] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">
-              Drafts, estimates and checks are prepared for human review. Tax, legal and procurement defaults require
-              authorized review before use.
+              {tr('Drafts, estimates and checks are prepared for human review. Tax, legal and procurement defaults require authorized review before use.')}
             </p>
-            <span className="text-xs font-medium text-slate-500">BidForge AI</span>
+            <span className="text-xs font-medium text-slate-500">{tr('BidForge AI')}</span>
           </div>
         </footer>
       </div>
