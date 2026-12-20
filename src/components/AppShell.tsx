@@ -136,7 +136,7 @@ function AppShellInner({
                 <BrandMark />
                 <div className="flex flex-col leading-tight">
                   <span className="font-display font-semibold tracking-tight text-base text-slate-900">
-                    {tr('BidForge')} <span className="text-brand-700">{tr('AI')}</span>
+                    BidForge <span className="text-brand-700">AI</span>
                   </span>
                   <span className="text-[11px] text-slate-500">{t.nav.brandSubtitle}</span>
                 </div>

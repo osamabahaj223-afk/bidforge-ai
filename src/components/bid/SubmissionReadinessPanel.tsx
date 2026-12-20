@@ -211,7 +211,7 @@ function ItemRow({
             )}
           </div>
           {(blocker ?? warning) && (
-            <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{(blocker ?? warning)!.message}</p>
+            <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{tr((blocker ?? warning)!.message)}</p>
           )}
         </div>
         <Button
@@ -608,7 +608,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
 
       <TermsTable terms={r.terms} />
 
-      <Alert tone="info">{r.disclaimer}</Alert>
+      <Alert tone="info">{tr(r.disclaimer)}</Alert>
     </Card>
   );
 }

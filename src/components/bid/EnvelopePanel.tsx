@@ -177,7 +177,7 @@ function DocumentRow({
             )}
           </div>
           {(blocker ?? warning) && (
-            <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{(blocker ?? warning)!.message}</p>
+            <p className={`mt-1.5 text-xs font-medium ${blocker ? 'text-red-700' : 'text-amber-700'}`}>{tr((blocker ?? warning)!.message)}</p>
           )}
         </div>
         <Button
@@ -499,7 +499,7 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
       </ul>
 
       <RulesList result={r} />
-      <Alert tone="info">{r.disclaimer}</Alert>
+      <Alert tone="info">{tr(r.disclaimer)}</Alert>
     </Card>
   );
 }
@@ -580,7 +580,7 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
                   {v.counts.warnings > 0 && <Badge tone="warning">{v.counts.warnings} {tr('to check')}</Badge>}
                 </div>
                 {v.issues.find((i) => i.severity === 'blocker') && (
-                  <p className="mt-1.5 text-xs font-medium text-red-700">{v.issues.find((i) => i.severity === 'blocker')!.message}</p>
+                  <p className="mt-1.5 text-xs font-medium text-red-700">{tr(v.issues.find((i) => i.severity === 'blocker')!.message)}</p>
                 )}
               </div>
             );

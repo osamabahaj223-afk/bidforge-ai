@@ -108,3 +108,18 @@ describe('screen text goes through tr()', () => {
     }
   });
 });
+
+describe('server text shown on the restored screens', () => {
+  it('has Arabic for the readiness and envelope notes', async () => {
+    const { makeTr } = await import('@/lib/i18n/translate');
+    const { DISCLAIMER } = await import('@/lib/saudi-tender/catalogue');
+    const { ENVELOPE_DISCLAIMER } = await import('@/lib/gulf-tender/envelopes');
+    const { ENVELOPE_MODE_TEXT } = await import('@/lib/gulf-tender/countries');
+    const ar = makeTr('ar');
+    for (const text of [DISCLAIMER, ENVELOPE_DISCLAIMER, ...Object.values(ENVELOPE_MODE_TEXT)]) {
+      expect(ar(text)).not.toBe(text);
+      expect(ar(text)).toMatch(/[\u0600-\u06FF]/);
+    }
+    expect(ar('Social insurance (GOSI) certificate is not ready yet.')).toMatch(/غير جاهز/);
+  });
+});

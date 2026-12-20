@@ -266,7 +266,7 @@ export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
 
   return (
     <div className="space-y-2">
-      <div role="tablist" aria-label={tr('Bid workflow')} className="-mx-4 px-4 flex gap-2 overflow-x-auto pb-1 snap-x">
+      <div role="tablist" aria-label={tr('Bid workflow')} className="relative -mx-4 px-4 flex gap-2 overflow-x-auto pb-1 snap-x">
         {steps.map((s, i) => {
           const active = ws.step === s.key;
           return (
