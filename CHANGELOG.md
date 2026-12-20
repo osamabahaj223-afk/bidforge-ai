@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+- Multi-agent mode: the three agents now work on the task at the same time and discuss it instead of taking
+  turns. Each first says what it found and what it needs from the others, then answers the points addressed
+  to it (for example the Compliance Reviewer takes up the high-risk clauses the Tender Analyst found, and the
+  Proposal Writer says which sections will answer the open mandatory requirements), and they finish with the
+  next steps they agree on. Each then proposes its part for a person to accept or skip, as before. With a
+  model connected, the model may reword each reply; its wording is kept only if it passes the usual checks
+  and names no requirement the server's reply did not. The discussion shows live in the activity box
+  ("Discussion" filter) and in the Agent discussion tab. The bid's "Run pipeline" button uses the same mode.
+
 ### Added
 - AI dashboard (`/ai`, linked from the header): an admin can save the workspace's own OpenAI, Anthropic
   Claude or Google Gemini API key. The key is encrypted at rest (AES-256-GCM, bound to the workspace),

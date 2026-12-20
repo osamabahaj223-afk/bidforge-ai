@@ -391,6 +391,7 @@ export function AiDashboardClient({
   const [modelNote, setModelNote] = useState<string | null>(null);
   const [model, setModel] = useState(RULES_MODEL_ID);
   const [working, setWorking] = useState<PipelineAgentKey | null>(null);
+  const [together, setTogether] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -437,12 +438,12 @@ export function AiDashboardClient({
     setModel((current) => (models.some((m) => m.id === current) && current !== RULES_MODEL_ID ? current : (models.find((m) => m.id !== RULES_MODEL_ID)?.id ?? RULES_MODEL_ID)));
   }, [models]);
 
-  // While an agent works, read the run again every 1.5 seconds so its steps appear as they happen.
+  // While the agents work, read the run again every 1.5 seconds so their steps appear as they happen.
   useEffect(() => {
-    if (!working || !bidId) return;
+    if ((!working && !together) || !bidId) return;
     const timer = setInterval(() => void load(bidId, true), 1500);
     return () => clearInterval(timer);
-  }, [working, bidId, load]);
+  }, [working, together, bidId, load]);
 
   async function post(url: string, body: unknown): Promise<PipelineRunView | null> {
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -457,26 +458,23 @@ export function AiDashboardClient({
     return json.run;
   }
 
-  const open = run?.status === 'in_progress' ? run.agents.filter((a) => a.status === 'idle' || a.status === 'failed') : [];
-  const continuing = run?.status === 'in_progress' && open.length > 0;
+  // A run nobody has worked on yet can be used as it is; otherwise the agents get a fresh run.
+  const fresh = run?.status === 'in_progress' && run.agents.every((a) => a.status === 'idle' || a.status === 'failed');
 
-  async function runAll() {
+  async function runTogether() {
     if (!bidId) return;
     setBusy(true);
     setError(null);
     try {
-      let r: PipelineRunView | null = continuing ? run : await post(`/api/bids/${bidId}/pipeline`, {});
-      for (const key of PIPELINE_AGENT_KEYS) {
-        if (!r) return;
-        const a = r.agents.find((x) => x.key === key);
-        if (a && a.status !== 'idle' && a.status !== 'failed') continue;
-        runIdRef.current = r.id;
-        setWorking(key);
-        r = await post(`/api/bids/${bidId}/pipeline/${r.id}/agents/${key}`, { action: 'run', model });
-      }
+      const r: PipelineRunView | null = fresh ? run : await post(`/api/bids/${bidId}/pipeline`, {});
+      if (!r) return;
+      runIdRef.current = r.id;
+      setTogether(true);
+      await post(`/api/bids/${bidId}/pipeline/${r.id}/discuss`, { model });
     } catch {
-      setError(tr('The agent could not continue. Check your connection and try again.'));
+      setError(tr('The agents could not continue. Check your connection and try again.'));
     } finally {
+      setTogether(false);
       setWorking(null);
       setBusy(false);
     }
@@ -531,7 +529,7 @@ export function AiDashboardClient({
               <ArabicTitle>وضع الوكلاء المتعددين</ArabicTitle>
             </>
           }
-          description={tr('The Tender Analyst, the Proposal Writer and the Compliance Reviewer work in turn and pass notes to each other. Each one only proposes: nothing is saved until a person accepts it, and they never submit, send or change prices.')}
+          description={tr('The Tender Analyst, the Proposal Writer and the Compliance Reviewer work on the task at the same time, then discuss: each says what it found, answers the others’ points, and they agree the next steps. Each one only proposes: nothing is saved until a person accepts it, and they never submit, send or change prices.')}
         />
 
         {bids.length === 0 ? (
@@ -555,8 +553,8 @@ export function AiDashboardClient({
               </SelectField>
               <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-1">
                 {canRun && (
-                  <Button variant="primary" loading={busy && working !== null} disabled={busy || loading || !bidId} onClick={() => void runAll()} icon={<Play className="w-4 h-4" aria-hidden="true" />}>
-                    {busy ? tr('Run the three agents') : continuing ? tr('Continue the run') : run?.status === 'in_progress' ? tr('Start a new run') : tr('Run the three agents')}
+                  <Button variant="primary" loading={together} disabled={busy || loading || !bidId} onClick={() => void runTogether()} icon={<Play className="w-4 h-4" aria-hidden="true" />}>
+                    {tr('Run the three agents together')}
                   </Button>
                 )}
                 {canRun && run?.status === 'in_progress' && (
@@ -574,7 +572,7 @@ export function AiDashboardClient({
               {PIPELINE_AGENT_KEYS.map((k, idx) => {
                 const a = agentOf(k);
                 const status = a?.status ?? 'idle';
-                const isWorking = working === k;
+                const isWorking = working === k || (together && (!a || a.status === 'idle'));
                 return (
                   <React.Fragment key={k}>
                     <li
@@ -624,7 +622,12 @@ export function AiDashboardClient({
             {run?.status === 'completed' && <p className="text-sm text-emerald-700">{tr('All three agents are done for this run.')}</p>}
             {run?.status === 'cancelled' && <p className="text-sm text-slate-600">{tr('This run was stopped. Start a new run to go again.')}</p>}
 
-            <AgentActivityBox events={run?.activity ?? []} working={working} live={busy} />
+            <AgentActivityBox
+              events={run?.activity ?? []}
+              working={working}
+              workingText={together ? tr('The three agents are working and discussing…') : null}
+              live={busy}
+            />
           </>
         )}
       </Card>

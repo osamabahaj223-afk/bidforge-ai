@@ -706,6 +706,31 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The run is already finished }
+  /api/bids/{id}/pipeline/{runId}/discuss:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Drafting]
+      summary: The three agents work on the run together and discuss before each proposes
+      description: |
+        All three agents work at the same time, post what they found, answer the points addressed to them
+        and agree next steps; each then proposes its part (status `proposed`). Nothing is saved to the bid.
+        Only for a run where no agent has worked yet. With a model, replies may be model-worded after checks.
+      x-permission: bid:write
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model: { type: string, description: '`rules` or an id returned by GET /pipeline' }
+      responses:
+        '200': { description: '`{ run }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The agents already worked in this run, or the run is finished }
   /api/bids/{id}/pipeline/{runId}/agents/{agent}:
     parameters:
       - $ref: '#/components/parameters/BidId'
