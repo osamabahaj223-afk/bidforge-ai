@@ -518,42 +518,43 @@ pres.addSection({ title: 'Plan' });
 const RAISE = {
   amount: 'USD 1.1M', instrument: 'Pre-seed', runway: '18 months',
   split: [
-    ['33%', 'Product and upgrades', 'Developers, designer, user testing, tools', '$366k'],
-    ['23%', 'Sales and pilots', 'Sales lead, bid specialist, travel, demos', '$250k'],
-    ['15%', 'Marketing', 'Marketing manager, ads, content, events', '$167k'],
+    ['33%', 'Product and upgrades', 'Developers, designer, user testing, tools', '$369k'],
+    ['23%', 'Sales and pilots', 'Sales lead, bid specialist, travel, demos', '$252k'],
+    ['15%', 'Marketing', 'Marketing manager, ads, content, events', '$168k'],
     ['11%', 'Saudi hosting and security', 'KSA hosting, PDPL review, advisor', '$117k'],
-    ['9%', 'Founder and running costs', 'Founder salary, setup, legal', '$95k'],
-    ['9%', 'Buffer', 'For delays and surprises', '$99k'],
+    ['9%', 'Founder and running costs', 'Founder salary, setup, legal', '$96k'],
+    ['9%', 'Buffer', 'For delays and surprises', '$100k'],
   ],
 };
 // Employer costs (estimates, 20 December 2026). Package = basic + housing (25% of basic) + transport (10%).
 // GOSI on basic + housing: Saudi new joiners 12.75% from July 2026, expats 2%. End of service: half a month a year.
-// Medical insurance per person per year; family cover for the dependents listed. Expats: iqama SAR 650 a year,
-// work permit licence SAR 100 a year and the work permit levy SAR 800 a month (dependents' levy not included).
-const COST = { housing: 0.25, transport: 0.10, gosiSaudi: 0.1275, gosiExpat: 0.02, gosiCap: 45000, medical: 3000, dependent: 2500, iqama: 650, permitLicence: 100, levy: 800 };
-// [role, focus, monthly package SAR, nationality (assumed), dependents covered, full-time]
+// Medical insurance per employee a year; spouse SAR 5,000 (owner's figure) and SAR 2,500 a child a year. Expats: iqama
+// SAR 650 a year, work permit licence SAR 100 a year and levy SAR 800 a month, SAR 10,350 a year in all
+// (dependents' levy not included).
+const COST = { housing: 0.25, transport: 0.10, gosiSaudi: 0.1275, gosiExpat: 0.02, gosiCap: 45000, medical: 3000, spouse: 5000, child: 2500, iqama: 650, permitLicence: 100, levy: 800 };
+// [role, focus, monthly package SAR, nationality (assumed), [spouse covered 1/0, children], full-time]
 const HIRES = [
-  ['Senior full-stack engineer', 'Etimad intake, SSO, OCR, the AI agent', 25000, 'Expat', 3, true],
-  ['Full-stack developer', 'Upgrades, Arabic screens, integrations', 17000, 'Expat', 3, true],
-  ['UX/UI designer', 'An easier, Arabic-first bid workspace', 12000, 'Expat', 3, true],
-  ['Marketing manager', 'Brand, content, events, leads', 13000, 'Saudi', 3, true],
-  ['Sales and partnerships lead', 'Design partners, pilots to paid plans', 20000, 'Saudi', 3, true],
-  ['Saudi bid and procurement specialist', 'Gulf rules, onboarding pilot users', 18000, 'Saudi', 3, true],
-  ['Security and PDPL advisor (part-time)', 'PDPL and NCA review', 8000, 'Contract', 0, false],
+  ['Senior full-stack engineer', 'Etimad intake, SSO, OCR, the AI agent', 25000, 'Expat', [1, 2], true],
+  ['Full-stack developer', 'Upgrades, Arabic screens, integrations', 17000, 'Expat', [1, 2], true],
+  ['UX/UI designer', 'An easier, Arabic-first bid workspace', 12000, 'Expat', [1, 2], true],
+  ['Marketing manager', 'Brand, content, events, leads', 13000, 'Saudi', [1, 2], true],
+  ['Sales and partnerships lead', 'Design partners, pilots to paid plans', 20000, 'Saudi', [1, 2], true],
+  ['Saudi bid and procurement specialist', 'Gulf rules, onboarding pilot users', 18000, 'Saudi', [1, 2], true],
+  ['Security and PDPL advisor (part-time)', 'PDPL and NCA review', 8000, 'Contract', [0, 0], false],
 ];
-const FOUNDER = ['Founder', 'Product, raise and design partners', 15000, 'Not set', 3, true];
+const FOUNDER = ['Founder', 'Product, raise and design partners', 15000, 'Not set', [1, 2], true];
 const SAR_PER_USD = 3.75;
 const MONTHS = 18;
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 // Monthly employer cost in SAR, split into its parts.
 function costSAR(h) {
-  const [, , pkg, nat, deps, ft] = h;
+  const [, , pkg, nat, [spouse, kids], ft] = h;
   if (!ft) return { pkg, gosi: 0, eos: 0, insurance: 0, iqama: 0, total: pkg };
   const basic = pkg / (1 + COST.housing + COST.transport);
   const wage = Math.min(basic * (1 + COST.housing), COST.gosiCap);
   const gosi = wage * (nat === 'Saudi' ? COST.gosiSaudi : nat === 'Expat' ? COST.gosiExpat : 0);
   const eos = pkg / 24;
-  const insurance = (COST.medical + deps * COST.dependent) / 12;
+  const insurance = (COST.medical + spouse * COST.spouse + kids * COST.child) / 12;
   const iqama = nat === 'Expat' ? (COST.iqama + COST.permitLicence) / 12 + COST.levy : 0;
   return { pkg, gosi, eos, insurance, iqama, total: pkg + gosi + eos + insurance + iqama };
 }
@@ -612,7 +613,7 @@ pres.addSection({ title: 'The ask' });
 }
 {
   const s = content('The ask', 'Hiring plan', 'Packages and full cost over 18 months',
-    'Package is the full monthly Saudi package (basic, housing and transport). Insurance is medical cover for the employee plus family cover for a spouse and two children (Category B estimates: SAR 3,000 a person and SAR 2,500 a dependent a year). Iqama is for expat hires: iqama SAR 650 a year, work permit licence SAR 100 a year and work permit levy SAR 800 a month; the SAR 400 a month dependents levy is left to the employee and not included. Cost also adds GOSI (Saudi new joiners 12.75%, expats 2%, on basic plus housing) and end-of-service pay (half a month a year). Nationalities are planning assumptions; the founder line has no GOSI or iqama until set. USD at the fixed rate of 3.75 SAR. Estimates read on 20 December 2026; adjust to real offers and insurer quotes.');
+    'Package is the full monthly Saudi package (basic, housing and transport). Insurance is medical cover for the employee (SAR 3,000 a year, Category B estimate) plus family cover for a spouse (SAR 5,000 a year) and two children (SAR 2,500 each). Iqama is for expat hires: iqama SAR 650 a year, work permit licence SAR 100 a year and work permit levy SAR 800 a month, SAR 10,350 a year in all; the SAR 400 a month dependents levy is left to the employee and not included. Cost also adds GOSI (Saudi new joiners 12.75%, expats 2%, on basic plus housing) and end-of-service pay (half a month a year). Nationalities are planning assumptions; the founder line has no GOSI or iqama until set. USD at the fixed rate of 3.75 SAR. Estimates read on 20 December 2026; adjust to real offers and insurer quotes. Possible savings not counted: the HRSD expat levy waiver for firms of 9 or fewer with a Saudi owner working in the business (2 to 4 expats, extended in February 2024 for 3 years), Monsha\'at Estrdad refunds of government fees and up to 80% of expat levies for firms started in 2024 to 2026 (register by the end of 2026), and HRDF support of about 30% of a Saudi hire\'s wage between SAR 4,000 and 15,000 for up to 24 months.');
   const head = ['Role', 'Hire', 'Package (SAR)', 'Insurance + family (SAR)', 'Iqama + permit (SAR)', 'Cost / month (USD)', `${MONTHS} months (USD)`];
   const all = [...HIRES, FOUNDER];
   const rows = all.map((h) => { const c = costSAR(h); return [h[0], h[3], fmt(c.pkg), c.insurance ? fmt(c.insurance) : '-', c.iqama ? fmt(c.iqama) : '-', fmt(usdMonth(h)), fmt(usdMonth(h) * MONTHS)]; });
@@ -624,7 +625,7 @@ pres.addSection({ title: 'The ask' });
     rows.map((r, k) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || k === last, color: i === 0 || k === last ? HEX.dk1 : HEX.dk2, fill: { color: k === last ? HEX.accent6 : HEX.lt2 }, fontSize: 11.5, align: i > 1 ? 'right' : 'left' } })))
   );
   s.addTable(tbl, { objectName: name('HiringPlan'), x: M, y: 1.8, w: W - 2 * M, colW: [3.35, 0.95, 1.45, 1.75, 1.6, 1.5, 1.53], rowH: 0.39, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.03, 0.1, 0.03, 0.1], valign: 'middle', fontFace: THEME.bodyFontFace });
-  text(s, `Cost per month also adds GOSI and end-of-service pay. Insurance covers each hire plus a spouse and two children; iqama and work permit apply to expat hires. The other USD ${(((totM * MONTHS + OTHER_USD) * (1 + BUFFER) - totM * MONTHS) / 1e6).toFixed(2)}M covers hosting, marketing spend, pilots, tools, legal and a buffer.`, { x: M, y: 5.95, w: W - 2 * M, h: 0.45, fontSize: 12, color: MUTED });
+  text(s, `Cost also adds GOSI and end-of-service pay. Insurance covers each hire, a spouse and two children; iqama (SAR 10,350 a year) applies to expat hires. The other USD ${(((totM * MONTHS + OTHER_USD) * (1 + BUFFER) - totM * MONTHS) / 1e6).toFixed(2)}M covers hosting, marketing, pilots, tools, legal and a buffer. Possible savings not counted: small-firm levy waiver, Monsha\'at Estrdad refunds, HRDF wage support.`, { x: M, y: 5.92, w: W - 2 * M, h: 0.55, fontSize: 11.5, color: MUTED });
   source(s, 'Estimates, 20 December 2026. Salaries: Levels.fyi, Payscale. GOSI: Social Insurance Law rates per PaySpace and AAP Tax Law. Insurance: market ranges for Category B cover. Iqama and levy: published 2026 fee guides.', 6.55);
 }
 

@@ -4,8 +4,10 @@
 
 ### Changed
 - Investor pitch deck: the hiring plan now shows each hire's full employer cost, with medical insurance,
-  family insurance (spouse and two children), iqama renewal and work permit fees for expat hires, GOSI by
-  nationality and end-of-service pay, in place of a flat 20%. The raise stays USD 1.1M; use of funds updated.
+  family insurance (spouse SAR 5,000 and SAR 2,500 a child a year), iqama renewal and work permit fees for
+  expat hires (SAR 10,350 a year), GOSI by nationality and end-of-service pay, in place of a flat 20%. The
+  raise stays USD 1.1M; use of funds updated. Possible savings (small-firm levy waiver, Monsha'at Estrdad
+  refunds, HRDF wage support) are listed but not counted.
 - Investor pitch deck: the pricing slide now shows a founding customer offer for the first 10 customers
   (free 30 to 60 day pilot, about 40% off the first year, Starter payable monthly at SAR 1,500).
 - Investor pitch deck redesigned in a light style: white slides, navy text, deep green and gold
