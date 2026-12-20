@@ -55,7 +55,8 @@ async function signIn(context, email) {
 }
 
 async function openStep(page, key) {
-  await page.locator(`#bid-tab-${key}`).click();
+  // Large screens show the step rail (#bid-tab-*), phones the row of step chips (#bid-chip-*).
+  await page.locator(`#bid-tab-${key}:visible, #bid-chip-${key}:visible`).first().click();
   await page.waitForTimeout(250);
 }
 

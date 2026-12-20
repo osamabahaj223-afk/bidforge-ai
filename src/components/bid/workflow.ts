@@ -1,6 +1,7 @@
 import type { DocType, ExportGate, StepKey, WorkspaceData } from './types';
 import { docTypeOf } from './types';
 import { makeTr, type TrFunction } from '@/lib/i18n/translate';
+import { classifyRequirement } from '@/lib/bid-agent/pipeline';
 
 export type StepState = 'todo' | 'attention' | 'done';
 
@@ -10,6 +11,22 @@ export interface StepInfo {
   state: StepState;
   /** One short line under the step label, e.g. "3 to review". */
   summary: string;
+}
+
+/**
+ * What the latest three-agent pipeline run says, reduced to the counts the step list needs.
+ * Null while the run is still loading: steps that depend on it then show no status at all,
+ * so a warning never appears before there is something to look at.
+ */
+export interface PipelineSignals {
+  /** Status of each agent in the latest run, or 'none' when no run exists yet. */
+  analyst: 'none' | 'idle' | 'proposed' | 'accepted' | 'skipped' | 'failed';
+  writer: 'none' | 'idle' | 'proposed' | 'accepted' | 'skipped' | 'failed';
+  reviewer: 'none' | 'idle' | 'proposed' | 'accepted' | 'skipped' | 'failed';
+  /** Counts from the Tender Analyst's proposed or accepted work. */
+  facts: number;
+  questions: number;
+  risks: number;
 }
 
 export interface NextAction {
@@ -32,6 +49,8 @@ export interface WorkflowSummary {
   next: NextAction;
   blockers: Blocker[];
   counts: {
+    /** Requirements the compliance matrix shows as partly covered or missing. */
+    matrixGaps: number;
     files: number;
     requirements: number;
     unreviewedMandatory: number;
@@ -112,7 +131,11 @@ export function isApprovalReason(reason: string): boolean {
 /** English unless the caller passes the screen's tr(), so the step list follows the chosen language. */
 const EN_TR: TrFunction = makeTr('en');
 
-export function summarizeWorkflow(data: WorkspaceData, tr: TrFunction = EN_TR): WorkflowSummary {
+export function summarizeWorkflow(
+  data: WorkspaceData,
+  tr: TrFunction = EN_TR,
+  pipeline: PipelineSignals | null = null
+): WorkflowSummary {
   const bid = data.bid;
   const files = (data.sourceFiles ?? []).filter((f) => !f.superseded_by);
   const reqs = data.requirements ?? [];
@@ -153,7 +176,19 @@ export function summarizeWorkflow(data: WorkspaceData, tr: TrFunction = EN_TR): 
   const techDrafted = techSections.filter((s) => !isEmpty(s)).length;
   const commDrafted = commSections.filter((s) => !isEmpty(s)).length;
 
-  const answered = reqs.filter((r) => (r.response_text ?? '').trim().length > 0 || r.review_status === 'not_applicable').length;
+  // The compliance step counts gaps the same way the compliance matrix screen shows them.
+  const draftedKeys = new Set(sections.filter((s) => !isEmpty(s)).map((s) => s.section_key));
+  const matrixGaps = reqs.filter(
+    (r) =>
+      classifyRequirement({
+        code: r.stable_code,
+        mandatory: Boolean(r.mandatory),
+        reviewStatus: r.review_status,
+        responseText: r.response_text ?? '',
+        mappedDocumentType: r.mapped_document_type ?? null,
+        sectionDrafted: r.mapped_section_key ? draftedKeys.has(r.mapped_section_key) : false,
+      }).kind !== 'addressed'
+  ).length;
   const steps: StepInfo[] = [
     {
       key: 'overview',
@@ -167,18 +202,8 @@ export function summarizeWorkflow(data: WorkspaceData, tr: TrFunction = EN_TR): 
       state: files.length > 0 ? 'done' : 'todo',
       summary: files.length > 0 ? tr('{0, plural, one {# file} other {# files}}', files.length) : tr('Upload tender'),
     },
-    {
-      key: 'agents',
-      label: tr('AI agent pipeline'),
-      state: 'todo',
-      summary: tr('{0, plural, one {# agent} other {# agents}}', 3),
-    },
-    {
-      key: 'analysis',
-      label: tr('Tender analysis'),
-      state: files.length === 0 ? 'todo' : 'attention',
-      summary: files.length === 0 ? tr('Upload first') : tr('Key facts & dates'),
-    },
+    agentsStep(pipeline, tr),
+    analysisStep(files.length, pipeline, tr),
     {
       key: 'requirements',
       label: tr('3. Requirements & Compliance'),
@@ -198,21 +223,16 @@ export function summarizeWorkflow(data: WorkspaceData, tr: TrFunction = EN_TR): 
     {
       key: 'compliance',
       label: tr('Compliance matrix'),
-      state: reqs.length === 0 ? 'todo' : answered === reqs.length ? 'done' : 'attention',
-      summary: reqs.length === 0 ? tr('None yet') : tr('{0} of {1} answered', answered, reqs.length),
+      state: reqs.length === 0 ? 'todo' : matrixGaps > 0 ? 'attention' : 'done',
+      summary:
+        reqs.length === 0
+          ? tr('None yet')
+          : matrixGaps > 0
+            ? tr('{0, plural, one {# gap} other {# gaps}} of {1}', matrixGaps, reqs.length)
+            : tr('All {0} addressed', reqs.length),
     },
-    {
-      key: 'clarifications',
-      label: tr('Clarifications'),
-      state: 'todo',
-      summary: tr('Questions to the buyer'),
-    },
-    {
-      key: 'epc',
-      label: tr('Risk register'),
-      state: 'todo',
-      summary: tr('Contract risks & EPC'),
-    },
+    clarificationsStep(files.length, pipeline, tr),
+    riskStep(files.length, pipeline, tr),
     {
       key: 'technical',
       label: tr('5. Technical Bid'),
@@ -340,6 +360,7 @@ export function summarizeWorkflow(data: WorkspaceData, tr: TrFunction = EN_TR): 
     next,
     blockers,
     counts: {
+      matrixGaps,
       files: files.length,
       requirements: reqs.length,
       unreviewedMandatory,
@@ -350,5 +371,87 @@ export function summarizeWorkflow(data: WorkspaceData, tr: TrFunction = EN_TR): 
       emptyByDoc,
       needsConfirmation,
     },
+  };
+}
+
+/*
+ * Steps fed by the three-agent pipeline. A step is marked "needs attention" only when there is
+ * something on its screen that the person can act on (work waiting for their decision, or an agent
+ * that failed). Before the pipeline has loaded, or before it has run, the step shows as not started.
+ */
+function agentsStep(p: PipelineSignals | null, tr: TrFunction): StepInfo {
+  const base = { key: 'agents' as const, label: tr('AI agent pipeline') };
+  if (!p || p.analyst === 'none') return { ...base, state: 'todo', summary: tr('Not run yet') };
+  const all = [p.analyst, p.writer, p.reviewer];
+  const waiting = all.filter((s) => s === 'proposed').length;
+  const failed = all.filter((s) => s === 'failed').length;
+  const decided = all.filter((s) => s === 'accepted' || s === 'skipped').length;
+  if (failed > 0) return { ...base, state: 'attention', summary: tr('{0, plural, one {# agent} other {# agents}} to re-run', failed) };
+  if (waiting > 0) return { ...base, state: 'attention', summary: tr('{0, plural, one {# proposal} other {# proposals}} to decide', waiting) };
+  if (decided === all.length) return { ...base, state: 'done', summary: tr('All 3 agents decided') };
+  return { ...base, state: 'todo', summary: tr('{0} of 3 agents run', decided) };
+}
+
+function analysisStep(files: number, p: PipelineSignals | null, tr: TrFunction): StepInfo {
+  const base = { key: 'analysis' as const, label: tr('Tender analysis') };
+  if (files === 0) return { ...base, state: 'todo', summary: tr('Upload first') };
+  if (!p || p.analyst === 'none' || p.analyst === 'idle' || p.analyst === 'skipped') {
+    return { ...base, state: 'todo', summary: tr('Not analysed yet') };
+  }
+  if (p.analyst === 'failed') return { ...base, state: 'attention', summary: tr('Analysis failed') };
+  if (p.analyst === 'proposed') {
+    return { ...base, state: 'attention', summary: tr('{0, plural, one {# fact} other {# facts}} to accept', p.facts) };
+  }
+  return { ...base, state: 'done', summary: tr('{0, plural, one {# key fact} other {# key facts}}', p.facts) };
+}
+
+function clarificationsStep(files: number, p: PipelineSignals | null, tr: TrFunction): StepInfo {
+  const base = { key: 'clarifications' as const, label: tr('Clarifications') };
+  if (files === 0 || !p || (p.analyst !== 'proposed' && p.analyst !== 'accepted')) {
+    return { ...base, state: 'todo', summary: tr('Questions to the buyer') };
+  }
+  return {
+    ...base,
+    state: 'done',
+    summary: p.questions > 0 ? tr('{0, plural, one {# question} other {# questions}} drafted', p.questions) : tr('No questions needed'),
+  };
+}
+
+function riskStep(files: number, p: PipelineSignals | null, tr: TrFunction): StepInfo {
+  const base = { key: 'epc' as const, label: tr('Risk register') };
+  if (files === 0 || !p || (p.analyst !== 'proposed' && p.analyst !== 'accepted')) {
+    return { ...base, state: 'todo', summary: tr('Contract risks & EPC') };
+  }
+  return {
+    ...base,
+    state: 'done',
+    summary: p.risks > 0 ? tr('{0, plural, one {# risk} other {# risks}} flagged', p.risks) : tr('No risks flagged'),
+  };
+}
+
+type AgentStatusOrNone = PipelineSignals['analyst'];
+
+/** Reduce the latest pipeline run to the counts the step list needs. Null until it has loaded. */
+export function pipelineSignalsOf(
+  run: {
+    agents: Array<{
+      key: string;
+      status: Exclude<AgentStatusOrNone, 'none'>;
+      output: { facts?: unknown[]; questions?: unknown[]; risks?: unknown[] } | null;
+    }>;
+  } | null,
+  loaded: boolean
+): PipelineSignals | null {
+  if (!loaded) return null;
+  const statusOf = (key: string): AgentStatusOrNone => run?.agents.find((a) => a.key === key)?.status ?? 'none';
+  const analyst = run?.agents.find((a) => a.key === 'tender_analyst');
+  const out = analyst && (analyst.status === 'proposed' || analyst.status === 'accepted') ? analyst.output : null;
+  return {
+    analyst: statusOf('tender_analyst'),
+    writer: statusOf('proposal_writer'),
+    reviewer: statusOf('compliance_reviewer'),
+    facts: out?.facts?.length ?? 0,
+    questions: out?.questions?.length ?? 0,
+    risks: out?.risks?.length ?? 0,
   };
 }

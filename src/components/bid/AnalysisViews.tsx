@@ -68,7 +68,30 @@ export function TenderAnalysisView({ ws, pipeline }: { ws: BidWorkspace; pipelin
           {(out.facts ?? []).length === 0 ? (
             <p className="text-sm text-slate-600">{tr('No key facts were found in the tender text.')}</p>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Phones: one card per fact, so the source excerpt has room to be read. */}
+              <ul className="md:hidden space-y-3">
+                {(out.facts ?? []).map((f) => {
+                  const dated = /^\d{4}-\d{2}-\d{2}$/.test(String(f.value)) ? formatDualDate(String(f.value), lang) : null;
+                  return (
+                    <li key={f.key} className="rounded-lg border border-line p-3 space-y-1.5">
+                      <p className="text-xs text-slate-500">{tr(f.label)}</p>
+                      <p className="text-sm font-semibold text-slate-900 nums">{dated ?? f.display}</p>
+                      <p className="text-xs text-slate-600">
+                        {tr('Saved on the bid')}: <span className="nums">{f.current ?? tr('Not saved')}</span>
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {f.evidence.fileName}{tr(', page')} {f.evidence.page}
+                        <span className="block italic" dir="auto">
+                          {f.evidence.excerpt}
+                        </span>
+                      </p>
+                      <Badge tone={f.confidence === 'high' ? 'success' : f.confidence === 'medium' ? 'warning' : 'neutral'}>{tr('{0} confidence', f.confidence)}</Badge>
+                    </li>
+                  );
+                })}
+              </ul>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-[13px]">
                 <caption className="sr-only">{tr('Facts found in the tender')}</caption>
                 <thead>
@@ -100,6 +123,7 @@ export function TenderAnalysisView({ ws, pipeline }: { ws: BidWorkspace; pipelin
                 </tbody>
               </table>
             </div>
+            </>
           )}
           <ul className="space-y-1 text-[13px] text-slate-700">
             {out.findings.map((f, i) => (

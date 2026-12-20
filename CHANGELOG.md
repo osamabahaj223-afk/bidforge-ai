@@ -2,7 +2,28 @@
 
 ## [Unreleased]
 
+### Fixed
+- Bid workspace: Tender analysis, Compliance matrix, Clarifications and the AI agent pipeline opened blank
+  pages. The 17 Dec merge had dropped their screens (and the bid intelligence panel and bid details card)
+  while the step list still showed them. All are back, and a test now fails if a step has no screen.
+- The warning sign on Tender analysis showed whenever a file was uploaded, with nothing behind it. Steps
+  now warn only when their screen holds something to act on: agent work waiting for a decision, an agent
+  that failed, or compliance gaps (counted the way the compliance matrix shows them).
+- Dashboard: "My Tenders 0" next to an existing tender. Each tile now says what its figure counts (all
+  tenders, with how many are in progress), BOQ counts priced tenders, and money shows with separators.
+
+### Added
+- Demo servers give the synthetic demo bid one finished three-agent run in built-in rules mode (accepted
+  without saving facts or drafting sections), so every step of the demo bid has content. The demo tender
+  text names its key dates, fee, duration, envelopes, bid bond and validity. Runs once; tests skip it.
+
 ### Changed
+- Redesign ("Najd night", D-017): ink blue night theme and a refreshed light theme, sand gold actions,
+  palm green, ember orange and rose red reserved for status, one bundled typeface for Latin and Arabic
+  (IBM Plex Sans Arabic), an eight-point star mark, a framed deadline seal with the Hijri date on the bid
+  page, a numbered step rail on large screens and step chips on phones, a dashboard that leads with the
+  next deadlines, and a quieter sign-in page. Tracked capital labels, numbered tiles, gradient headings,
+  the background grid and entrance motion are gone.
 - Investor pitch deck (`BidForge_AI_Investor_Pitch.pptx`, built by `docs/deck/build-deck.cjs`) moved to the
   night theme and updated: Gulf rules for seven buyers, the six-step bid agent, a defensibility slide, a
   sourced market slide (figures and links in `docs/deck/facts.json`), competitor positioning from public

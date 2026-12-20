@@ -690,7 +690,17 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
     'SYNTHETIC DEMO TENDER — DO NOT USE FOR REAL PROCUREMENT',
     'RFP Reference: DEMO-KSA-2026-PORTAL-01',
     'Issuing Entity: Riyadh Fictional Municipal Services Authority (Synthetic Demo)',
-    'Submission Deadline: 2026-12-20T14:00:00+03:00',
+    'Submission Deadline: 2026-12-20 at 14:00 Riyadh time.',
+    '',
+    'Key Dates & Terms',
+    'Deadline for clarifications: 2026-12-10. Questions are sent through the tender portal only.',
+    'Bid opening date: 2026-12-21 at 10:00 Riyadh time.',
+    'Tender documents fee: 500 SAR, non-refundable.',
+    'Contract duration: 12 months from the kickoff date.',
+    'Offers SHALL be submitted in two separate envelopes: a technical offer and a financial offer.',
+    'An initial bank guarantee (bid bond) of 2% of the offer value is required, valid for 90 days from the bid opening date.',
+    'Offer validity: 90 days from the bid opening date.',
+    'Delay penalties of 0.5% per week apply, capped at 10% of the contract value. The vendor accepts unlimited liability for data breaches.',
     '',
     'Section 1: Scope & Architecture Requirements',
     '1.1 The vendor SHALL deliver a cloud-hosted Digital Citizen Services Portal supporting English and Arabic RTL interfaces.',
@@ -951,6 +961,50 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
     metadata: { isDemo: true, syntheticOnly: true },
   });
 }
+
+/**
+ * Gives the synthetic demo bid one finished run of the three-agent pipeline, so Tender analysis,
+ * Clarifications, the Risk register and Review & gaps show real content on a demo server instead
+ * of an empty screen. The agents run in built-in rules mode (no model, nothing leaves the server)
+ * and the demo bid owner accepts each one, saving no facts and drafting no sections, so the bid's
+ * own data is left exactly as seeded. Runs once: a demo bid that already has any pipeline run, or
+ * a bid that is not marked as demo, is left alone. Called by the demo server at start-up and by
+ * the migrate-and-seed job, after seedDemoDataIfEmpty; tests seed without it so they start clean.
+ */
+export async function ensureDemoPipelineRun(db: DatabaseAdapter): Promise<void> {
+  const tenantId = 'ten_demo_riyadh';
+  const bidId = 'bid_demo_riyadh_01';
+  const demoBid = await db.queryOne<{ id: string }>(
+    `SELECT id FROM bids WHERE id = ? AND tenant_id = ? AND is_demo = 1`,
+    [bidId, tenantId]
+  );
+  if (!demoBid) return;
+  const anyRun = await db.queryOne<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM bid_pipeline_runs WHERE tenant_id = ? AND bid_id = ?`,
+    [tenantId, bidId]
+  );
+  if (Number(anyRun?.n ?? 0) > 0) return;
+  const owner = await db.queryOne<{ id: string }>(`SELECT id FROM users WHERE id = 'usr_owner_a'`);
+  if (!owner) return;
+
+  const { decidePipelineAgent, findPipelineBid, runPipelineAgent, startPipeline } = await import('../services/bid-pipeline');
+  const { PIPELINE_AGENT_KEYS, RULES_MODEL_ID } = await import('@/lib/bid-agent/pipeline');
+  const bid = await findPipelineBid(db, tenantId, bidId);
+  if (!bid) return;
+  const ctx = { db, tenantId, userId: owner.id, canSeePrices: true };
+  const run = await startPipeline(ctx, bid);
+  for (const agent of PIPELINE_AGENT_KEYS) {
+    const ran = await runPipelineAgent(ctx, bid, run.id, agent, RULES_MODEL_ID);
+    if (!ran.ok) return;
+    await decidePipelineAgent(ctx, bid, run.id, agent, {
+      action: 'accept',
+      note: 'Accepted for the demo workspace.',
+      applyFacts: [],
+      draftSections: [],
+    });
+  }
+}
+
 
 /**
  * Idempotent upgrade backfill for an existing local demo database created before dual Technical/Commercial support.

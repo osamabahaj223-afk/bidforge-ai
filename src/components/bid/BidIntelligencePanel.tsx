@@ -16,7 +16,7 @@ const DATE_KEYS = new Set(['submissionDeadline', 'clarificationDeadline', 'openi
 function Section({ icon, title, children, footer }: { icon: React.ReactNode; title: string; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
     <section className="border-t border-line pt-3 first:border-0 first:pt-0">
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
         {icon}
         {title}
       </h3>

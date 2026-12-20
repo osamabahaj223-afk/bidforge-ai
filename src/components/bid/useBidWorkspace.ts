@@ -14,7 +14,7 @@ import type {
   WorkspaceData,
 } from './types';
 import { DOC_LABEL, STAGE_LABEL, docTypeOf, parseJsonArray } from './types';
-import { gateFor, summarizeWorkflow } from './workflow';
+import { gateFor, summarizeWorkflow, type PipelineSignals } from './workflow';
 import { useI18n } from '@/lib/i18n';
 
 const STEP_KEYS: StepKey[] = [
@@ -63,11 +63,14 @@ export function useBidWorkspace({
   bidId,
   initialData,
   initialKnowledge,
+  pipelineSignals = null,
 }: {
   session: SessionContext;
   bidId: string;
   initialData: WorkspaceData;
   initialKnowledge: KnowledgeAsset[];
+  /** Counts from the latest agent pipeline run; null while it loads. */
+  pipelineSignals?: PipelineSignals | null;
 }) {
   const { tr } = useI18n();
   const toast = useToast();
@@ -712,7 +715,7 @@ export function useBidWorkspace({
 
   // ------------------------------------------------------------------ derived
 
-  const workflow = useMemo(() => summarizeWorkflow(data, tr), [data, tr]);
+  const workflow = useMemo(() => summarizeWorkflow(data, tr, pipelineSignals), [data, tr, pipelineSignals]);
   const docSections = sectionsFor(docType);
   const activeSection = docSections.find((s) => s.id === activeSectionId) ?? docSections[0] ?? null;
   const sourceLookup = useMemo(() => {

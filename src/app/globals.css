@@ -8,58 +8,73 @@
  * [data-theme="dark"], so every utility such as bg-surface, text-slate-600 or border-line
  * follows the theme without per-component dark: variants.
  *
- * - One neutral family (cool slate), one accent family ("brand": electric blue into cyan)
- *   and three semantic colours (emerald / amber / red) reserved for status.
+ * - "Najd night": one neutral family (cool ink slate), one accent family ("brand": desert sand
+ *   gold) and three semantic colours reserved for status: palm green (done), ember orange
+ *   (needs attention) and rose red (blocked). Gold is for actions and selection only, never for
+ *   status, so "needs attention" always reads as orange.
  * - Fill tokens (accent, danger, success) pair a fill with an "on-" text colour that keeps
  *   4.5:1 contrast in both themes.
- * - Fonts are system stacks only: the CSP forbids remote fonts and the product must render
- *   Arabic without downloads.
+ * - One typeface, IBM Plex Sans Arabic (SIL OFL), bundled with the app (src/app/layout.tsx
+ *   imports @fontsource), so Latin and Arabic share one design and nothing is fetched from another
+ *   host (the CSP allows fonts from 'self' only). System fonts remain the fallback.
  * - Proposal content (customer-facing documents) always renders on light "paper": wrap it
  *   in .theme-paper.
  */
 @theme {
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+  --font-sans: "IBM Plex Sans Arabic", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
     "Helvetica Neue", "Noto Sans", "Noto Sans Arabic", "Segoe UI Arabic", "Geeza Pro", Tahoma, Arial, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+  --font-display: "IBM Plex Sans Arabic", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
     "Helvetica Neue", "Noto Sans", "Noto Sans Arabic", "Segoe UI Arabic", "Geeza Pro", Tahoma, Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
 
-  --color-brand-50: #eff5ff;
-  --color-brand-100: #dce8fe;
-  --color-brand-200: #bfd5fd;
-  --color-brand-300: #93b8f9;
-  --color-brand-400: #5f91f2;
-  --color-brand-500: #3a6fe6;
-  --color-brand-600: #2456d1;
-  --color-brand-700: #1d45ad;
-  --color-brand-800: #1c3b8a;
-  --color-brand-900: #1c346e;
-  --color-brand-950: #121f43;
+  --color-brand-50: #fbf6ea;
+  --color-brand-100: #f5eacf;
+  --color-brand-200: #ebd7a6;
+  --color-brand-300: #ddbe76;
+  --color-brand-400: #c9a04b;
+  --color-brand-500: #a98330;
+  --color-brand-600: #8a6a22;
+  --color-brand-700: #6f541a;
+  --color-brand-800: #574215;
+  --color-brand-900: #3f3010;
+  --color-brand-950: #261d09;
 
-  --color-canvas: #f3f6fa;
+  --color-canvas: #f3f4f1;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
-  --color-line: #dfe5ee;
-  --color-line-strong: #c6cfdc;
+  --color-line: #e1e3dd;
+  --color-line-strong: #c5c9c0;
 
-  /* Filled controls and their text. */
-  --color-accent: #2456d1;
-  --color-accent-2: #1a6fc0;
+  /* Ember orange for "needs attention", kept apart from the gold accent. */
+  --color-amber-50: #fff4eb;
+  --color-amber-100: #ffe6d1;
+  --color-amber-200: #fbcfa9;
+  --color-amber-300: #f6ad74;
+  --color-amber-400: #ef8a43;
+  --color-amber-500: #df6f22;
+  --color-amber-600: #c25817;
+  --color-amber-700: #a14713;
+  --color-amber-800: #823a12;
+  --color-amber-900: #6a3112;
+
+  /* Filled controls and their text. In the light theme primary actions are deep ink. */
+  --color-accent: #15233d;
+  --color-accent-2: #1d3157;
   --color-on-accent: #ffffff;
-  --color-danger: #b91c1c;
+  --color-danger: #b4232f;
   --color-on-danger: #ffffff;
-  --color-success: #047857;
+  --color-success: #0f7a52;
   --color-on-success: #ffffff;
   /* Decorative glow (never carries meaning on its own). */
-  --color-glow: #3a6fe6;
+  --color-glow: #c9a04b;
 
-  --radius-control: 0.625rem;
-  --radius-card: 1rem;
+  --radius-control: 0.5rem;
+  --radius-card: 0.875rem;
 
-  --shadow-card: 0 1px 2px rgb(18 31 67 / 0.06), 0 1px 1px rgb(18 31 67 / 0.03);
-  --shadow-raised: 0 8px 20px -8px rgb(18 31 67 / 0.18), 0 2px 4px rgb(18 31 67 / 0.05);
-  --shadow-pop: 0 28px 56px -16px rgb(18 31 67 / 0.34), 0 4px 10px rgb(18 31 67 / 0.08);
-  --shadow-glow: 0 0 0 1px rgb(58 111 230 / 0.25), 0 8px 28px -10px rgb(58 111 230 / 0.45);
+  --shadow-card: 0 1px 2px rgb(21 35 61 / 0.05);
+  --shadow-raised: 0 10px 24px -12px rgb(21 35 61 / 0.22), 0 2px 4px rgb(21 35 61 / 0.05);
+  --shadow-pop: 0 28px 56px -16px rgb(21 35 61 / 0.32), 0 4px 10px rgb(21 35 61 / 0.08);
+  --shadow-glow: 0 0 0 1px rgb(201 160 75 / 0.35), 0 8px 24px -12px rgb(201 160 75 / 0.5);
 
   --animate-toast-in: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-fade-in: fade-in 180ms ease-out;
@@ -103,86 +118,90 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --color-canvas: #05090d;
-  --color-surface: #0a1117;
-  --color-surface-raised: #0f171f;
-  --color-line: #18222d;
-  --color-line-strong: #344352;
+  --color-canvas: #0a111e;
+  --color-surface: #0f1828;
+  --color-surface-raised: #142035;
+  --color-line: #1d2a40;
+  --color-line-strong: #33445f;
 
-  --color-slate-50: #0e151c;
-  --color-slate-100: #131c25;
-  --color-slate-200: #1b2632;
-  --color-slate-300: #2b3745;
-  --color-slate-400: #7d8ca0;
-  --color-slate-500: #92a0b2;
-  --color-slate-600: #a6b2c1;
-  --color-slate-700: #bec8d3;
-  --color-slate-800: #d6dde5;
-  --color-slate-900: #ebeff4;
-  --color-slate-950: #f6f8fa;
+  --color-slate-50: #111b2c;
+  --color-slate-100: #162234;
+  --color-slate-200: #1e2c42;
+  --color-slate-300: #2d3d57;
+  --color-slate-400: #7c8aa1;
+  --color-slate-500: #919eb3;
+  --color-slate-600: #a7b2c3;
+  --color-slate-700: #bfc8d5;
+  --color-slate-800: #d7dde6;
+  --color-slate-900: #eaeef3;
+  --color-slate-950: #f7f8fa;
 
-  --color-brand-50: #0a1a2b;
-  --color-brand-100: #0d2238;
-  --color-brand-200: #173b61;
-  --color-brand-300: #215693;
-  --color-brand-400: #3d83e8;
-  --color-brand-500: #5aa2ff;
-  --color-brand-600: #78b3ff;
-  --color-brand-700: #93c3ff;
-  --color-brand-800: #afd3ff;
-  --color-brand-900: #cbe3ff;
-  --color-brand-950: #e6f1ff;
+  /* Desert sand gold. */
+  --color-brand-50: #1a1610;
+  --color-brand-100: #231d12;
+  --color-brand-200: #3b311b;
+  --color-brand-300: #5d4b25;
+  --color-brand-400: #a8863f;
+  --color-brand-500: #d2ae62;
+  --color-brand-600: #ddbd78;
+  --color-brand-700: #e6cc94;
+  --color-brand-800: #eedbb2;
+  --color-brand-900: #f5e9cf;
+  --color-brand-950: #fbf4e6;
 
-  --color-emerald-50: #071a13;
-  --color-emerald-100: #0a2219;
-  --color-emerald-200: #0f3b2b;
-  --color-emerald-300: #14563f;
-  --color-emerald-400: #1f8a63;
-  --color-emerald-500: #2fc28a;
-  --color-emerald-600: #4ade9f;
-  --color-emerald-700: #6ee7b4;
-  --color-emerald-800: #98f0cb;
-  --color-emerald-900: #c2f7e0;
-  --color-emerald-950: #e6fcf2;
+  /* Palm green: done. */
+  --color-emerald-50: #0a1a16;
+  --color-emerald-100: #0c221c;
+  --color-emerald-200: #123b2f;
+  --color-emerald-300: #185642;
+  --color-emerald-400: #23885f;
+  --color-emerald-500: #3cc48f;
+  --color-emerald-600: #5bd3a2;
+  --color-emerald-700: #7fdfb7;
+  --color-emerald-800: #a6eacd;
+  --color-emerald-900: #cbf4e2;
+  --color-emerald-950: #e9fbf3;
 
-  --color-amber-50: #1c1406;
-  --color-amber-100: #261b08;
-  --color-amber-200: #4a3510;
-  --color-amber-300: #6e4d14;
-  --color-amber-400: #a87317;
-  --color-amber-500: #e6a020;
-  --color-amber-600: #f5b53d;
-  --color-amber-700: #f8c766;
-  --color-amber-800: #fad58a;
-  --color-amber-900: #fce3ae;
-  --color-amber-950: #fef3d6;
+  /* Ember orange: needs attention. */
+  --color-amber-50: #1f130b;
+  --color-amber-100: #29180c;
+  --color-amber-200: #4a2a12;
+  --color-amber-300: #713d17;
+  --color-amber-400: #b0601f;
+  --color-amber-500: #f08a3c;
+  --color-amber-600: #f5a05c;
+  --color-amber-700: #f8b57e;
+  --color-amber-800: #fbcba2;
+  --color-amber-900: #fde0c6;
+  --color-amber-950: #fef1e5;
 
-  --color-red-50: #1f0b0d;
-  --color-red-100: #2a0f12;
-  --color-red-200: #4d1a1f;
-  --color-red-300: #73252c;
-  --color-red-400: #e0646d;
-  --color-red-500: #ef5a65;
-  --color-red-600: #f77a83;
-  --color-red-700: #fa9ba2;
-  --color-red-800: #fcb8bd;
-  --color-red-900: #fdd3d6;
-  --color-red-950: #feecee;
+  /* Rose red: blocked. */
+  --color-red-50: #200e13;
+  --color-red-100: #2b1218;
+  --color-red-200: #4e1d26;
+  --color-red-300: #752935;
+  --color-red-400: #de6876;
+  --color-red-500: #ec6473;
+  --color-red-600: #f4838f;
+  --color-red-700: #f8a1aa;
+  --color-red-800: #fbbcc3;
+  --color-red-900: #fdd5da;
+  --color-red-950: #feedef;
 
-  --color-accent: #6ab0ff;
-  --color-accent-2: #43e3d2;
-  --color-on-accent: #03101a;
-  --color-danger: #f77a83;
-  --color-on-danger: #1a0508;
-  --color-success: #4ade9f;
-  --color-on-success: #03150d;
-  --color-glow: #5aa2ff;
+  --color-accent: #d9b46a;
+  --color-accent-2: #e5c788;
+  --color-on-accent: #1a1408;
+  --color-danger: #f4838f;
+  --color-on-danger: #1c070b;
+  --color-success: #5bd3a2;
+  --color-on-success: #04170f;
+  --color-glow: #d2ae62;
 
-  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 1px 2px rgb(0 0 0 / 0.5);
-  --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 12px 28px -12px rgb(0 0 0 / 0.8);
-  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 32px 64px -16px rgb(0 0 0 / 0.85),
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 14px 30px -14px rgb(0 0 0 / 0.8);
+  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 32px 64px -16px rgb(0 0 0 / 0.85),
     0 0 0 1px rgb(255 255 255 / 0.04);
-  --shadow-glow: 0 0 0 1px rgb(90 162 255 / 0.35), 0 10px 36px -12px rgb(90 162 255 / 0.55);
+  --shadow-glow: 0 0 0 1px rgb(210 174 98 / 0.35), 0 10px 30px -14px rgb(210 174 98 / 0.55);
 }
 
 /*
@@ -245,32 +264,7 @@
     color: var(--color-slate-900);
     font-family: var(--font-sans);
     line-height: 1.5;
-    font-feature-settings: "cv05", "ss01";
-    /* A soft accent glow at the top and a faint engineering grid that fades out downwards. */
-    background-image:
-      radial-gradient(ellipse 70% 45% at 50% -8%, color-mix(in oklab, var(--color-glow) 14%, transparent), transparent 70%),
-      linear-gradient(to right, color-mix(in oklab, var(--color-slate-400) 9%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in oklab, var(--color-slate-400) 9%, transparent) 1px, transparent 1px);
-    background-size:
-      100% 100%,
-      56px 56px,
-      56px 56px;
-    background-repeat: no-repeat, repeat, repeat;
-    background-attachment: fixed;
-  }
-
-  [data-theme="dark"] body {
-    background-image:
-      radial-gradient(ellipse 70% 45% at 50% -8%, color-mix(in oklab, var(--color-glow) 16%, transparent), transparent 70%),
-      radial-gradient(ellipse 40% 30% at 100% 0%, color-mix(in oklab, var(--color-accent-2) 7%, transparent), transparent 70%),
-      linear-gradient(to right, rgb(255 255 255 / 0.028) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(255 255 255 / 0.028) 1px, transparent 1px);
-    background-size:
-      100% 100%,
-      100% 100%,
-      56px 56px,
-      56px 56px;
-    background-repeat: no-repeat, no-repeat, repeat, repeat;
+    font-feature-settings: "kern", "liga";
   }
 
   h1,
@@ -278,6 +272,13 @@
   h3 {
     font-family: var(--font-display);
     text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+  [dir="rtl"] h1,
+  [dir="rtl"] h2,
+  [dir="rtl"] h3 {
+    /* Arabic letters join: never tighten or space them. */
+    letter-spacing: 0;
   }
 
   p {
@@ -349,46 +350,39 @@
     top: 1rem;
   }
 
-  /* Small mono label above a heading, e.g. "01 · Workspace". */
+  /*
+   * Small label above a heading, e.g. "Pipeline". Sentence case in the body face: a quiet signpost,
+   * not a tracked-out capitals tag.
+   */
   .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    line-height: 1rem;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    font-weight: 500;
     color: var(--color-brand-700);
   }
-  :lang(ar) .eyebrow,
-  [dir="rtl"] .eyebrow {
-    /* Arabic has no letter case and must not be letter-spaced. */
-    letter-spacing: 0;
-    text-transform: none;
-    font-family: var(--font-sans);
-  }
 
-  /* Display headings with a quiet light-to-accent sheen. Falls back to the text colour. */
+  /* Display headings: solid ink in both themes (the old gradient sheen is retired). */
   .text-sheen {
-    color: var(--color-slate-900);
-  }
-  @supports (background-clip: text) or (-webkit-background-clip: text) {
-    .text-sheen {
-      background-image: linear-gradient(
-        100deg,
-        var(--color-slate-950) 0%,
-        var(--color-slate-900) 45%,
-        var(--color-brand-700) 100%
-      );
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
+    color: var(--color-slate-950);
   }
 
-  /* Accent fill used by primary actions: electric blue into cyan, with an outer glow on hover. */
+  /* Primary action fill: sand gold in the night theme, deep ink in the light theme. */
   .accent-fill {
-    background-image: linear-gradient(120deg, var(--color-accent), var(--color-accent-2));
+    background-color: var(--color-accent);
+    background-image: linear-gradient(180deg, var(--color-accent-2), var(--color-accent));
     color: var(--color-on-accent);
+  }
+
+  /*
+   * Deadline seal: the one bold element of the bid page. A framed block with a double rule, the way
+   * an official stamp sits on a tender document. Tone comes from the classes put next to it.
+   */
+  .deadline-seal {
+    position: relative;
+    border: 1px solid currentColor;
+    border-radius: 0.75rem;
+    outline: 1px solid color-mix(in oklab, currentColor 35%, transparent);
+    outline-offset: 3px;
   }
 
   /* Hairline card edge that lights up toward the top, like a lit panel. */
