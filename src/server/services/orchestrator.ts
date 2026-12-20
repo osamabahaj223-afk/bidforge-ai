@@ -9,6 +9,7 @@ import { recordAuditEvent } from './audit';
 import { enforceGrounding, extractCitations } from './grounding';
 import { findMasterSection } from '@/lib/proposal-templates/master-library';
 import { callChatCompletion, normalizeProviderType, resolveLlmTarget } from './llm';
+import { loadWorkspaceKey } from './ai-credentials';
 import { riyadhDate } from './saudi-submission';
 import type { ParsedPage } from './parser';
 import {
@@ -65,7 +66,9 @@ export async function getTenantProviderPolicy(db: DatabaseAdapter, tenantId: str
   }>(`SELECT * FROM provider_configs WHERE tenant_id = ?`, [tenantId]);
 
   const cfg = getConfig();
+  const workspaceKey = await loadWorkspaceKey(db, tenantId);
   return {
+    workspaceKey,
     providerType: normalizeProviderType(row?.provider_type ?? cfg.aiProvider),
     modelName: row?.model_name ?? 'deterministic-template-v1',
     dataRegion: row?.data_region ?? cfg.aiDataRegion,

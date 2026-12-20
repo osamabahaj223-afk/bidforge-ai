@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, Building2, ChevronDown, FlaskConical, Languages, LogOut, Moon, Settings2, ShieldCheck, Sun } from 'lucide-react';
+import { BookOpen, Bot, Building2, ChevronDown, FlaskConical, Languages, LogOut, Moon, Settings2, ShieldCheck, Sun } from 'lucide-react';
 import { ARABIC_UI_ENABLED, I18nProvider, useI18n } from '@/lib/i18n';
 import { ARABIC_REVIEW_STATUS } from '@/lib/i18n/ar-catalogue';
 import { DEFAULT_THEME, applyTheme, resolveTheme, type Theme } from '@/lib/theme';
@@ -100,6 +100,7 @@ function AppShellInner({
   const showAdmin =
     session.role === 'admin' || session.role === 'auditor' || session.role === 'executive_approver';
   const utilityItems = [
+    { href: '/ai', label: t.nav.ai, icon: Bot },
     { href: '/knowledge', label: t.nav.knowledge, icon: BookOpen },
     { href: '/suppliers', label: t.nav.suppliers, icon: Building2 },
     ...(showAdmin
@@ -149,6 +150,16 @@ function AppShellInner({
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 <span>{tr(humanize(session.role))}</span>
               </span>
+
+              {/* On phones the header has no room; the link is in the account menu there. */}
+              <Link
+                href="/ai"
+                aria-current={pathname === '/ai' ? 'page' : undefined}
+                className={cx(chip.replace('inline-flex ', ''), 'hidden sm:inline-flex gap-1.5 px-2.5', pathname === '/ai' && 'border-brand-400 text-slate-900')}
+              >
+                <Bot className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+                <span>{t.nav.ai}</span>
+              </Link>
 
               <button
                 type="button"

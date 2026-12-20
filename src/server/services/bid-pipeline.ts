@@ -23,6 +23,8 @@ import type { AgentFinding, PlanAction, ProposedFact } from '@/lib/bid-agent/ste
 import {
   ENVELOPE_FACT_KEYS,
   FACT_LABELS,
+  ACTIVITY_KINDS,
+  ACTIVITY_TEXT,
   PIPELINE_AGENTS,
   PIPELINE_AGENT_KEYS,
   RULES_MODEL_ID,
@@ -30,6 +32,9 @@ import {
   buildComplianceMatrix,
   detectKeyTenderInfo,
   redactAmounts,
+  type ActivityEvent,
+  type ActivityKind,
+  type ActivityTextKey,
   type DiscussionMessage,
   type KnowledgeMatch,
   type MissingItem,
@@ -92,7 +97,12 @@ export async function listModelOptions(db: DatabaseAdapter, tenantId: string): P
   if (policy.killSwitch) return { options, note: 'AI is switched off for this workspace, so agents use the built-in rules.' };
   const target = resolveLlmTarget(policy);
   if (target.kind === 'none') {
-    return { options, note: 'No model is connected yet, so agents use the built-in rules. An admin can connect one in Settings.' };
+    return {
+      options,
+      note: policy.workspaceKey
+        ? 'An API key is saved, but the agents cannot use it yet, so they use the built-in rules. See the checks on the AI dashboard.'
+        : 'No model is connected yet, so agents use the built-in rules. An admin can add an API key on the AI dashboard.',
+    };
   }
   options.push({
     id: `model:${target.model}`,
@@ -298,6 +308,10 @@ async function keyDate(db: DatabaseAdapter, tenantId: string, bidId: string, kin
 interface AgentWork {
   output: PipelineAgentOutput;
   messages: Array<{ from: Speaker; to: Speaker; text: string }>;
+  /** The tools the agent used, in order, for the activity log. */
+  tools: Array<{ key: ActivityTextKey; args: Array<string | number> }>;
+  /** Set when the agent asked a model to word part of its answer. */
+  modelAsked?: { subject: string; used: boolean };
 }
 
 function referencesFromFacts(facts: PipelineFact[]): SourceReference[] {
@@ -317,6 +331,7 @@ async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, useModel: b
         wording: 'deterministic',
       },
       messages: [{ from: 'tender_analyst', to: 'user', text: 'I have no tender documents to read yet. Please upload the tender pack first.' }],
+      tools: [{ key: 'noTender', args: [] }],
     };
   }
 
@@ -450,6 +465,14 @@ async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, useModel: b
       wording: clar.output.wording,
     },
     messages,
+    tools: [
+      { key: 'readTender', args: [pages.length, files] },
+      { key: 'foundFacts', args: [facts.length] },
+      { key: 'listedRequirements', args: [total, openMandatory] },
+      { key: 'checkedClauses', args: [risks.length, high] },
+      { key: 'draftedQuestions', args: [questions.length] },
+    ],
+    ...(useModel ? { modelAsked: { subject: 'clarification questions', used: clar.output.wording === 'model' } } : {}),
   };
 }
 
@@ -562,6 +585,11 @@ async function runProposalWriter(ctx: AgentContext, bid: PipelineBid, analyst: P
       wording: 'deterministic',
     },
     messages,
+    tools: [
+      { key: 'readSections', args: [sections.length, empty.length] },
+      { key: 'searchedDocuments', args: [assets.length, withMatches.length] },
+      pricing ? { key: 'readEstimate', args: [pricing.lineCount, pricing.unpricedLines] } : { key: 'noEstimate', args: [] },
+    ],
   };
 }
 
@@ -690,6 +718,11 @@ async function runComplianceReviewer(
       wording,
     },
     messages,
+    tools: [
+      { key: 'builtMatrix', args: [matrix.addressed, matrix.total, matrix.partial, matrix.missing] },
+      { key: 'checkedEnvelopes', args: [blockers, warnings] },
+    ],
+    ...(target ? { modelAsked: { subject: 'review summary', used: wording === 'model' } } : {}),
   };
 }
 
@@ -725,7 +758,7 @@ function redactForRole(output: PipelineAgentOutput, canSeePrices: boolean): Pipe
 type RunRow = { id: string; status: string; created_at: string };
 
 async function loadRunView(db: DatabaseAdapter, tenantId: string, run: RunRow, canSeePrices: boolean): Promise<PipelineRunView> {
-  const [agentRows, messageRows, models] = await Promise.all([
+  const [agentRows, messageRows, models, activityRows] = await Promise.all([
     db.query<{
       agent_key: string;
       status: string;
@@ -745,6 +778,21 @@ async function loadRunView(db: DatabaseAdapter, tenantId: string, run: RunRow, c
       [tenantId, run.id]
     ),
     listModelOptions(db, tenantId),
+    db.query<{
+      seq: number;
+      actor: string;
+      actor_name: string | null;
+      target: string | null;
+      kind: string;
+      text_key: string;
+      args_json: string;
+      created_at: string;
+    }>(
+      `SELECT a.seq, a.actor, u.name AS actor_name, a.target, a.kind, a.text_key, a.args_json, a.created_at
+       FROM bid_pipeline_activity a LEFT JOIN users u ON u.id = a.user_id
+       WHERE a.tenant_id = ? AND a.run_id = ? ORDER BY a.seq`,
+      [tenantId, run.id]
+    ),
   ]);
   const labels = new Map(models.options.map((o) => [o.id, o.label]));
   const agents: PipelineAgentView[] = agentRows
@@ -772,7 +820,73 @@ async function loadRunView(db: DatabaseAdapter, tenantId: string, run: RunRow, c
     text: canSeePrices ? m.body : redactAmounts(m.body),
     createdAt: String(m.created_at),
   }));
-  return { id: run.id, status: run.status as PipelineRunView['status'], createdAt: String(run.created_at), agents, messages };
+  const activity: ActivityEvent[] = [];
+  for (const a of activityRows) {
+    if (!(a.text_key in ACTIVITY_TEXT) || !(ACTIVITY_KINDS as readonly string[]).includes(a.kind)) continue;
+    let args: Array<string | number> = [];
+    try {
+      const parsed = JSON.parse(a.args_json) as unknown;
+      if (Array.isArray(parsed)) args = parsed.filter((x): x is string | number => typeof x === 'string' || typeof x === 'number');
+    } catch {
+      args = [];
+    }
+    activity.push({
+      seq: Number(a.seq),
+      actor: a.actor as Speaker,
+      actorName: a.actor === 'user' ? a.actor_name : null,
+      target: (a.target as Speaker | null) ?? null,
+      kind: a.kind as ActivityKind,
+      text: ACTIVITY_TEXT[a.text_key as ActivityTextKey],
+      args: canSeePrices ? args : args.map((x) => (typeof x === 'string' ? redactAmounts(x) : x)),
+      createdAt: String(a.created_at),
+    });
+  }
+  return { id: run.id, status: run.status as PipelineRunView['status'], createdAt: String(run.created_at), agents, messages, activity };
+}
+
+export interface ActivityInput {
+  actor: Speaker;
+  target?: Speaker | null;
+  kind: ActivityKind;
+  key: ActivityTextKey;
+  args?: Array<string | number>;
+}
+
+/** Adds lines to a run's activity log. Text values are cut to a safe length; nothing else is stored. */
+export async function appendActivity(
+  db: DatabaseAdapter,
+  ids: { tenantId: string; bidId: string; runId: string; userId: string | null },
+  events: ActivityInput[]
+): Promise<void> {
+  if (events.length === 0) return;
+  const last = await db.queryOne<{ seq: number | null }>(
+    `SELECT MAX(seq) AS seq FROM bid_pipeline_activity WHERE tenant_id = ? AND run_id = ?`,
+    [ids.tenantId, ids.runId]
+  );
+  let seq = Number(last?.seq ?? 0);
+  const now = new Date().toISOString();
+  for (const e of events) {
+    seq += 1;
+    const args = (e.args ?? []).map((x) => (typeof x === 'string' ? x.slice(0, 1200) : x));
+    await db.execute(
+      `INSERT INTO bid_pipeline_activity (id, tenant_id, bid_id, run_id, seq, actor, user_id, target, kind, text_key, args_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        randomId('bpx'),
+        ids.tenantId,
+        ids.bidId,
+        ids.runId,
+        seq,
+        e.actor,
+        e.actor === 'user' ? ids.userId : null,
+        e.target ?? null,
+        e.kind,
+        e.key,
+        JSON.stringify(args),
+        now,
+      ]
+    );
+  }
 }
 
 export async function loadLatestPipeline(db: DatabaseAdapter, tenantId: string, bidId: string, options: { canSeePrices: boolean }): Promise<PipelineRunView | null> {
@@ -838,6 +952,7 @@ export async function startPipeline(ctx: AgentContext, bid: PipelineBid): Promis
     resourceId: bid.id,
     metadata: { runId },
   });
+  await appendActivity(ctx.db, { tenantId: ctx.tenantId, bidId: bid.id, runId, userId: ctx.userId }, [{ actor: 'user', kind: 'run', key: 'runStarted' }]);
   return loadRunView(ctx.db, ctx.tenantId, { id: runId, status: 'in_progress', created_at: now }, ctx.canSeePrices);
 }
 
@@ -878,6 +993,8 @@ export async function runPipelineAgent(
   const model = await resolveModel(ctx.db, ctx.tenantId, modelId);
   if (!model.ok) return { ok: false, status: 400, error: 'That model is not available for this workspace.' };
 
+  const ids = { tenantId: ctx.tenantId, bidId: bid.id, runId, userId: ctx.userId };
+  await appendActivity(ctx.db, ids, [{ actor: agent, kind: 'start', key: 'agentStarted', args: [model.label] }]);
   let work: AgentWork;
   try {
     if (agent === 'tender_analyst') {
@@ -897,6 +1014,7 @@ export async function runPipelineAgent(
     await appendMessages(ctx.db, ctx.tenantId, bid.id, runId, [
       { from: 'system', to: 'user', text: `${PIPELINE_AGENTS[agent].titleEn} could not finish. Nothing was changed. Try again.` },
     ]);
+    await appendActivity(ctx.db, ids, [{ actor: agent, target: 'user', kind: 'error', key: 'failed' }]);
     return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, run, ctx.canSeePrices) };
   }
 
@@ -907,6 +1025,14 @@ export async function runPipelineAgent(
     [modelId, JSON.stringify(work.output), ctx.userId, now, row.id, ctx.tenantId]
   );
   await appendMessages(ctx.db, ctx.tenantId, bid.id, runId, work.messages);
+  await appendActivity(ctx.db, ids, [
+    ...work.tools.map((t): ActivityInput => ({ actor: agent, kind: 'tool', key: t.key, args: t.args })),
+    ...(work.modelAsked && model.target
+      ? [{ actor: agent, kind: 'model', key: work.modelAsked.used ? 'modelUsed' : 'modelNotUsed', args: [model.target.model, work.modelAsked.subject] } satisfies ActivityInput]
+      : []),
+    ...work.messages.map((m): ActivityInput => ({ actor: m.from, target: m.to, kind: 'handoff', key: 'handoff', args: [m.text] })),
+    { actor: agent, target: 'user', kind: 'decision', key: 'proposed', args: [work.output.summary] },
+  ]);
   await recordAuditEvent(ctx.db, {
     tenantId: ctx.tenantId,
     actorId: ctx.userId,
@@ -1018,6 +1144,16 @@ export async function decidePipelineAgent(
           ? `Accepted. ${sectionKeys.length > 0 ? `Draft ${plural(sectionKeys.length, 'section', 'sections')} for my review.` : 'No sections to draft now.'}`
           : 'Accepted the review.';
   await appendMessages(ctx.db, ctx.tenantId, bid.id, runId, [{ from: 'user', to: agent, text: userText.slice(0, 600) }]);
+  const ids = { tenantId: ctx.tenantId, bidId: bid.id, runId, userId: ctx.userId };
+  const review: ActivityInput =
+    decision.action === 'skip'
+      ? { actor: 'user', target: agent, kind: 'review', key: 'skipped', args: [info.titleEn] }
+      : applied.length > 0
+        ? { actor: 'user', target: agent, kind: 'review', key: 'acceptedFacts', args: [info.titleEn, applied.map((k) => FACT_LABELS[k as PipelineFactKey].toLowerCase()).join(', ')] }
+        : sectionKeys.length > 0
+          ? { actor: 'user', target: agent, kind: 'review', key: 'acceptedSections', args: [info.titleEn, sectionKeys.length] }
+          : { actor: 'user', target: agent, kind: 'review', key: 'accepted', args: [info.titleEn] };
+  await appendActivity(ctx.db, ids, [review]);
 
   await recordAuditEvent(ctx.db, {
     tenantId: ctx.tenantId,
@@ -1044,6 +1180,7 @@ export async function decidePipelineAgent(
       resourceId: bid.id,
       metadata: { runId },
     });
+    await appendActivity(ctx.db, ids, [{ actor: 'system', kind: 'run', key: 'runCompleted' }]);
   }
   return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, { ...run, status }, ctx.canSeePrices) };
 }
@@ -1065,6 +1202,7 @@ export async function cancelPipeline(ctx: AgentContext, bidId: string, runId: st
     resourceId: bidId,
     metadata: { runId },
   });
+  await appendActivity(ctx.db, { tenantId: ctx.tenantId, bidId, runId, userId: ctx.userId }, [{ actor: 'user', kind: 'run', key: 'runStopped' }]);
   return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, { ...run, status: 'cancelled' }, ctx.canSeePrices) };
 }
 

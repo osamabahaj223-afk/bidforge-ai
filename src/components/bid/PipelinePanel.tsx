@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Bot, FileSearch, MessagesSquare, PenLine, Play, ShieldCheck, Square } from 'lucide-react';
 import { formatDualDate } from '@/lib/saudi-tender/dates';
 import {
@@ -25,6 +25,7 @@ import { CheckboxField, SelectField, TextAreaField } from '../ui/FormField';
 import { TabPanel, Tabs } from '../ui/Tabs';
 import { cx } from '../ui/cx';
 import { TenderAssistantPanel } from './TenderAssistantPanel';
+import { AgentActivityBox } from './AgentActivityBox';
 import type { PipelineState } from './usePipeline';
 import { useI18n } from '@/lib/i18n';
 import { ArabicTitle } from '@/components/ui/ArabicTitle';
@@ -423,6 +424,25 @@ export function PipelinePanel({
     });
   }, [run, models]);
 
+  // While an agent works, read the run again so its steps show in the activity box as they happen.
+  // A poll answer only replaces what is on screen when it is the same run and holds more steps,
+  // so a late answer can never undo the agent's finished result.
+  const latestRun = useRef(run);
+  latestRun.current = run;
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(() => {
+      void fetch(`/api/bids/${bidId}/pipeline`)
+        .then((res) => (res.ok ? (res.json() as Promise<{ run: PipelineRunView | null }>) : null))
+        .then((json) => {
+          const now = latestRun.current;
+          if (json?.run && now && json.run.id === now.id && json.run.activity.length > now.activity.length) setRun(json.run);
+        })
+        .catch(() => undefined);
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [working, bidId, setRun]);
+
   const agentOf = (key: PipelineAgentKey) => run?.agents.find((a) => a.key === key);
   const turns = useMemo(() => countTurns(run?.messages ?? []), [run]);
 
@@ -623,6 +643,8 @@ export function PipelinePanel({
           )}
         </TabPanel>
       </div>
+
+      <AgentActivityBox events={run?.activity ?? []} working={working} live={busy && working !== null} />
     </Card>
   );
 }

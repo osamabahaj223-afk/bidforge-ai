@@ -1,6 +1,7 @@
 import net from 'node:net';
 import { getConfig } from '../config';
 import { validateOutboundEndpoint } from '../security/ssrf';
+import { AI_PROVIDER_PRESETS, type AiKeyProvider } from '@/lib/ai/providers';
 
 /**
  * Bounded model access for the drafting stage.
@@ -18,17 +19,34 @@ import { validateOutboundEndpoint } from '../security/ssrf';
  */
 export type LlmProviderType = 'demo_deterministic' | 'local_openai_compatible' | 'openai_compatible';
 
+/** A workspace's own provider key, decrypted on the server just before use (see ai-credentials.ts). */
+export interface WorkspaceProviderKey {
+  provider: AiKeyProvider;
+  model: string;
+  apiKey: string;
+}
+
 export interface LlmTenantPolicy {
   providerType: string;
   modelName: string;
   endpointUrl: string | null;
   allowExternalInference: boolean;
   maxTokensPerRun: number;
+  /** Set when an admin saved the workspace's own API key on the AI dashboard. */
+  workspaceKey?: WorkspaceProviderKey | null;
 }
 
 export type LlmTarget =
   | { kind: 'none'; reason: string }
-  | { kind: 'local' | 'external'; provider: LlmProviderType; url: URL; model: string; apiKey?: string };
+  | {
+      kind: 'local' | 'external';
+      provider: LlmProviderType;
+      url: URL;
+      model: string;
+      apiKey?: string;
+      /** Which key is used: the workspace's own (AI dashboard) or the deployment's (AI_API_KEY). */
+      keySource?: 'workspace' | 'deployment';
+    };
 
 export type LlmResult = { ok: true; text: string; model: string } | { ok: false; reason: string };
 
@@ -79,8 +97,30 @@ export function normalizeProviderType(raw: string | null | undefined): LlmProvid
   return 'demo_deterministic';
 }
 
+/**
+ * A workspace's own key goes only to its provider's fixed endpoint, and only with consent at both
+ * levels: the operator's AI_ALLOW_EXTERNAL_INFERENCE flag and the workspace admin's switch. It is
+ * the admin's explicit choice, so it takes the place of the deployment's provider for this workspace.
+ */
+export function resolveWorkspaceKeyTarget(policy: LlmTenantPolicy): LlmTarget | null {
+  const key = policy.workspaceKey;
+  if (!key) return null;
+  const cfg = getConfig();
+  if (!cfg.aiAllowExternalInference) {
+    return { kind: 'none', reason: 'This server does not allow external AI (AI_ALLOW_EXTERNAL_INFERENCE is off)' };
+  }
+  if (!policy.allowExternalInference) {
+    return { kind: 'none', reason: 'External AI is not allowed for this workspace yet' };
+  }
+  const egress = validateOutboundEndpoint(AI_PROVIDER_PRESETS[key.provider].endpoint);
+  if (!egress.ok) return { kind: 'none', reason: `Endpoint blocked by egress policy: ${egress.reason}` };
+  return { kind: 'external', provider: 'openai_compatible', url: egress.url, model: key.model, apiKey: key.apiKey, keySource: 'workspace' };
+}
+
 export function resolveLlmTarget(policy: LlmTenantPolicy): LlmTarget {
   const cfg = getConfig();
+  const own = resolveWorkspaceKeyTarget(policy);
+  if (own) return own;
   const tenantProvider = normalizeProviderType(policy.providerType);
 
   if (tenantProvider === 'demo_deterministic') {
@@ -98,7 +138,7 @@ export function resolveLlmTarget(policy: LlmTenantPolicy): LlmTarget {
     if (!check.ok) return { kind: 'none', reason: `Local model endpoint rejected: ${check.reason}` };
     const model = cfg.aiModel;
     if (!model) return { kind: 'none', reason: 'AI_MODEL is not configured' };
-    return { kind: 'local', provider: tenantProvider, url: check.url, model, apiKey: cfg.aiApiKey };
+    return { kind: 'local', provider: tenantProvider, url: check.url, model, apiKey: cfg.aiApiKey, keySource: 'deployment' };
   }
 
   if (!cfg.aiAllowExternalInference || !policy.allowExternalInference) {
@@ -116,6 +156,7 @@ export function resolveLlmTarget(policy: LlmTenantPolicy): LlmTarget {
     url: egress.url,
     model: cfg.aiModel ?? policy.modelName,
     apiKey: cfg.aiApiKey,
+    keySource: 'deployment',
   };
 }
 
