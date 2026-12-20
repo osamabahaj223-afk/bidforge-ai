@@ -2,12 +2,13 @@
 
 import React, { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, FileCheck2, FlaskConical, GitBranch, Stamp } from 'lucide-react';
+import { ArrowRight, FileCheck2, FlaskConical, GitBranch, Languages, Stamp } from 'lucide-react';
 import { Alert } from './ui/Alert';
 import { BrandMark } from './ui/BrandMark';
 import { Button } from './ui/Button';
 import { TextField } from './ui/FormField';
 import { apiErrorText, humanize, readJson } from './ui/cx';
+import { ARABIC_UI_ENABLED, useI18n } from '@/lib/i18n';
 
 export interface DemoAccount {
   email: string;
@@ -45,6 +46,7 @@ export function LoginForm({
   /** Enables one-click persona sign-in when the demo password is known to the server. */
   demoPassword?: string;
 }) {
+  const { tr, t, toggleLanguage } = useI18n();
   const router = useRouter();
   const passwordRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
@@ -73,8 +75,8 @@ export function LoginForm({
       if (!res.ok) {
         setError(
           res.status === 429
-            ? apiErrorText(data, 'Too many sign-in attempts. Wait a few minutes and try again.')
-            : apiErrorText(data, 'That email and password don’t match. Check them and try again.')
+            ? apiErrorText(data, tr('Too many sign-in attempts. Wait a few minutes and try again.'))
+            : apiErrorText(data, tr('That email and password don’t match. Check them and try again.'))
         );
         return;
       }
@@ -94,7 +96,7 @@ export function LoginForm({
       router.push('/dashboard');
       router.refresh();
     } catch {
-      setError('We couldn’t reach the server. Check your connection and try again.');
+      setError(tr('We couldn’t reach the server. Check your connection and try again.'));
     } finally {
       setPending(null);
     }
@@ -105,7 +107,7 @@ export function LoginForm({
     if (!challengeToken) return;
     const trimmed = mfaCode.trim();
     if (!trimmed) {
-      setError('Enter your 6-digit authenticator code or a one-time recovery code.');
+      setError(tr('Enter your 6-digit authenticator code or a one-time recovery code.'));
       return;
     }
     setError(null);
@@ -120,7 +122,7 @@ export function LoginForm({
         user?: { mustChangePassword?: boolean; isDemoTenant?: boolean; mfaRequired?: boolean; mfaEnabled?: boolean };
       } | null;
       if (!res.ok) {
-        setError(apiErrorText(data, 'Invalid verification code. Try again.'));
+        setError(apiErrorText(data, tr('Invalid verification code. Try again.')));
         return;
       }
       if (data?.user?.mustChangePassword) {
@@ -131,7 +133,7 @@ export function LoginForm({
       router.push('/dashboard');
       router.refresh();
     } catch {
-      setError('We couldn’t reach the server. Check your connection and try again.');
+      setError(tr('We couldn’t reach the server. Check your connection and try again.'));
     } finally {
       setPending(null);
     }
@@ -188,18 +190,17 @@ export function LoginForm({
         <div className="relative flex items-center gap-3">
           <BrandMark className="w-9 h-9" />
           <span className="font-display text-lg font-semibold tracking-tight">
-            BidForge <span className="text-brand-700">AI</span>
+            {tr('BidForge')} <span className="text-brand-700">{tr('AI')}</span>
           </span>
         </div>
 
         <div className="relative max-w-lg">
-          <p className="text-sm font-medium text-brand-700">For bid teams in Saudi Arabia and the Gulf</p>
+          <p className="text-sm font-medium text-brand-700">{tr('For bid teams in Saudi Arabia and the Gulf')}</p>
           <h1 className="mt-4 text-[2.6rem] leading-[1.1] font-semibold text-slate-950">
-            A sourced first draft, ready for your experts to review.
+            {tr('A sourced first draft, ready for your experts to review.')}
           </h1>
           <p className="mt-5 text-base text-slate-600 leading-relaxed">
-            Tender documents and approved company knowledge go in. A technical and a commercial proposal come
-            out, each claim linked to its source and each release signed off by a named reviewer.
+            {tr('Tender documents and approved company knowledge go in. A technical and a commercial proposal come out, each claim linked to its source and each release signed off by a named reviewer.')}
           </p>
           <ul className="mt-10 divide-y divide-line border-y border-line">
             {POINTS.map((p) => {
@@ -210,8 +211,8 @@ export function LoginForm({
                     <Icon className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">{p.title}</p>
-                    <p className="mt-1 text-sm text-slate-600 leading-relaxed">{p.body}</p>
+                    <p className="text-sm font-semibold text-slate-900">{tr(p.title)}</p>
+                    <p className="mt-1 text-sm text-slate-600 leading-relaxed">{tr(p.body)}</p>
                   </div>
                 </li>
               );
@@ -220,8 +221,7 @@ export function LoginForm({
         </div>
 
         <p className="relative text-xs text-slate-500 max-w-md">
-          BidForge prepares drafts. People decide: no bid is submitted, priced or exported without the required
-          human approvals.
+          {tr('BidForge prepares drafts. People decide: no bid is submitted, priced or exported without the required human approvals.')}
         </p>
       </section>
 
@@ -231,12 +231,25 @@ export function LoginForm({
           <div className="flex items-center gap-2.5 lg:hidden mb-8">
             <BrandMark className="w-8 h-8" />
             <span className="font-display text-lg font-semibold tracking-tight text-slate-900">
-              BidForge <span className="text-brand-700">AI</span>
+              {tr('BidForge')} <span className="text-brand-700">{tr('AI')}</span>
             </span>
           </div>
 
-          <h2 className="text-3xl font-semibold text-slate-950">Sign in to your workspace</h2>
-          <p className="mt-2 text-sm text-slate-600">Use the work email your administrator registered.</p>
+          {ARABIC_UI_ENABLED && (
+            <div className="flex justify-end mb-6">
+              <button
+                type="button"
+                onClick={() => void toggleLanguage()}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-control border border-line-strong bg-surface-raised text-xs font-medium text-slate-800 transition-colors hover:border-brand-400 hover:text-slate-900"
+              >
+                <Languages className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+                <span>{t.nav.switchLanguage}</span>
+              </button>
+            </div>
+          )}
+
+          <h2 className="text-3xl font-semibold text-slate-950">{tr('Sign in to your workspace')}</h2>
+          <p className="mt-2 text-sm text-slate-600">{tr('Use the work email your administrator registered.')}</p>
 
           {error && (
             <Alert tone="danger" className="mt-6">
@@ -248,18 +261,18 @@ export function LoginForm({
             <form onSubmit={handleMfaSubmit} noValidate className="mt-6 space-y-4">
               <TextField
                 id="mfa-code"
-                label="Authenticator or recovery code"
+                label={tr('Authenticator or recovery code')}
                 type="text"
                 name="mfaCode"
                 autoComplete="one-time-code"
-                placeholder="123456 or ABCDE-FGHIJ"
+                placeholder={tr('123456 or ABCDE-FGHIJ')}
                 required
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
               />
               <div className="flex items-center gap-3">
                 <Button type="submit" loading={pending === 'mfa'} className="flex-1">
-                  Verify &amp; sign in
+                  {tr('Verify & sign in')}
                 </Button>
                 <Button
                   type="button"
@@ -270,7 +283,7 @@ export function LoginForm({
                     setError(null);
                   }}
                 >
-                  Back
+                  {tr('Back')}
                 </Button>
               </div>
             </form>
@@ -278,12 +291,12 @@ export function LoginForm({
             <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
             <TextField
               id="email"
-              label="Work email"
+              label={tr('Work email')}
               type="email"
               name="email"
               autoComplete="username"
               inputMode="email"
-              placeholder="name@company.com"
+              placeholder={tr('name@company.com')}
               required
               value={email}
               error={emailError}
@@ -295,7 +308,7 @@ export function LoginForm({
             <TextField
               id="password"
               ref={passwordRef}
-              label="Password"
+              label={tr('Password')}
               type="password"
               name="password"
               autoComplete="current-password"
@@ -314,7 +327,7 @@ export function LoginForm({
               loading={pending === 'form'}
               disabled={busy}
             >
-              {pending === 'form' ? 'Signing in' : 'Sign in'}
+              {pending === 'form' ? tr('Signing in') : tr('Sign in')}
               {pending !== 'form' && <ArrowRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />}
             </Button>
           </form>
@@ -324,12 +337,12 @@ export function LoginForm({
             <div className="mt-10 rounded-card border border-line bg-slate-50 p-4 sm:p-5">
               <div className="flex items-center gap-2 text-slate-900">
                 <FlaskConical className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                <h3 className="text-sm font-semibold">Demo personas</h3>
+                <h3 className="text-sm font-semibold">{tr('Demo personas')}</h3>
               </div>
               <p className="mt-1.5 text-[13px] text-slate-600">
                 {demoPassword
-                  ? 'This server runs in demo mode with fictional data. Pick a persona to sign in and see what each role can and cannot do.'
-                  : 'This server runs in demo mode with fictional data. Pick a persona to fill in its email, then enter the demo password your administrator set.'}
+                  ? tr('This server runs in demo mode with fictional data. Pick a persona to sign in and see what each role can and cannot do.')
+                  : tr('This server runs in demo mode with fictional data. Pick a persona to fill in its email, then enter the demo password your administrator set.')}
               </p>
               <div className="mt-4 space-y-4">
                 {tenants.map((tenant) => (
@@ -348,10 +361,10 @@ export function LoginForm({
                               className="w-full text-start rounded-lg border border-line bg-surface px-3 py-2 transition-[border-color,transform] duration-150 hover:border-brand-400 active:translate-y-px disabled:opacity-60"
                             >
                               <span className="block text-[13px] font-semibold text-slate-900">
-                                {humanize(acc.role)}
+                                {tr(humanize(acc.role))}
                               </span>
                               <span className="block text-xs text-slate-500 truncate">
-                                {pending === acc.email ? 'Signing in…' : acc.name}
+                                {pending === acc.email ? tr('Signing in…') : acc.name}
                               </span>
                             </button>
                           </li>
@@ -364,7 +377,7 @@ export function LoginForm({
           )}
 
           <p className="mt-8 text-xs text-slate-500">
-            Trouble signing in? Ask your workspace administrator to check your account and role.
+            {tr('Trouble signing in? Ask your workspace administrator to check your account and role.')}
           </p>
         </div>
       </section>
