@@ -259,7 +259,35 @@ export const ACTIVITY_TEXT = {
   acceptedFacts: 'Accepted the work of {0} and saved: {1}.',
   acceptedSections: 'Accepted the work of {0} and asked for {1, plural, one {# section} other {# sections}} to be drafted.',
   skipped: 'Skipped the work of {0}.',
+  // Working together: the three agents work at the same time, then answer each other's points.
+  discussionStarted: 'The three agents started working on the task together.',
+  writerTakesOrder: 'Agreed. I will start with the sections that answer the open mandatory requirements: {0}.',
+  writerNoSections: 'I have no proposal sections to put them in yet. A bid owner picks the templates in Bid details first.',
+  writerTakesGaps: 'I will draft answers for {0} in {1}. They stay drafts until you approve them.',
+  writerGapsUnmapped: 'I will draft answers for {0}, but they are not mapped to a section yet. Map them under Requirements first.',
+  analystEnvelope: 'From the tender text: {0}. Please check the instructions to bidders for the rest.',
+  analystEnvelopeNone: 'The tender text does not list the envelope documents clearly. Please check the instructions to bidders.',
+  reviewerRisks: 'I will check that our answers do not accept the high-risk clauses: {0}.',
+  agreed:
+    'We agree on the next steps. Tender facts to confirm: {0}. Empty sections to draft: {1}. Blocking problems to fix: {2}. Open mandatory requirements to answer: {3}. Each of us has proposed our part for you to accept.',
 } as const;
+
+/** The activity lines that are also discussion messages between the agents (translated as patterns). */
+export const DISCUSSION_KEYS = [
+  'writerTakesOrder',
+  'writerNoSections',
+  'writerTakesGaps',
+  'writerGapsUnmapped',
+  'analystEnvelope',
+  'analystEnvelopeNone',
+  'reviewerRisks',
+  'agreed',
+] as const;
+
+/** Fills an activity template in English, as it is stored in the discussion. */
+export function fillActivityText(template: string, args: Array<string | number>): string {
+  return template.replace(/\{(\d+)\}/g, (_, i: string) => String(args[Number(i)] ?? ''));
+}
 export type ActivityTextKey = keyof typeof ACTIVITY_TEXT;
 
 export interface PipelineRunView {

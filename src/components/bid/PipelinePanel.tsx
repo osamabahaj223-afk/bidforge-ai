@@ -408,6 +408,7 @@ export function PipelinePanel({
   const { run, models, modelNote, loaded, error, setRun, setError, reload } = pipeline;
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState<PipelineAgentKey | null>(null);
+  const [together, setTogether] = useState(false);
   const [tab, setTab] = useState<'discussion' | 'chat'>('discussion');
   const [modelFor, setModelFor] = useState<Record<PipelineAgentKey, string>>({
     tender_analyst: RULES_MODEL_ID,
@@ -430,7 +431,7 @@ export function PipelinePanel({
   const latestRun = useRef(run);
   latestRun.current = run;
   useEffect(() => {
-    if (!working) return;
+    if (!working && !together) return;
     const timer = setInterval(() => {
       void fetch(`/api/bids/${bidId}/pipeline`)
         .then((res) => (res.ok ? (res.json() as Promise<{ run: PipelineRunView | null }>) : null))
@@ -441,7 +442,7 @@ export function PipelinePanel({
         .catch(() => undefined);
     }, 1500);
     return () => clearInterval(timer);
-  }, [working, bidId, setRun]);
+  }, [working, together, bidId, setRun]);
 
   const agentOf = (key: PipelineAgentKey) => run?.agents.find((a) => a.key === key);
   const turns = useMemo(() => countTurns(run?.messages ?? []), [run]);
@@ -490,6 +491,19 @@ export function PipelinePanel({
   const runAll = () =>
     guarded(async () => {
       let r = await ensureRun();
+      if (!r) return;
+      // A run nobody has worked on yet: the three agents work together and discuss.
+      if (r.agents.every((a) => a.status === 'idle' || a.status === 'failed')) {
+        setTogether(true);
+        try {
+          await post(`/api/bids/${bidId}/pipeline/${r.id}/discuss`, { model: modelFor.tender_analyst });
+        } finally {
+          setTogether(false);
+        }
+        setTab('discussion');
+        return;
+      }
+      // A run already under way: the agents still waiting do their part.
       for (const key of PIPELINE_AGENT_KEYS) {
         if (!r) return;
         const a = r.agents.find((x) => x.key === key);
@@ -555,7 +569,7 @@ export function PipelinePanel({
               <ArabicTitle>مسار الوكلاء الذكيين</ArabicTitle>
             </h2>
             <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">
-              {tr('Three agents work in sequence and pass notes to each other. Each one proposes; nothing is saved until you accept it. They never submit, send or change prices.')}
+              {tr('The three agents work at the same time and discuss each other’s points before each one proposes. Nothing is saved until you accept it. They never submit, send or change prices.')}
             </p>
           </div>
         </div>
@@ -564,7 +578,7 @@ export function PipelinePanel({
       <section aria-label={tr('Auto-run pipeline')} className="@container rounded-lg border border-line bg-slate-50/60 p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[13px] font-medium text-slate-800">
-            {tr('Auto-run pipeline')} <span className="text-slate-500">{tr('· 3 agents in sequence')}</span>
+            {tr('Auto-run pipeline')} <span className="text-slate-500">{tr('· 3 agents together')}</span>
           </p>
           <div className="flex flex-wrap gap-2">
             {inProgress && canRun && (
@@ -581,7 +595,11 @@ export function PipelinePanel({
         </div>
         <div className="mt-3 flex flex-col @2xl:flex-row gap-3">
           {PIPELINE_AGENT_KEYS.map((k) => (
-            <ProgressBar key={k} agent={agentOf(k) ?? ({ key: k, status: 'idle' } as PipelineAgentView)} running={working === k} />
+            <ProgressBar
+              key={k}
+              agent={agentOf(k) ?? ({ key: k, status: 'idle' } as PipelineAgentView)}
+              running={working === k || (together && (agentOf(k)?.status ?? 'idle') === 'idle')}
+            />
           ))}
         </div>
       </section>
@@ -644,7 +662,12 @@ export function PipelinePanel({
         </TabPanel>
       </div>
 
-      <AgentActivityBox events={run?.activity ?? []} working={working} live={busy && working !== null} />
+      <AgentActivityBox
+        events={run?.activity ?? []}
+        working={working}
+        workingText={together ? tr('The three agents are working and discussing…') : null}
+        live={busy && (working !== null || together)}
+      />
     </Card>
   );
 }

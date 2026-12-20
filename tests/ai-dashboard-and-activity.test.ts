@@ -3,9 +3,10 @@ import { DELETE as keyDelete, GET as keyGet, PUT as keyPut } from '@/app/api/ai/
 import { POST as keyTest } from '@/app/api/ai/key/test/route';
 import { GET as pipelineGet, POST as pipelineStart } from '@/app/api/bids/[id]/pipeline/route';
 import { POST as agentPost } from '@/app/api/bids/[id]/pipeline/[runId]/agents/[agent]/route';
-import { ACTIVITY_TEXT, type ActivityEvent, type PipelineRunView } from '@/lib/bid-agent/pipeline';
-import { AR_CATALOGUE } from '@/lib/i18n/ar-catalogue';
-import { makeTr } from '@/lib/i18n/translate';
+import { POST as discussPost } from '@/app/api/bids/[id]/pipeline/[runId]/discuss/route';
+import { ACTIVITY_TEXT, DISCUSSION_KEYS, fillActivityText, type ActivityEvent, type PipelineRunView } from '@/lib/bid-agent/pipeline';
+import { AR_CATALOGUE, AR_PATTERNS } from '@/lib/i18n/ar-catalogue';
+import { makeTr, translateDynamic } from '@/lib/i18n/translate';
 import { openTenantSecret, sealTenantSecret } from '@/server/security/secret-box';
 import { friendlyFailure } from '@/server/services/ai-credentials';
 import { resolveLlmTarget } from '@/server/services/llm';
@@ -267,7 +268,7 @@ describe('Agent activity log', () => {
   });
 
   it('has Arabic for every activity line and every message the key screens show', () => {
-    for (const text of Object.values(ACTIVITY_TEXT)) expect(AR_CATALOGUE[text], text).toBeTruthy();
+    for (const text of Object.values(ACTIVITY_TEXT)) expect(AR_CATALOGUE[text] ?? AR_PATTERNS[text], text).toBeTruthy();
     const ar = makeTr('ar');
     expect(ar(ACTIVITY_TEXT.readTender, 2, 1)).toBe('قرأ ملفات المنافسة: صفحتان في ملف واحد.');
     expect(ar(ACTIVITY_TEXT.modelUsed, 'gpt-4.1-mini', 'review summary')).toContain('ملخص المراجعة');
@@ -287,5 +288,121 @@ describe('Agent activity log', () => {
     ]) {
       expect(AR_CATALOGUE[text], text).toBeTruthy();
     }
+  });
+});
+
+describe('The three agents working together', () => {
+  let db: DatabaseAdapter;
+  let cleanup: () => Promise<void>;
+  const params = { params: Promise.resolve({ id: BID }) };
+
+  beforeEach(async () => {
+    ({ db, cleanup } = await setupIsolatedTestEnv());
+    await db.execute(`UPDATE source_files SET extracted_pages_json = ? WHERE id = 'sf_demo_01' AND tenant_id = ?`, [
+      JSON.stringify([
+        {
+          page: 3,
+          text: 'Bid submission deadline: 20 January 2027. Separate technical and financial envelopes are required. The contractor shall pay unlimited liability for all consequential losses.',
+        },
+      ]),
+      TENANT,
+    ]);
+  });
+  afterEach(async () => {
+    globalThis.fetch = realFetch;
+    delete process.env.AI_ALLOW_EXTERNAL_INFERENCE;
+    await cleanup();
+  });
+
+  const req = (userId: string, url: string, body?: unknown) =>
+    buildAuthedRequest({ url, method: body === undefined ? 'GET' : 'POST', userId, tenantId: TENANT, body });
+  async function startRun(): Promise<PipelineRunView> {
+    return (await (await pipelineStart(req('usr_owner_a', `${BASE}/pipeline`, {}), params)).json()).run;
+  }
+  async function discuss(runId: string, model = 'rules') {
+    return discussPost(req('usr_owner_a', `${BASE}/pipeline/${runId}/discuss`, { model }), { params: Promise.resolve({ id: BID, runId }) });
+  }
+
+  it('starts all three at once, lets them answer each other, agrees next steps, and only proposes', async () => {
+    const run = await startRun();
+    const res = await discuss(run.id);
+    expect(res.status).toBe(200);
+    const out = (await res.json()).run as PipelineRunView;
+
+    expect(out.agents.map((a) => a.status)).toEqual(['proposed', 'proposed', 'proposed']);
+    const log = out.activity;
+    // All three start together, before any of them reports a tool.
+    expect(log.slice(0, 5).map((e) => `${e.actor}:${e.kind}`)).toEqual([
+      'user:run',
+      'system:run',
+      'tender_analyst:start',
+      'proposal_writer:start',
+      'compliance_reviewer:start',
+    ]);
+    expect(log[1]!.text).toBe(ACTIVITY_TEXT.discussionStarted);
+
+    // Replies answer points addressed to them: the reviewer takes up the analyst's high-risk clauses.
+    const replies = log.filter((e) => e.kind === 'handoff' && (DISCUSSION_KEYS as readonly string[]).includes(Object.entries(ACTIVITY_TEXT).find(([, v]) => v === e.text)?.[0] ?? ''));
+    expect(replies.length).toBeGreaterThan(0);
+    expect(replies.some((e) => e.actor === 'compliance_reviewer' && e.target === 'tender_analyst' && e.text === ACTIVITY_TEXT.reviewerRisks)).toBe(true);
+    // The same replies are in the discussion between the agents, written out in full.
+    const risk = replies.find((e) => e.text === ACTIVITY_TEXT.reviewerRisks)!;
+    expect(out.messages.some((m) => m.from === 'compliance_reviewer' && m.to === 'tender_analyst' && m.text === fillActivityText(risk.text, risk.args))).toBe(true);
+    // A reply comes after the opening note it answers.
+    const firstOpening = log.findIndex((e) => e.kind === 'handoff' && e.text === ACTIVITY_TEXT.handoff);
+    expect(firstOpening).toBeGreaterThan(-1);
+    expect(log.indexOf(risk)).toBeGreaterThan(firstOpening);
+
+    // They end with the next steps they agree on, then each proposes its part.
+    const agreed = log.find((e) => e.text === ACTIVITY_TEXT.agreed)!;
+    expect(agreed).toMatchObject({ actor: 'compliance_reviewer', target: 'user', kind: 'decision' });
+    expect(log.slice(-3).map((e) => `${e.actor}:${e.text}`)).toEqual([
+      `tender_analyst:${ACTIVITY_TEXT.proposed}`,
+      `proposal_writer:${ACTIVITY_TEXT.proposed}`,
+      `compliance_reviewer:${ACTIVITY_TEXT.proposed}`,
+    ]);
+    expect(log.map((e) => e.seq)).toEqual(log.map((_, i) => i + 1));
+
+    // Nothing was saved to the bid: the deadline in the tender is only proposed.
+    const bid = await db.queryOne<{ tender_fee: string | null }>(`SELECT tender_fee FROM bids WHERE id = ?`, [BID]);
+    expect(bid!.tender_fee).toBeNull();
+
+    // The discussion reads in Arabic too.
+    const arabic = translateDynamic(fillActivityText(risk.text, risk.args));
+    expect(arabic).toMatch(/عالية المخاطر/);
+
+    // One discussion per run; a person can still accept or skip each proposal.
+    expect((await discuss(run.id)).status).toBe(409);
+    const accept = await agentPost(req('usr_owner_a', `${BASE}/pipeline/${run.id}/agents/proposal_writer`, { action: 'skip' }), {
+      params: Promise.resolve({ id: BID, runId: run.id, agent: 'proposal_writer' }),
+    });
+    expect(accept.status).toBe(200);
+  });
+
+  it('lets the chosen model word the replies, and keeps the server wording when the model adds a requirement', async () => {
+    await keyPut(keyReq('usr_admin_a', 'PUT', { provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY, allowExternal: true }));
+    process.env.AI_ALLOW_EXTERNAL_INFERENCE = 'true';
+    const prompts: string[] = [];
+    let reply = 'Understood, I will go through those clauses and make sure our answers push back on them.';
+    globalThis.fetch = vi.fn(async (_url: string | URL, init?: RequestInit) => {
+      prompts.push(String(init?.body ?? ''));
+      return new Response(JSON.stringify({ choices: [{ message: { content: reply }, finish_reason: 'stop' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const run = await startRun();
+    const out = (await (await discuss(run.id, 'model:gpt-4.1-mini')).json()).run as PipelineRunView;
+    const worded = out.activity.filter((e) => e.kind === 'model' && e.args[1] === 'discussion reply');
+    expect(worded.length).toBeGreaterThan(0);
+    expect(worded.every((e) => e.text === ACTIVITY_TEXT.modelUsed)).toBe(true);
+    expect(out.messages.some((m) => m.text === reply)).toBe(true);
+    for (const p of prompts) expect(p).not.toMatch(/\d[\d,.]*\s*SAR/);
+
+    reply = 'Agreed, and I will also cover REQ-999 which nobody mentioned yet in this tender.';
+    const run2 = await startRun();
+    const out2 = (await (await discuss(run2.id, 'model:gpt-4.1-mini')).json()).run as PipelineRunView;
+    const calls = out2.activity.filter((e) => e.kind === 'model' && e.args[1] === 'discussion reply');
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((e) => e.text === ACTIVITY_TEXT.modelNotUsed)).toBe(true);
+    expect(out2.messages.some((m) => m.text.includes('REQ-999'))).toBe(false);
   });
 });
