@@ -1,52 +1,63 @@
-// Renders the night-theme backgrounds used by build-deck.cjs into docs/deck/assets/.
-// Colours follow the app's [data-theme="dark"] tokens in src/app/globals.css:
-// canvas #05090d, line #18222d, glow #5aa2ff (blue) to #43e3d2 (cyan).
+// Renders the light 'daylight' backgrounds used by build-deck.cjs into docs/deck/assets/.
+// White canvas; the cover has a deep green panel on the right with a fine gold eight-point star
+// lattice; content slides have a slim green bar on the left edge.
 //   node docs/deck/make-backgrounds.cjs
 const path = require('path');
 const sharp = require('sharp');
 
 const OUT = path.join(__dirname, 'assets');
 const W = 1920, H = 1080;
+const GREEN = '#0e7c66', DEEP = '#0b4f43', NAVY = '#14243a', GOLD = '#c9a227';
 
-function grid(step, opacity) {
-  let lines = '';
-  for (let x = step; x < W; x += step) lines += `<line x1="${x}" y1="0" x2="${x}" y2="${H}"/>`;
-  for (let y = step; y < H; y += step) lines += `<line x1="0" y1="${y}" x2="${W}" y2="${y}"/>`;
-  return `<g stroke="#1b2632" stroke-width="1" opacity="${opacity}">${lines}</g>`;
+// Eight-point star outline (two overlapping squares), tiled.
+function lattice(x0, step, opacity) {
+  let g = '';
+  for (let x = x0 + step / 2; x < W + step; x += step) {
+    for (let y = step / 2; y < H + step; y += step) {
+      const r = step * 0.34, d = r * Math.SQRT1_2;
+      g += `<rect x="${x - d}" y="${y - d}" width="${2 * d}" height="${2 * d}"/>`;
+      g += `<rect x="${x - d}" y="${y - d}" width="${2 * d}" height="${2 * d}" transform="rotate(45 ${x} ${y})"/>`;
+    }
+  }
+  return `<g fill="none" stroke="${GOLD}" stroke-width="1.4" opacity="${opacity}">${g}</g>`;
 }
 
-function svg({ glowX, glowY, glowR, glowOpacity, gridOpacity }) {
+function cover() {
+  const px = Math.round((9.0 / 13.333) * W);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>
-    <radialGradient id="g" cx="${glowX}" cy="${glowY}" r="${glowR}" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#5aa2ff" stop-opacity="${glowOpacity}"/>
-      <stop offset="0.45" stop-color="#43e3d2" stop-opacity="${glowOpacity * 0.35}"/>
-      <stop offset="1" stop-color="#05090d" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="fade" cx="${W / 2}" cy="${H / 2}" r="${W * 0.75}" gradientUnits="userSpaceOnUse">
-      <stop offset="0.55" stop-color="#05090d" stop-opacity="0"/>
-      <stop offset="1" stop-color="#05090d" stop-opacity="0.9"/>
-    </radialGradient>
+    <linearGradient id="p" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="${GREEN}"/><stop offset="0.55" stop-color="${DEEP}"/><stop offset="1" stop-color="${NAVY}"/>
+    </linearGradient>
+    <clipPath id="c"><rect x="${px}" y="0" width="${W - px}" height="${H}"/></clipPath>
   </defs>
-  <rect width="${W}" height="${H}" fill="#05090d"/>
-  ${grid(48, gridOpacity)}
-  <rect width="${W}" height="${H}" fill="url(#g)"/>
-  <rect width="${W}" height="${H}" fill="url(#fade)"/>
+  <rect width="${W}" height="${H}" fill="#ffffff"/>
+  <rect x="${px}" y="0" width="${W - px}" height="${H}" fill="url(#p)"/>
+  <g clip-path="url(#c)">${lattice(px, 132, 0.35)}</g>
+  <rect x="${px - 10}" y="0" width="10" height="${H}" fill="${GOLD}"/>
+  <rect x="86" y="200" width="96" height="8" fill="${GREEN}"/>
+</svg>`;
+}
+
+function content() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <rect width="${W}" height="${H}" fill="#ffffff"/>
+  <rect x="0" y="0" width="16" height="${H}" fill="${GREEN}"/>
+  <rect x="0" y="0" width="16" height="140" fill="${GOLD}"/>
+  <rect x="86" y="${Math.round((6.88 / 7.5) * H)}" width="${W - 172}" height="2" fill="#dce1e7"/>
 </svg>`;
 }
 
 function dot() {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
-  <defs><linearGradient id="d" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#5aa2ff"/><stop offset="1" stop-color="#43e3d2"/>
-  </linearGradient></defs>
-  <circle cx="128" cy="128" r="124" fill="url(#d)"/>
+  <circle cx="128" cy="128" r="124" fill="${GREEN}"/>
+  <circle cx="128" cy="128" r="112" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="6"/>
 </svg>`;
 }
 
 (async () => {
-  await sharp(Buffer.from(svg({ glowX: 1500, glowY: 180, glowR: 900, glowOpacity: 0.32, gridOpacity: 0.9 }))).png().toFile(path.join(OUT, 'bg-cover.png'));
-  await sharp(Buffer.from(svg({ glowX: 1880, glowY: -60, glowR: 700, glowOpacity: 0.16, gridOpacity: 0.55 }))).png().toFile(path.join(OUT, 'bg-content.png'));
+  await sharp(Buffer.from(cover())).png().toFile(path.join(OUT, 'bg-cover.png'));
+  await sharp(Buffer.from(content())).png().toFile(path.join(OUT, 'bg-content.png'));
   await sharp(Buffer.from(dot())).png().toFile(path.join(OUT, 'dot.png'));
   console.log('Wrote backgrounds to', OUT);
 })().catch((e) => { console.error(e); process.exit(1); });
