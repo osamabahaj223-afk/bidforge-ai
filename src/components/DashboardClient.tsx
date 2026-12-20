@@ -146,6 +146,8 @@ export function DashboardClient({
   const [technicalTemplateId, setTechnicalTemplateId] = useState(techTemplates[0]?.id ?? templates[0]?.id ?? '');
   const [commercialTemplateId, setCommercialTemplateId] = useState(commTemplates[0]?.id ?? templates[0]?.id ?? '');
   const [crmNotes, setCrmNotes] = useState('');
+  const [referenceNumber, setReferenceNumber] = useState('');
+  const [clientDepartment, setClientDepartment] = useState('');
 
   const canCreate = session.role === 'admin' || session.role === 'bid_owner';
 
@@ -215,6 +217,8 @@ export function DashboardClient({
           technicalTemplateId: technicalTemplateId || null,
           commercialTemplateId: commercialTemplateId || null,
           crmNotes,
+          referenceNumber: referenceNumber.trim(),
+          clientDepartment: clientDepartment.trim(),
         }),
       });
       const data = await readJson(res);
@@ -232,6 +236,8 @@ export function DashboardClient({
       setCustomerName('');
       setOpportunityCode('');
       setCrmNotes('');
+      setReferenceNumber('');
+      setClientDepartment('');
       router.push(`/bids/${created.id}`);
     } catch {
       setError(tr('We couldn’t reach the server. Check your connection and try again.'));
@@ -820,6 +826,25 @@ export function DashboardClient({
             error={fieldErrors.opportunityCode}
             onChange={(e) => setOpportunityCode(e.target.value)}
             placeholder="OPP-2026-102"
+          />
+          <TextField
+            id="bid-ref"
+            label={tr('Reference number')}
+            value={referenceNumber}
+            maxLength={80}
+            onChange={(e) => setReferenceNumber(e.target.value)}
+            placeholder={tr('BID-2026-014')}
+            hint={tr('Optional. Your internal reference.')}
+          />
+          <TextField
+            id="bid-dept"
+            label={tr('Client or department')}
+            dir="auto"
+            value={clientDepartment}
+            maxLength={200}
+            onChange={(e) => setClientDepartment(e.target.value)}
+            placeholder={tr('Procurement department')}
+            hint={tr('Optional.')}
           />
           <TextField
             id="bid-deadline"

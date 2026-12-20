@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Fixed
+- New bid form: the optional Reference number and Client or department fields are back (the 17 Dec merge
+  had dropped them from the form, though the API still saved them). Drafting: the Gulf "Standard sections"
+  panel under the section list is back, so an existing bid can add the standard technical or commercial
+  sections it is missing. A test now fails if either is dropped again.
 - Bid workspace: Tender analysis, Compliance matrix, Clarifications and the AI agent pipeline opened blank
   pages. The 17 Dec merge had dropped their screens (and the bid intelligence panel and bid details card)
   while the step list still showed them. All are back, and a test now fails if a step has no screen.
