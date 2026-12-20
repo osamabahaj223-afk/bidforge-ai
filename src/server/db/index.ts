@@ -41,8 +41,10 @@ export async function ensureDbReady(): Promise<DatabaseAdapter> {
       }
       await db.runMigrations();
       if (cfg.enableDemoMode) {
-        const { seedDemoDataIfEmpty } = await import('./seed');
+        const { ensureDemoPipelineRun, seedDemoDataIfEmpty } = await import('./seed');
         await seedDemoDataIfEmpty(db);
+        // Automated tests start from the plain seed, so each can run the pipeline from the beginning.
+        if (cfg.nodeEnv !== 'test') await ensureDemoPipelineRun(db);
       }
     })().catch((err) => {
       // Do not cache a failed initialisation: the next request retries.

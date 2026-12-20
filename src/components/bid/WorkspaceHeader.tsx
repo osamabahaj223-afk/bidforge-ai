@@ -7,6 +7,8 @@ import { useI18n } from '@/lib/i18n';
 import { StatusPill } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { cx, daysUntil, formatDate } from '../ui/cx';
+import { formatHijri } from '@/lib/saudi-tender/dates';
+import { formatCount } from '@/lib/i18n/translate';
 import type { DocType, StepKey } from './types';
 import { DOC_LABEL } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
@@ -47,76 +49,110 @@ function GateChip({ ws, docType }: { ws: BidWorkspace; docType: DocType }) {
   );
 }
 
-export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
+/** The deadline's calendar day in Riyadh, as YYYY-MM-DD, for the Hijri date under the seal. */
+function riyadhDay(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+/**
+ * Deadline seal: the bid's submission deadline as a framed stamp, with the days left in large
+ * figures and the Gregorian and Umm al-Qura dates under it.
+ */
+function DeadlineSeal({ deadline, closed }: { deadline: string; closed: boolean }) {
   const { tr, lang } = useI18n();
+  const days = daysUntil(deadline);
+  const hijri = formatHijri(riyadhDay(deadline), lang);
+  const tone = closed
+    ? 'text-slate-500'
+    : days === null
+      ? 'text-slate-600'
+      : days < 0
+        ? 'text-red-600'
+        : days <= 7
+          ? 'text-amber-600'
+          : 'text-brand-600';
+  const big = closed || days === null ? '—' : days < 0 ? formatCount(Math.abs(days), lang) : days === 0 ? tr('Today') : formatCount(days, lang);
+  const caption = closed
+    ? tr('Bid closed')
+    : days === null
+      ? tr('No deadline')
+      : days < 0
+        ? tr('{0, plural, one {day} other {days}} past the deadline', Math.abs(days))
+        : days === 0
+          ? tr('Submission closes today')
+          : tr('{0, plural, one {day} other {days}} to submit', days);
+  return (
+    <div className={cx('deadline-seal shrink-0 w-full sm:w-56 px-4 py-3', tone)} role="group" aria-label={tr('Submission deadline')}>
+      <p className="text-xs font-medium text-slate-600">{tr('Submission deadline')}</p>
+      <p className="mt-1 flex items-baseline gap-2">
+        <span className="text-4xl font-semibold leading-none nums tracking-tight">{big}</span>
+        {caption && days !== 0 && <span className="text-[13px] font-medium text-slate-700">{caption}</span>}
+      </p>
+      <p className="mt-2 text-[13px] text-slate-800 nums">{formatDate(deadline, lang)}</p>
+      {hijri && <p className="text-xs text-slate-500 nums">{hijri}</p>}
+    </div>
+  );
+}
+
+export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
+  const { tr } = useI18n();
   const { t } = useI18n();
   const { bid } = ws;
-  const days = daysUntil(bid.deadline);
   const closed = bid.status === 'exported' || bid.status === 'archived';
   return (
-    <header className="space-y-4">
+    <header className="space-y-5">
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1 text-[13px] font-medium text-slate-600 hover:text-brand-800 rounded"
+        className="inline-flex items-center gap-1 text-[13px] font-medium text-slate-600 hover:text-brand-700 rounded"
       >
         <ChevronLeft className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
         {t.nav.dashboard}
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-        <div className="min-w-0 max-w-3xl">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 dir="auto" className="text-2xl sm:text-3xl font-semibold tracking-tight text-sheen">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 max-w-3xl space-y-3">
+          <p dir="auto" className="text-sm font-medium text-slate-700">
+            {bid.customer_name}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 dir="auto" className="text-2xl sm:text-[2rem] sm:leading-tight font-semibold text-slate-950">
               {bid.title}
             </h1>
             <StatusPill status={bid.status} />
           </div>
-          <dl className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-slate-600">
-            <div className="flex gap-1.5">
-              <dt className="sr-only">{tr('Customer')}</dt>
-              <dd dir="auto" className="font-medium text-slate-800">
-                {bid.customer_name}
-              </dd>
+          <dl className="grid grid-cols-2 sm:flex sm:flex-wrap gap-x-6 gap-y-2 text-[13px]">
+            <div>
+              <dt className="text-xs text-slate-500">{tr('Reference')}</dt>
+              <dd className="font-mono text-xs text-slate-900 mt-0.5">{bid.opportunity_code}</dd>
             </div>
-            <div className="flex gap-1.5">
-              <dt>{tr('Reference')}</dt>
-              <dd className="font-mono text-xs text-slate-800 self-center">{bid.opportunity_code}</dd>
+            <div>
+              <dt className="text-xs text-slate-500">{tr('Language')}</dt>
+              <dd className="text-slate-900">{tr(LANGUAGE_LABEL[bid.response_language] ?? bid.response_language)}</dd>
             </div>
-            <div className="flex gap-1.5">
-              <dt>{tr('Deadline')}</dt>
-              <dd className="nums">
-                <span className="font-medium text-slate-800">{formatDate(bid.deadline, lang)}</span>
-                {!closed && days !== null && (
-                  <span className={cx('ms-1.5', days <= 7 ? 'text-amber-800 font-medium' : 'text-slate-500')}>
-                    {days < 0 ? tr('(passed {0} d ago)', Math.abs(days)) : days === 0 ? tr('(today)') : tr('({0} d left)', days)}
-                  </span>
-                )}
-              </dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt>{tr('Language')}</dt>
-              <dd className="text-slate-800">{tr(LANGUAGE_LABEL[bid.response_language] ?? bid.response_language)}</dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt>{tr('Currency')}</dt>
-              <dd className="text-slate-800">{bid.currency}</dd>
+            <div>
+              <dt className="text-xs text-slate-500">{tr('Currency')}</dt>
+              <dd className="text-slate-900">{bid.currency}</dd>
             </div>
           </dl>
         </div>
+        <DeadlineSeal deadline={bid.deadline} closed={closed} />
+      </div>
 
-        <div className="flex flex-wrap items-stretch gap-2">
-          <GateChip ws={ws} docType="technical" />
-          <GateChip ws={ws} docType="commercial" />
-          <Button
-            className="self-center"
-            onClick={() => ws.loadPreview(ws.docType)}
-            loading={ws.pending === `preview-${ws.docType}`}
-            disabled={ws.busy}
-            icon={<Eye className="w-4 h-4" aria-hidden="true" />}
-          >
-            {tr('Preview')}
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-stretch gap-2">
+        <GateChip ws={ws} docType="technical" />
+        <GateChip ws={ws} docType="commercial" />
+        <Button
+          className="self-center"
+          onClick={() => ws.loadPreview(ws.docType)}
+          loading={ws.pending === `preview-${ws.docType}`}
+          disabled={ws.busy}
+          icon={<Eye className="w-4 h-4" aria-hidden="true" />}
+        >
+          {tr('Preview')}
+        </Button>
       </div>
     </header>
   );
@@ -130,15 +166,15 @@ export function NextActionBar({ ws }: { ws: BidWorkspace }) {
     <section
       aria-label={tr('Next step')}
       className={cx(
-        'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card border px-4 sm:px-5 py-3.5',
-        next.done ? 'border-emerald-200 bg-emerald-50' : 'border-brand-200 bg-brand-50'
+        'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card border border-s-4 px-4 sm:px-5 py-4',
+        next.done ? 'border-emerald-200 border-s-emerald-500 bg-emerald-50' : 'border-line border-s-brand-500 bg-surface'
       )}
     >
       <div className="flex items-start gap-3 min-w-0">
         <span
           className={cx(
             'mt-0.5 shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-full',
-            next.done ? 'bg-success text-on-success' : 'accent-fill shadow-glow'
+            next.done ? 'bg-success text-on-success' : 'bg-brand-100 text-brand-700 ring-1 ring-inset ring-brand-300'
           )}
         >
           {next.done ? (
@@ -169,28 +205,29 @@ export function NextActionBar({ ws }: { ws: BidWorkspace }) {
 }
 
 function StepGlyph({ index, state, active }: { index: number; state: StepInfo['state']; active: boolean }) {
+  const { lang } = useI18n();
   if (state === 'done') {
     return (
-      <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-success text-on-success shrink-0">
-        <Check className="w-4 h-4" aria-hidden="true" strokeWidth={3} />
+      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 ring-1 ring-inset ring-emerald-300 shrink-0">
+        <Check className="w-3.5 h-3.5" aria-hidden="true" strokeWidth={3} />
       </span>
     );
   }
   if (state === 'attention') {
     return (
-      <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-100 text-amber-800 ring-1 ring-inset ring-amber-300 shrink-0">
-        <CircleAlert className="w-4 h-4" aria-hidden="true" />
+      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-100 text-amber-700 ring-1 ring-inset ring-amber-300 shrink-0">
+        <CircleAlert className="w-3.5 h-3.5" aria-hidden="true" />
       </span>
     );
   }
   return (
     <span
       className={cx(
-        'inline-flex items-center justify-center w-7 h-7 rounded-full text-[13px] font-semibold nums shrink-0 ring-1 ring-inset',
-        active ? 'accent-fill ring-transparent shadow-glow' : 'bg-surface text-slate-600 ring-line-strong'
+        'inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold nums shrink-0 ring-1 ring-inset',
+        active ? 'bg-brand-100 text-brand-700 ring-brand-400' : 'bg-surface text-slate-500 ring-line-strong'
       )}
     >
-      {index + 1}
+      {formatCount(index + 1, lang)}
     </span>
   );
 }
@@ -201,12 +238,16 @@ const STATE_TEXT: Record<StepInfo['state'], string> = {
   todo: 'not started',
 };
 
-/** The workflow doubles as the tab list: each step is a tab with its own status. */
+/**
+ * Small screens: the steps as a row of chips that scrolls sideways. Each chip shows the full step
+ * name and a status dot; the open step's summary is written out under the row.
+ */
 export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
   const { tr } = useI18n();
   const { t } = useI18n();
   const refs = useRef(new Map<StepKey, HTMLButtonElement>());
   const steps = ws.workflow.steps;
+  const current = steps.find((s) => s.key === ws.step);
 
   function onKeyDown(e: React.KeyboardEvent) {
     const idx = steps.findIndex((s) => s.key === ws.step);
@@ -224,52 +265,49 @@ export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
   }
 
   return (
-    <div
-      role="tablist"
-      aria-label={tr('Bid workflow')}
-      className="flex overflow-x-auto rounded-card border border-line bg-surface shadow-card divide-x divide-line rtl:divide-x-reverse"
-    >
-      {steps.map((s, i) => {
-        const active = ws.step === s.key;
-        return (
-          <button
-            key={s.key}
-            ref={(el) => {
-              if (el) refs.current.set(s.key, el);
-              else refs.current.delete(s.key);
-            }}
-            role="tab"
-            type="button"
-            id={`bid-tab-${s.key}`}
-            aria-selected={active}
-            aria-controls={`bid-panel-${s.key}`}
-            tabIndex={active ? 0 : -1}
-            onClick={() => ws.setStep(s.key)}
-            onKeyDown={onKeyDown}
-            className={cx(
-              'relative flex-1 min-w-[9.5rem] flex items-center gap-3 px-4 py-3 text-start transition-colors focus-visible:-outline-offset-2',
-              active ? 'bg-brand-50/70' : 'hover:bg-slate-50'
-            )}
-          >
-            <StepGlyph index={i} state={s.state} active={active} />
-            <span className="min-w-0">
-              <span className={cx('block text-sm font-semibold', active ? 'text-brand-900' : 'text-slate-800')}>
-                {t.tabs[s.key] ?? s.label}
-              </span>
-              <span
-                className={cx(
-                  'block text-xs truncate nums',
-                  s.state === 'attention' ? 'text-amber-800' : s.state === 'done' ? 'text-emerald-700' : 'text-slate-500'
-                )}
-              >
-                {s.summary}
-                <span className="sr-only">, {tr(STATE_TEXT[s.state] ?? '')}</span>
-              </span>
-            </span>
-            {active && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-linear-to-r from-accent to-accent-2 shadow-glow" />}
-          </button>
-        );
-      })}
+    <div className="space-y-2">
+      <div role="tablist" aria-label={tr('Bid workflow')} className="-mx-4 px-4 flex gap-2 overflow-x-auto pb-1 snap-x">
+        {steps.map((s, i) => {
+          const active = ws.step === s.key;
+          return (
+            <button
+              key={s.key}
+              ref={(el) => {
+                if (el) {
+                  refs.current.set(s.key, el);
+                  if (active) el.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+                } else refs.current.delete(s.key);
+              }}
+              role="tab"
+              type="button"
+              id={`bid-chip-${s.key}`}
+              aria-selected={active}
+              aria-controls={`bid-panel-${s.key}`}
+              tabIndex={active ? 0 : -1}
+              onClick={() => ws.setStep(s.key)}
+              onKeyDown={onKeyDown}
+              className={cx(
+                'snap-start shrink-0 inline-flex items-center gap-2 h-9 ps-1.5 pe-3 rounded-full border text-[13px] font-medium transition-colors',
+                active ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-line bg-surface text-slate-700 hover:border-line-strong'
+              )}
+            >
+              <StepGlyph index={i} state={s.state} active={active} />
+              <span className="whitespace-nowrap">{t.tabs[s.key] ?? s.label}</span>
+              <span className="sr-only">, {tr(STATE_TEXT[s.state] ?? '')}</span>
+            </button>
+          );
+        })}
+      </div>
+      {current && (
+        <p
+          className={cx(
+            'text-xs nums',
+            current.state === 'attention' ? 'text-amber-700' : current.state === 'done' ? 'text-emerald-700' : 'text-slate-500'
+          )}
+        >
+          {current.summary}
+        </p>
+      )}
     </div>
   );
 }
@@ -281,20 +319,25 @@ const PHASES: Array<{ key: 'setup' | 'agents' | 'analyse' | 'respond'; steps: St
   { key: 'respond', steps: ['technical', 'estimate', 'commercial', 'review'] },
 ];
 
-/** The bid's sections, grouped by phase. Each entry opens its page in the workspace. */
+/**
+ * Large screens: the bid's steps in a rail, grouped by phase and numbered in order. A thin line
+ * joins the numbers so the rail reads as one sequence; each step shows its status and a summary.
+ */
 export function WorkflowSidebar({ ws }: { ws: BidWorkspace }) {
   const { tr } = useI18n();
   const { t } = useI18n();
-  const byKey = new Map(ws.workflow.steps.map((s) => [s.key, s]));
+  const steps = ws.workflow.steps;
+  const byKey = new Map(steps.map((s, i) => [s.key, { s, i }]));
   return (
-    <nav aria-label={tr('Bid sections')} className="edge-lit rounded-card border border-line bg-surface p-2 shadow-card">
+    <nav aria-label={tr('Bid sections')} className="rounded-card border border-line bg-surface p-2 shadow-card">
       {PHASES.map((phase) => (
         <div key={phase.key} className="py-1.5">
-          <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t.phases[phase.key]}</p>
+          <p className="px-2.5 pb-1.5 pt-1 text-xs font-medium text-slate-500">{t.phases[phase.key]}</p>
           <ul>
             {phase.steps.map((key) => {
-              const s = byKey.get(key);
-              if (!s) return null;
+              const entry = byKey.get(key);
+              if (!entry) return null;
+              const { s, i } = entry;
               const active = ws.step === key;
               return (
                 <li key={key}>
@@ -304,25 +347,24 @@ export function WorkflowSidebar({ ws }: { ws: BidWorkspace }) {
                     aria-current={active ? 'page' : undefined}
                     onClick={() => ws.setStep(key)}
                     className={cx(
-                      'w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-start transition-colors',
-                      active ? 'bg-brand-50 text-brand-900' : 'text-slate-700 hover:bg-slate-50'
+                      'relative w-full flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-start transition-colors',
+                      active ? 'bg-brand-50 text-slate-950' : 'text-slate-700 hover:bg-slate-50'
                     )}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={cx(
-                        'w-2 h-2 rounded-full shrink-0',
-                        s.state === 'done' ? 'bg-emerald-500' : s.state === 'attention' ? 'bg-amber-500' : 'bg-slate-300'
-                      )}
-                    />
+                    {active && <span aria-hidden="true" className="absolute inset-y-1.5 start-0 w-0.5 rounded-full bg-brand-500" />}
+                    <StepGlyph index={i} state={s.state} active={active} />
                     <span className="min-w-0 flex-1">
-                      <span className={cx('block text-[13px]', active ? 'font-semibold' : 'font-medium')}>{t.tabs[key] ?? s.label}</span>
-                      <span className="block text-[11px] text-slate-500 truncate nums">
+                      <span className={cx('block text-[13px] leading-5', active ? 'font-semibold' : 'font-medium')}>{t.tabs[key] ?? s.label}</span>
+                      <span
+                        className={cx(
+                          'block text-xs nums',
+                          s.state === 'attention' ? 'text-amber-700' : s.state === 'done' ? 'text-emerald-700' : 'text-slate-500'
+                        )}
+                      >
                         {s.summary}
                         <span className="sr-only">, {tr(STATE_TEXT[s.state] ?? '')}</span>
                       </span>
                     </span>
-                    {active && <span aria-hidden="true" className="w-0.5 self-stretch rounded-full bg-linear-to-b from-accent to-accent-2" />}
                   </button>
                 </li>
               );

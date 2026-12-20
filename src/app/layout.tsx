@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import { THEME_COOKIE, resolveTheme } from '@/lib/theme';
+// One bundled typeface for Latin and Arabic (IBM Plex Sans Arabic, SIL OFL). Served from this app.
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/600.css';
+import '@fontsource/ibm-plex-sans-arabic/700.css';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -21,7 +26,7 @@ export const dynamic = 'force-dynamic';
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#05090d',
+  themeColor: '#0a111e',
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

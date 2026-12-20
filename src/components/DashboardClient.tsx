@@ -11,14 +11,14 @@ import {
   Folder,
   FolderPlus,
   HardHat,
-  Languages,
   Plus,
   Search,
   ShieldCheck,
   Sparkles,
   Table2,
 } from 'lucide-react';
-import { ARABIC_UI_ENABLED, useI18n } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n';
+import { formatCount } from '@/lib/i18n/translate';
 import type { SessionContext } from '@/lib/types';
 import { KEY_DATE_LABELS } from '@/lib/bid-tracking';
 import type { DashboardKpis } from '@/server/services/dashboard-kpis';
@@ -30,7 +30,7 @@ import { Dialog } from './ui/Dialog';
 import { EmptyState } from './ui/EmptyState';
 import { SelectField, TextAreaField, TextField } from './ui/FormField';
 import { Segmented } from './ui/Tabs';
-import { apiErrorText, cx, daysUntil, formatDate, readJson } from './ui/cx';
+import { apiErrorText, cx, daysUntil, formatAmount, formatDate, readJson } from './ui/cx';
 
 export interface BidRow {
   id: string;
@@ -51,6 +51,13 @@ export interface BidRow {
 }
 
 type Filter = 'all' | 'open' | 'done';
+
+/** "655500.00" → "655,500" (whole riyals) for a dashboard figure; Arabic digits in Arabic. */
+function formatMoney(value: string, lang: 'en' | 'ar'): string {
+  const whole = String(value).split('.')[0] ?? '0';
+  const grouped = formatAmount(whole);
+  return lang === 'ar' ? formatCount(Number(whole) || 0, lang) : grouped;
+}
 
 const DONE_STATUSES = new Set(['approved', 'exported', 'archived']);
 
@@ -110,7 +117,7 @@ export function DashboardClient({
   kpis?: DashboardKpis;
   mode?: 'dashboard' | 'tenders';
 }) {
-  const { t, toggleLanguage } = useI18n();
+  const { t, tr, lang } = useI18n();
   const router = useRouter();
   const [bids, setBids] = useState<BidRow[]>(initialBids);
   const [showTendersList, setShowTendersList] = useState(mode === 'tenders');
@@ -262,12 +269,24 @@ export function DashboardClient({
     }
   }
 
-  const launcherTiles = [
+  const totalTenders = bids.length;
+  const openTenders = kpis ? kpis.activeTenders : stats.open;
+  // Each tile says what its number is, so a count of open tenders is never read as "no tenders".
+  const launcherTiles: Array<{
+    key: string;
+    title: string;
+    subtitle: string;
+    value: string;
+    note: string;
+    icon: typeof Folder;
+    onClick: () => void;
+  }> = [
     {
       key: 'tenders',
       title: t.dashboard.tiles.tendersTitle,
       subtitle: t.dashboard.tiles.tendersSub,
-      badge: `${kpis ? kpis.activeTenders : stats.open}`,
+      value: formatCount(totalTenders, lang),
+      note: tr('{0, plural, one {# in progress} other {# in progress}}', openTenders),
       icon: Folder,
       onClick: () => setShowTendersList(true),
     },
@@ -275,7 +294,8 @@ export function DashboardClient({
       key: 'boq',
       title: t.dashboard.tiles.boqTitle,
       subtitle: t.dashboard.tiles.boqSub,
-      badge: `${bids.length}`,
+      value: formatCount(kpis?.pricedTenders ?? 0, lang),
+      note: tr('{0, plural, one {tender priced} other {tenders priced}}', kpis?.pricedTenders ?? 0),
       icon: Table2,
       onClick: () => openBidTab('estimate'),
     },
@@ -283,7 +303,8 @@ export function DashboardClient({
       key: 'technical',
       title: t.dashboard.tiles.techTitle,
       subtitle: t.dashboard.tiles.techSub,
-      badge: stats.unreviewed > 0 ? `${stats.unreviewed}` : `${kpis?.avgCompletionPct ?? 0}%`,
+      value: stats.unreviewed > 0 ? formatCount(stats.unreviewed, lang) : `${formatCount(kpis?.avgCompletionPct ?? 0, lang)}%`,
+      note: stats.unreviewed > 0 ? tr('mandatory requirements to review') : tr('of sections drafted'),
       icon: ClipboardCheck,
       onClick: () => openBidTab('technical'),
     },
@@ -291,7 +312,8 @@ export function DashboardClient({
       key: 'commercial',
       title: t.dashboard.tiles.commTitle,
       subtitle: t.dashboard.tiles.commSub,
-      badge: kpis ? `${kpis.estimatedTotalValue} ${kpis.currency}` : 'SAR',
+      value: kpis ? formatMoney(kpis.estimatedTotalValue, lang) : '0',
+      note: tr('{0} estimated across tenders', kpis?.currency ?? 'SAR'),
       icon: Calculator,
       onClick: () => openBidTab('commercial'),
     },
@@ -299,7 +321,8 @@ export function DashboardClient({
       key: 'epc',
       title: t.dashboard.tiles.epcTitle,
       subtitle: t.dashboard.tiles.epcSub,
-      badge: kpis && kpis.highRiskTenders > 0 ? `${kpis.highRiskTenders} risk` : 'EPC',
+      value: formatCount(kpis?.highRiskTenders ?? 0, lang),
+      note: tr('{0, plural, one {tender with high risks} other {tenders with high risks}}', kpis?.highRiskTenders ?? 0),
       icon: HardHat,
       onClick: () => openBidTab('epc'),
     },
@@ -307,88 +330,135 @@ export function DashboardClient({
       key: 'compliance',
       title: t.dashboard.tiles.compTitle,
       subtitle: t.dashboard.tiles.compSub,
-      badge: 'KSA / ISO',
+      value: 'KSA',
+      note: tr('Saudi and ISO standards library'),
       icon: ShieldCheck,
       onClick: () => router.push('/compliance'),
     },
   ];
 
+  // The tenders closest to their deadline lead the dashboard.
+  const upcomingTenders = [...bids]
+    .filter((b) => !DONE_STATUSES.has(b.status))
+    .sort((x, y) => Date.parse(x.deadline) - Date.parse(y.deadline))
+    .slice(0, 3);
+  const recentTenders = upcomingTenders.length > 0 ? upcomingTenders : bids.slice(0, 3);
+
   return (
     <div className="space-y-6">
-      {/* Dashboard Sub-Bar */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+      {/* Page heading: the workspace name, the page title and the main action. */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="eyebrow">{mode === 'tenders' ? '02 · Pipeline' : '01 · Workspace'}</p>
-          <h1 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight text-sheen">
+          <p dir="auto" className="eyebrow">
+            {session.tenantName}
+          </p>
+          <h1 className="mt-1 text-3xl sm:text-4xl font-semibold text-slate-950">
             {mode === 'tenders' ? t.nav.tenders : t.dashboard.title}
           </h1>
-          <p dir="auto" className="mt-2 text-sm text-slate-500">
-            {t.dashboard.subtitle} · {session.tenantName}
-          </p>
+          {mode === 'dashboard' && <p className="mt-2 text-sm text-slate-600 max-w-[65ch]">{tr('Where each tender stands, and what to open next.')}</p>}
         </div>
-        <div className="flex items-center gap-2">
-          {ARABIC_UI_ENABLED && (
-            <button
-              type="button"
-              onClick={() => void toggleLanguage()}
-              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-control border border-line-strong bg-surface-raised text-xs font-medium text-slate-800 transition-colors hover:border-brand-400 hover:text-slate-900"
-            >
-              <Languages className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
-              <span>{t.nav.switchLanguage}</span>
-            </button>
-          )}
-          {canCreate && (
-            <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
-              {t.dashboard.newTender}
-            </Button>
-          )}
-        </div>
+        {canCreate && (
+          <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
+            {t.dashboard.newTender}
+          </Button>
+        )}
       </div>
 
-      {/* Main 2x3 Module Launcher Grid */}
+      {/* The tenders nearest their deadline, each with its deadline written out. */}
+      {mode === 'dashboard' && recentTenders.length > 0 && (
+        <section aria-labelledby="dash-tenders" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="dash-tenders" className="text-base font-semibold text-slate-900">
+              {upcomingTenders.length > 0 ? tr('Next deadlines') : tr('Recent tenders')}
+            </h2>
+            <button type="button" onClick={() => setShowTendersList(true)} className="text-[13px] font-medium text-brand-700 hover:text-brand-900 rounded">
+              {tr('All tenders ({0})', totalTenders)}
+            </button>
+          </div>
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {recentTenders.map((b) => {
+              const days = daysUntil(b.deadline);
+              const done = DONE_STATUSES.has(b.status);
+              const tone = done ? 'border-line' : days !== null && days < 0 ? 'border-red-300' : days !== null && days <= 7 ? 'border-amber-300' : 'border-line';
+              return (
+                <li key={b.id}>
+                  <Link
+                    href={`/bids/${b.id}`}
+                    className={cx('group flex h-full gap-4 rounded-card border bg-surface p-4 shadow-card transition-colors hover:border-brand-400', tone)}
+                  >
+                    <div
+                      className={cx(
+                        'deadline-seal shrink-0 w-16 h-16 flex flex-col items-center justify-center text-center',
+                        done ? 'text-slate-500' : days !== null && days < 0 ? 'text-red-600' : days !== null && days <= 7 ? 'text-amber-600' : 'text-brand-600'
+                      )}
+                    >
+                      <span className="text-xl font-semibold leading-none nums">
+                        {done || days === null ? '—' : formatCount(Math.abs(days), lang)}
+                      </span>
+                      <span className="mt-1 text-[10px] font-medium leading-tight text-slate-600">
+                        {done ? tr('closed') : days === null ? '' : days < 0 ? tr('days late') : days === 0 ? tr('today') : tr('days left')}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p dir="auto" className="text-xs text-slate-500 truncate">
+                        {b.customer_name}
+                      </p>
+                      <p dir="auto" className="mt-0.5 text-sm font-semibold text-slate-900 line-clamp-2 group-hover:text-brand-800">
+                        {b.title}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <StatusPill status={b.status} />
+                        <span className="text-xs text-slate-500 nums">{formatDate(b.deadline, lang)}</span>
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {/* Workspace modules. Each tile names what its figure counts. */}
       {mode === 'dashboard' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {launcherTiles.map((tile, tileIdx) => {
-            const Icon = tile.icon;
-            return (
-              <button
-                key={tile.key}
-                type="button"
-                onClick={tile.onClick}
-                style={{ animationDelay: `${tileIdx * 45}ms` }}
-                className="rise-in edge-lit group relative flex items-center justify-between gap-4 overflow-hidden rounded-card border border-line bg-surface p-5 text-start shadow-card transition-[border-color,background-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:bg-surface-raised hover:shadow-raised"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-line-strong bg-slate-50 text-brand-700 shrink-0 transition-[border-color,box-shadow] group-hover:border-brand-400 group-hover:shadow-glow">
-                    <Icon className="w-5 h-5" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <span className="block font-mono text-[11px] text-slate-500 nums" aria-hidden="true">
-                      {String(tileIdx + 1).padStart(2, '0')}
-                    </span>
-                    <h2 className="text-base font-semibold text-slate-900 truncate">{tile.title}</h2>
-                    <p className="text-xs text-slate-500 mt-0.5 truncate">{tile.subtitle}</p>
+        <section aria-labelledby="dash-modules" className="space-y-3">
+          <h2 id="dash-modules" className="text-base font-semibold text-slate-900">
+            {tr('Workspace')}
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {launcherTiles.map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <button
+                  key={tile.key}
+                  type="button"
+                  onClick={tile.onClick}
+                  className="group flex flex-col gap-4 rounded-card border border-line bg-surface p-5 text-start shadow-card transition-colors hover:border-brand-400"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] font-semibold text-slate-900">{tile.title}</h3>
+                      <p className="text-xs text-slate-500 mt-0.5">{tile.subtitle}</p>
+                    </div>
+                    <Icon className="w-5 h-5 shrink-0 text-slate-400 group-hover:text-brand-600 transition-colors" aria-hidden="true" />
                   </div>
-                </div>
-                <span className="shrink-0 rounded-full border border-line-strong bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-brand-700 nums">
-                  {tile.badge}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <p className="mt-auto flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-2xl font-semibold text-slate-950 nums">{tile.value}</span>
+                    <span className="text-xs text-slate-600">{tile.note}</span>
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* Anchored AI Tender Assistant Card */}
       {mode === 'dashboard' && (
-        <div className="relative overflow-hidden rounded-card border border-brand-200 bg-surface p-5 sm:p-6 space-y-4 shadow-glow">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 end-0 h-48 w-2/3 rounded-full bg-brand-500/10 blur-3xl"
-          />
+        <div className="relative rounded-card border border-line bg-surface p-5 sm:p-6 space-y-4 shadow-card">
           <div className="relative flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl accent-fill">
+              <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-brand-100 text-brand-700 ring-1 ring-inset ring-brand-300">
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
               </span>
               <div>

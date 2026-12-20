@@ -118,7 +118,7 @@ function AppShellInner({
       <div className="min-h-dvh flex flex-col">
         {session.isDemoTenant && (
           <div className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
-            <p className="max-w-7xl mx-auto flex items-center justify-center gap-2 text-center">
+            <p className="max-w-[90rem] mx-auto flex items-center justify-center gap-2 text-center">
               <FlaskConical className="w-3.5 h-3.5 shrink-0 text-amber-600" aria-hidden="true" />
               <span>
                 <strong className="font-semibold">Demo workspace.</strong> Fictional sample data. Nothing here is
@@ -129,7 +129,7 @@ function AppShellInner({
         )}
 
         <header className="sticky top-0 z-30 border-b border-line bg-canvas/75 backdrop-blur-xl backdrop-saturate-150">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="max-w-[90rem] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center min-w-0">
               <Link href="/dashboard" className="flex items-center gap-3 shrink-0 rounded-md">
                 <BrandMark />
@@ -145,7 +145,7 @@ function AppShellInner({
 
             <div className="flex items-center gap-2 sm:gap-3">
               <span className="hidden md:inline-flex items-center gap-2 h-8 px-3 rounded-full text-xs border border-line bg-surface/60 text-slate-600">
-                <span className="pulse-dot w-1.5 h-1.5 rounded-full bg-emerald-500 text-emerald-500" aria-hidden="true" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 <span>{humanize(session.role)}</span>
               </span>
 
@@ -242,17 +242,17 @@ function AppShellInner({
           </div>
         )}
 
-        <main id="main-content" className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-16 rise-in">
+        <main id="main-content" className="flex-1 w-full max-w-[90rem] mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-16">
           {children}
         </main>
 
         <footer className="border-t border-line bg-canvas/60">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="max-w-[90rem] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">
               Drafts, estimates and checks are prepared for human review. Tax, legal and procurement defaults require
               authorized review before use.
             </p>
-            <span className="eyebrow text-slate-500">BidForge AI</span>
+            <span className="text-xs font-medium text-slate-500">BidForge AI</span>
           </div>
         </footer>
       </div>

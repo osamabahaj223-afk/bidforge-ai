@@ -171,18 +171,20 @@ export function LoginForm({
         data-theme="dark"
         className="relative hidden lg:flex flex-col justify-between bg-canvas text-slate-900 px-12 xl:px-16 py-12 overflow-hidden border-e border-line"
       >
-        <div
+        {/* Watermark: the brand's eight-point star, drawn large and faint at the panel's corner. */}
+        <svg
           aria-hidden="true"
-          className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.04)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_80%_70%_at_30%_40%,#000_40%,transparent_100%)]"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute -top-48 -start-32 w-[36rem] h-[36rem] rounded-full bg-brand-500/20 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute -bottom-56 -end-40 w-[30rem] h-[30rem] rounded-full bg-accent-2/10 blur-3xl"
-        />
+          viewBox="0 0 200 200"
+          className="pointer-events-none absolute -bottom-40 -end-44 w-[34rem] h-[34rem] text-brand-500 opacity-[0.05]"
+        >
+          <g fill="none" stroke="currentColor" strokeWidth="1.2">
+            <rect x="40" y="40" width="120" height="120" rx="6" />
+            <rect x="40" y="40" width="120" height="120" rx="6" transform="rotate(45 100 100)" />
+            <rect x="58" y="58" width="84" height="84" rx="4" />
+            <rect x="58" y="58" width="84" height="84" rx="4" transform="rotate(45 100 100)" />
+            <circle cx="100" cy="100" r="24" />
+          </g>
+        </svg>
         <div className="relative flex items-center gap-3">
           <BrandMark className="w-9 h-9" />
           <span className="font-display text-lg font-semibold tracking-tight">
@@ -191,8 +193,8 @@ export function LoginForm({
         </div>
 
         <div className="relative max-w-lg">
-          <p className="eyebrow">Tender workspace · KSA &amp; Gulf</p>
-          <h1 className="mt-4 text-[2.75rem] leading-[1.05] font-semibold tracking-tight text-sheen">
+          <p className="text-sm font-medium text-brand-700">For bid teams in Saudi Arabia and the Gulf</p>
+          <h1 className="mt-4 text-[2.6rem] leading-[1.1] font-semibold text-slate-950">
             A sourced first draft, ready for your experts to review.
           </h1>
           <p className="mt-5 text-base text-slate-600 leading-relaxed">
@@ -200,14 +202,11 @@ export function LoginForm({
             out, each claim linked to its source and each release signed off by a named reviewer.
           </p>
           <ul className="mt-10 divide-y divide-line border-y border-line">
-            {POINTS.map((p, idx) => {
+            {POINTS.map((p) => {
               const Icon = p.icon;
               return (
                 <li key={p.title} className="flex gap-4 py-5">
-                  <span className="w-6 pt-2 shrink-0 font-mono text-[11px] text-slate-500 nums" aria-hidden="true">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-                  <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-xl border border-line-strong bg-surface text-brand-700 shadow-card">
+                  <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg bg-brand-100 text-brand-700 ring-1 ring-inset ring-brand-300">
                     <Icon className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div>
@@ -228,7 +227,7 @@ export function LoginForm({
 
       {/* Sign-in */}
       <section className="flex flex-col justify-center px-5 sm:px-10 py-10 lg:py-12">
-        <div className="w-full max-w-md mx-auto rise-in">
+        <div className="w-full max-w-md mx-auto">
           <div className="flex items-center gap-2.5 lg:hidden mb-8">
             <BrandMark className="w-8 h-8" />
             <span className="font-display text-lg font-semibold tracking-tight text-slate-900">
@@ -236,8 +235,7 @@ export function LoginForm({
             </span>
           </div>
 
-          <p className="eyebrow">Secure sign-in</p>
-          <h2 className="mt-2 text-3xl font-semibold tracking-tight text-sheen">Sign in to your workspace</h2>
+          <h2 className="text-3xl font-semibold text-slate-950">Sign in to your workspace</h2>
           <p className="mt-2 text-sm text-slate-600">Use the work email your administrator registered.</p>
 
           {error && (
@@ -323,12 +321,12 @@ export function LoginForm({
           )}
 
           {demoAccounts.length > 0 && (
-            <div className="mt-10 rounded-card border border-amber-200 bg-amber-50/60 p-4 sm:p-5">
-              <div className="flex items-center gap-2 text-amber-950">
-                <FlaskConical className="w-4 h-4 text-amber-600" aria-hidden="true" />
+            <div className="mt-10 rounded-card border border-line bg-slate-50 p-4 sm:p-5">
+              <div className="flex items-center gap-2 text-slate-900">
+                <FlaskConical className="w-4 h-4 text-brand-600" aria-hidden="true" />
                 <h3 className="text-sm font-semibold">Demo personas</h3>
               </div>
-              <p className="mt-1.5 text-[13px] text-amber-950/80">
+              <p className="mt-1.5 text-[13px] text-slate-600">
                 {demoPassword
                   ? 'This server runs in demo mode with fictional data. Pick a persona to sign in and see what each role can and cannot do.'
                   : 'This server runs in demo mode with fictional data. Pick a persona to fill in its email, then enter the demo password your administrator set.'}
@@ -336,7 +334,7 @@ export function LoginForm({
               <div className="mt-4 space-y-4">
                 {tenants.map((tenant) => (
                   <div key={tenant}>
-                    <p className="text-xs font-medium text-amber-900/80 mb-1.5">{tenant}</p>
+                    <p className="text-xs font-medium text-slate-500 mb-1.5">{tenant}</p>
                     <ul className="grid sm:grid-cols-2 gap-2">
                       {demoAccounts
                         .filter((a) => a.tenant === tenant)
@@ -347,7 +345,7 @@ export function LoginForm({
                               disabled={busy}
                               aria-busy={pending === acc.email || undefined}
                               onClick={() => handlePersona(acc)}
-                              className="w-full text-start rounded-lg border border-amber-200 bg-surface px-3 py-2 shadow-card transition-[border-color,box-shadow,transform] duration-150 hover:border-brand-400 hover:shadow-glow active:translate-y-px disabled:opacity-60"
+                              className="w-full text-start rounded-lg border border-line bg-surface px-3 py-2 transition-[border-color,transform] duration-150 hover:border-brand-400 active:translate-y-px disabled:opacity-60"
                             >
                               <span className="block text-[13px] font-semibold text-slate-900">
                                 {humanize(acc.role)}

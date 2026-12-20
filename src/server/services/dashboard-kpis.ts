@@ -11,6 +11,8 @@ export interface DashboardKpis {
   avgCompletionPct: number;
   highRiskTenders: number;
   estimatedTotalValue: string;
+  /** Tenders that have a saved estimate (BOQ priced). */
+  pricedTenders: number;
   currency: string;
   winLoss: WinLossSummary;
   /** Open key dates (enquiries, site visits, openings) that are overdue or due in the next 14 days. */
@@ -92,6 +94,7 @@ export async function getTenantDashboardKpis(
     avgCompletionPct,
     highRiskTenders: riskRows.length,
     estimatedTotalValue: estimatedSum.toFixed(2),
+    pricedTenders: seenBids.size,
     currency: bids[0]?.currency || 'SAR',
     winLoss: tracking.winLoss,
     upcomingKeyDates: tracking.upcoming,

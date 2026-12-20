@@ -12,8 +12,9 @@ async function main() {
     await db.runMigrations();
     console.log('Migrations are up to date.');
     if (cfg.enableDemoMode) {
-      const { seedDemoDataIfEmpty } = await import('../src/server/db/seed');
+      const { ensureDemoPipelineRun, seedDemoDataIfEmpty } = await import('../src/server/db/seed');
       await seedDemoDataIfEmpty(db);
+      await ensureDemoPipelineRun(db);
       console.log('Demo mode: synthetic demo data is present.');
     }
   } finally {
