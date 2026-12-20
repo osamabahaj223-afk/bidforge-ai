@@ -1,9 +1,9 @@
 {
   "deckDate": "December 2026",
-  "verifiedOn": "14 December 2026",
-  "verifiedCommit": "698835f",
-  "testsPassed": 138,
-  "testFiles": 20,
+  "verifiedOn": "20 December 2026",
+  "verifiedCommit": "6fd38c2",
+  "testsPassed": 219,
+  "testFiles": 31,
   "gulfBuyers": 7,
   "agentSteps": 6,
   "shots": {

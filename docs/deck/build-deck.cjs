@@ -475,62 +475,105 @@ pres.addSection({ title: 'Plan' });
   });
   card(s, 8.3, 1.95, 4.43, 4.2, TINT, HEX.accent1);
   text(s, 'WHERE WE ARE', { x: 8.6, y: 2.2, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Hosting and pricing not yet decided', 'Founder-led; first hires funded by the seed', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
+  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Hosting and pricing not yet decided', 'Founder-led; first hires funded by the pre-seed', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
 }
 
-// ------------------------------------------------------------------ 18. The ask (hidden until the amounts are filled), 19. Team (visible)
+// ------------------------------------------------------------------ 18. The ask, 19. Team, 20. Hiring plan
+// Figures are the owner's chosen pre-seed estimate (20 December 2026): salaries from Levels.fyi and Payscale
+// Saudi medians, 20% employer on-costs, other costs estimated. Kept in one place so the three slides agree.
+const RAISE = {
+  amount: 'USD 1.1M', instrument: 'Pre-seed', runway: '18 months',
+  split: [
+    ['34%', 'Product and upgrades', 'Developers, designer, user testing, tools', '$377k'],
+    ['22%', 'Sales and pilots', 'Sales lead, bid specialist, travel, demos', '$249k'],
+    ['15%', 'Marketing', 'Marketing manager, ads, content, events', '$165k'],
+    ['11%', 'Saudi hosting and security', 'KSA hosting, PDPL review, advisor', '$117k'],
+    ['9%', 'Founder and running costs', 'Founder salary, setup, legal', '$102k'],
+    ['9%', 'Buffer', 'For delays and surprises', '$101k'],
+  ],
+};
+// [role, focus, monthly package SAR, on-cost factor]
+const HIRES = [
+  ['Senior full-stack engineer', 'Etimad intake, SSO, OCR, the AI agent', 25000, 1.2],
+  ['Full-stack developer', 'Upgrades, Arabic screens, integrations', 17000, 1.2],
+  ['UX/UI designer', 'An easier, Arabic-first bid workspace', 12000, 1.2],
+  ['Marketing manager', 'Brand, content, events, leads', 13000, 1.2],
+  ['Sales and partnerships lead', 'Design partners, pilots to paid plans', 20000, 1.2],
+  ['Saudi bid and procurement specialist', 'Gulf rules, onboarding pilot users', 18000, 1.2],
+  ['Security and PDPL advisor (part-time)', 'PDPL and NCA review', 8000, 1.0],
+];
+const FOUNDER = ['Founder', 'Product, raise and design partners', 15000, 1.2];
+const SAR_PER_USD = 3.75;
+const MONTHS = 18;
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const usdMonth = (h) => (h[2] * h[3]) / SAR_PER_USD;
+
 pres.addSection({ title: 'The ask' });
-function ownerBanner(s, msg) {
-  s.hidden = !SHOW_HIDDEN;
-  card(s, M, 1.78, W - 2 * M, 0.5, TINT, HEX.accent5);
-  text(s, msg, { x: M + 0.3, y: 1.89, w: 11.6, h: 0.3, fontSize: 13, bold: true, color: AMBER });
-}
 {
-  const s = content('The ask', 'The ask', 'Funding the proof points',
-    'Seed round. Owner to complete: the amount, runway and the percentage split are not in the repository. Tie every amount to a milestone. Do not present placeholders or targets as commitments.');
-  ownerBanner(s, 'Hidden until the amber fields are filled. Then unhide it (right-click the slide, Hide Slide).');
-  card(s, M, 2.5, 4.0, 3.95, TINT, HEX.accent1);
-  text(s, 'RAISING', { x: M + 0.3, y: 2.72, w: 3.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  text(s, '[Amount, SAR or USD]', { x: M + 0.3, y: 3.07, w: 3.5, h: 0.7, fontSize: 26, bold: true, color: AMBER });
-  text(s, 'Instrument', { x: M + 0.3, y: 3.95, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
-  text(s, 'Seed', { x: M + 0.3, y: 4.25, w: 3.4, h: 0.4, fontSize: 17, bold: true });
-  text(s, 'Runway', { x: M + 0.3, y: 4.8, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
-  text(s, '[Months]', { x: M + 0.3, y: 5.1, w: 3.4, h: 0.4, fontSize: 17, bold: true, color: AMBER });
-  text(s, 'USE OF FUNDS', { x: 4.95, y: 2.5, w: 3.6, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  [['Product', 'Etimad intake, SSO, OCR'], ['Saudi hosting and security', 'KSA region, PDPL and NCA review'], ['Pilots and sales', '3 to 5 design partners'], ['Team', 'First hires on the team slide']].forEach(([h, b], i) => {
-    const y = 2.9 + i * 0.9;
-    card(s, 4.95, y, 3.75, 0.78);
-    text(s, '[__%]', { x: 5.12, y: y + 0.2, w: 0.85, h: 0.4, fontSize: 16, bold: true, color: AMBER });
-    text(s, h, { x: 6.0, y: y + 0.1, w: 2.6, h: 0.3, fontSize: 14, bold: true });
-    text(s, b, { x: 6.0, y: y + 0.4, w: 2.6, h: 0.3, fontSize: 12, color: MUTED });
-  });
-  text(s, 'WHAT IT BUYS (TARGETS)', { x: 9.0, y: 2.5, w: 3.7, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  ['Live demo on Saudi hosting', '3 to 5 design partners with letters of intent', 'Paid pilots with measured hours saved', 'PDPL and NCA review completed', 'Etimad tender intake shipped'].forEach((t, i) => {
-    const y = 2.9 + i * 0.72;
-    numberDot(s, i + 1, 9.0, y, 0.42);
-    text(s, t, { x: 9.55, y: y + 0.04, w: 3.2, h: 0.62, fontSize: 13.5 });
-  });
-}
-{
-  const s = content('The ask', 'Team', 'Founder-led, hiring with the seed',
-    'Say it plainly: the founder built the product, and the seed funds the first team. Owner to add the founder line (name, one line of background, why this problem). Hires are plans, not people on payroll.');
+  const s = content('The ask', 'The ask', `${RAISE.instrument}: ${RAISE.amount} for ${RAISE.runway}`,
+    'Pre-seed estimate built on 20 December 2026 from Saudi salary medians (Levels.fyi, Payscale) with 20% employer on-costs (GOSI, medical insurance, end-of-service). Hosting, marketing spend, legal and upgrade budgets are estimates. Recent Saudi pre-seed rounds were mostly about USD 1M to 1.4M. Tie each amount to the milestones on the right; these are targets, not commitments.');
   card(s, M, 1.95, 4.0, 4.5, TINT, HEX.accent1);
-  text(s, 'TODAY', { x: M + 0.3, y: 2.2, w: 3.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  text(s, 'Founder', { x: M + 0.3, y: 2.6, w: 3.4, h: 0.5, fontSize: 24, bold: true });
-  text(s, '[Name, one line of background]', { x: M + 0.3, y: 3.15, w: 3.4, h: 0.7, fontSize: 14, color: AMBER });
-  bullets(s, ['Built the product end to end', `${FACTS.testsPassed} automated tests pass`, 'Leads design partners and the raise'], { x: M + 0.3, y: 4.0, w: 3.5, h: 2.2, fontSize: 15, color: TXT, paraSpaceAfter: 8 });
-  text(s, 'FIRST HIRES THE SEED FUNDS (PLANNED)', { x: 4.95, y: 1.95, w: 7.8, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  [['Senior full-stack engineer', 'Etimad intake, SSO, OCR and Saudi hosting'], ['Saudi bid and procurement specialist', 'Checks the Gulf rules and drafts with pilot users'], ['Sales and partnerships lead', 'Signs design partners and turns pilots into paid plans'], ['Part-time security and PDPL advisor', 'Guides the PDPL and NCA review']].forEach(([h, b], i) => {
-    const col = i % 2, row = Math.floor(i / 2);
-    const x = 4.95 + col * 3.97, y = 2.4 + row * 2.05;
-    card(s, x, y, 3.8, 1.85);
-    numberDot(s, i + 1, x + 0.25, y + 0.25, 0.42);
-    text(s, h, { x: x + 0.8, y: y + 0.2, w: 2.9, h: 0.7, fontSize: 15, bold: true });
-    text(s, b, { x: x + 0.8, y: y + 0.95, w: 2.9, h: 0.75, fontSize: 12.5, color: MUTED });
+  text(s, 'RAISING', { x: M + 0.3, y: 2.2, w: 3.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  text(s, RAISE.amount, { x: M + 0.3, y: 2.55, w: 3.5, h: 0.8, fontSize: 40, bold: true });
+  text(s, 'Round', { x: M + 0.3, y: 3.6, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
+  text(s, RAISE.instrument, { x: M + 0.3, y: 3.9, w: 3.4, h: 0.4, fontSize: 18, bold: true });
+  text(s, 'Runway', { x: M + 0.3, y: 4.45, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
+  text(s, RAISE.runway, { x: M + 0.3, y: 4.75, w: 3.4, h: 0.4, fontSize: 18, bold: true });
+  text(s, 'Team', { x: M + 0.3, y: 5.3, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
+  text(s, `${HIRES.length} hires, ${HIRES.length + 1} people with the founder`, { x: M + 0.3, y: 5.6, w: 3.5, h: 0.4, fontSize: 16, bold: true });
+  text(s, 'USE OF FUNDS', { x: 4.95, y: 1.95, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  RAISE.split.forEach(([pct, h, b, amt], i) => {
+    const y = 2.33 + i * 0.69;
+    card(s, 4.95, y, 3.95, 0.6);
+    text(s, pct, { x: 5.08, y: y + 0.13, w: 0.75, h: 0.35, fontSize: 16, bold: true, color: CYAN });
+    text(s, h, { x: 5.85, y: y + 0.05, w: 2.2, h: 0.28, fontSize: 13, bold: true });
+    text(s, b, { x: 5.85, y: y + 0.32, w: 2.3, h: 0.25, fontSize: 10, color: MUTED });
+    text(s, amt, { x: 8.0, y: y + 0.15, w: 0.8, h: 0.3, fontSize: 13, bold: true, align: 'right' });
   });
+  text(s, 'WHAT IT BUYS (TARGETS)', { x: 9.2, y: 1.95, w: 3.6, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  ['Live demo on Saudi hosting', '3 to 5 design partners with letters of intent', 'Paid pilots with measured hours saved', 'PDPL and NCA review completed', 'Etimad tender intake shipped'].forEach((t, i) => {
+    const y = 2.33 + i * 0.8;
+    numberDot(s, i + 1, 9.2, y, 0.42);
+    text(s, t, { x: 9.75, y: y + 0.04, w: 3.0, h: 0.7, fontSize: 13.5 });
+  });
+}
+{
+  const s = content('The ask', 'Team', 'Founder-led, building a team of eight',
+    'The founder built the product. The pre-seed funds seven planned hires; they are plans, not people on payroll. Owner to add the founder line: name, one line of background, why this problem.');
+  card(s, M, 1.95, 3.6, 4.65, TINT, HEX.accent1);
+  text(s, 'TODAY', { x: M + 0.3, y: 2.2, w: 3.0, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  text(s, 'Founder', { x: M + 0.3, y: 2.6, w: 3.0, h: 0.5, fontSize: 24, bold: true });
+  text(s, '[Name, one line of background]', { x: M + 0.3, y: 3.15, w: 3.0, h: 0.7, fontSize: 14, color: AMBER });
+  bullets(s, ['Built the product end to end', `${FACTS.testsPassed} automated tests pass`, 'Leads design partners and the raise'], { x: M + 0.3, y: 4.0, w: 3.1, h: 2.3, fontSize: 15, color: TXT, paraSpaceAfter: 8 });
+  text(s, 'HIRES THE PRE-SEED FUNDS (PLANNED)', { x: 4.55, y: 1.95, w: 8.2, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
+  HIRES.forEach(([h, b], i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = 4.55 + col * 4.15, y = 2.33 + row * 1.08;
+    card(s, x, y, 4.0, 0.95);
+    numberDot(s, i + 1, x + 0.2, y + 0.24, 0.45);
+    text(s, h, { x: x + 0.8, y: y + 0.14, w: 3.1, h: 0.35, fontSize: 14, bold: true });
+    text(s, b, { x: x + 0.8, y: y + 0.52, w: 3.1, h: 0.3, fontSize: 11.5, color: MUTED });
+  });
+}
+{
+  const s = content('The ask', 'Hiring plan', 'Packages and cost over 18 months',
+    'Monthly package is the total Saudi package (basic, housing and transport). Cost adds 20% employer on-costs for GOSI, medical insurance and end-of-service pay; the part-time advisor is a flat fee. USD at the fixed rate of 3.75 SAR. Salaries from Levels.fyi and Payscale Saudi medians read on 20 December 2026; adjust to real offers.');
+  const head = ['Role', 'Focus', 'Package / month (SAR)', 'Cost / month (USD)', `${MONTHS} months (USD)`];
+  const rows = [...HIRES, FOUNDER].map((h) => [h[0], h[1], fmt(h[2]), fmt(usdMonth(h)), fmt(usdMonth(h) * MONTHS)]);
+  const all = [...HIRES, FOUNDER];
+  const totM = all.reduce((a, h) => a + usdMonth(h), 0);
+  const totS = all.reduce((a, h) => a + h[2], 0);
+  rows.push(['Total team', `${all.length} people`, fmt(totS), fmt(totM), fmt(totM * MONTHS)]);
+  const last = rows.length - 1;
+  const tbl = [head.map((h, i) => ({ text: h, options: { bold: true, color: HEX.dk1, fill: { color: HEX.accent1 }, fontSize: 12, align: i > 1 ? 'right' : 'left' } }))].concat(
+    rows.map((r, k) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || k === last, color: i === 0 || k === last ? HEX.lt1 : HEX.lt2, fill: { color: k === last ? HEX.accent6 : HEX.dk2 }, fontSize: 12, align: i > 1 ? 'right' : 'left' } })))
+  );
+  s.addTable(tbl, { objectName: name('HiringPlan'), x: M, y: 1.85, w: W - 2 * M, colW: [3.4, 3.4, 2.15, 1.6, 1.58], rowH: 0.39, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.03, 0.12, 0.03, 0.12], valign: 'middle', fontFace: THEME.bodyFontFace });
+  text(s, 'Package is the full monthly Saudi package. Cost adds 20% for GOSI, medical insurance and end-of-service pay. The other USD 0.38M covers hosting, marketing spend, pilots, tools, legal and a buffer.', { x: M, y: 6.0, w: W - 2 * M, h: 0.45, fontSize: 12.5, color: MUTED });
+  source(s, 'Estimates, 20 December 2026. Salaries: Levels.fyi and Payscale Saudi Arabia medians. GOSI: PwC GCC social security update 2026. Not offers or commitments.', 6.6);
 }
 
-// ------------------------------------------------------------------ 20. Close
+// ------------------------------------------------------------------ 21. Close
 pres.addSection({ title: 'Close' });
 {
   const s = pres.addSlide({ masterName: 'COVER', sectionTitle: 'Close' });

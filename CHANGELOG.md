@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- Investor pitch deck: the ask slide now shows a USD 1.1M pre-seed for 18 months with its use of funds,
+  the team slide lists the seven planned hires, and a new hiring plan slide shows each role's monthly
+  package and cost. Figures are estimates from Saudi salary medians (20 December 2026), kept in one place
+  in `docs/deck/build-deck.cjs`. Test counts updated to the 20 December CI run (219 tests).
+
 ### Fixed
 - Bid workspace: Tender analysis, Compliance matrix, Clarifications and the AI agent pipeline opened blank
   pages. The 17 Dec merge had dropped their screens (and the bid intelligence panel and bid details card)
