@@ -975,8 +975,9 @@ export async function ensureDemoPipelineRun(db: DatabaseAdapter): Promise<void> 
   const tenantId = 'ten_demo_riyadh';
   const bidId = 'bid_demo_riyadh_01';
   const demoBid = await db.queryOne<{ id: string }>(
-    `SELECT id FROM bids WHERE id = ? AND tenant_id = ? AND is_demo = 1`,
-    [bidId, tenantId]
+    // A parameter, not a literal 1: the column is an integer in SQLite and a boolean in PostgreSQL.
+    `SELECT id FROM bids WHERE id = ? AND tenant_id = ? AND is_demo = ?`,
+    [bidId, tenantId, 1]
   );
   if (!demoBid) return;
   const anyRun = await db.queryOne<{ n: number }>(

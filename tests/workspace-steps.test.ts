@@ -149,7 +149,7 @@ describe('Demo workspace content', () => {
   });
 
   it('leaves a bid that is not marked as demo alone', async () => {
-    await db.execute(`UPDATE bids SET is_demo = 0 WHERE id = ?`, [BID]);
+    await db.execute(`UPDATE bids SET is_demo = ? WHERE id = ?`, [0, BID]);
     await ensureDemoPipelineRun(db);
     expect(await loadLatestPipeline(db, TENANT, BID, { canSeePrices: true })).toBeNull();
   });
