@@ -516,14 +516,14 @@ pres.addSection({ title: 'Plan' });
 // Figures are the owner's chosen pre-seed estimate (20 December 2026): salaries from Levels.fyi and Payscale
 // Saudi medians; employer costs worked out per hire below. Kept in one place so the three slides agree.
 const RAISE = {
-  amount: 'USD 1.1M', instrument: 'Pre-seed', runway: '18 months',
+  amount: 'USD 1.2M', instrument: 'Pre-seed', runway: '18 months',
   split: [
-    ['33%', 'Product and upgrades', 'Developers, designer, user testing, tools', '$369k'],
-    ['23%', 'Sales and pilots', 'Sales lead, bid specialist, travel, demos', '$252k'],
-    ['15%', 'Marketing', 'Marketing manager, ads, content, events', '$168k'],
-    ['11%', 'Saudi hosting and security', 'KSA hosting, PDPL review, advisor', '$117k'],
-    ['9%', 'Founder and running costs', 'Founder salary, setup, legal', '$96k'],
-    ['9%', 'Buffer', 'For delays and surprises', '$100k'],
+    ['31%', 'Product and upgrades', 'Developers, designer, user testing, tools', '$369k'],
+    ['21%', 'Sales and pilots', 'Sales lead, bid specialist, travel, demos', '$252k'],
+    ['14%', 'Marketing', 'Marketing manager, ads, content, events', '$168k'],
+    ['10%', 'Saudi hosting and security', 'KSA hosting, PDPL review, advisor', '$117k'],
+    ['15%', 'Founder, HR and fees', 'Founder, HR officer, visas, licences, audit', '$179k'],
+    ['9%', 'Buffer', 'For delays and surprises', '$108k'],
   ],
 };
 // Employer costs (estimates, 20 December 2026). Package = basic + housing (25% of basic) + transport (10%).
@@ -540,6 +540,7 @@ const HIRES = [
   ['Marketing manager', 'Brand, content, events, leads', 13000, 'Saudi', [1, 2], true],
   ['Sales and partnerships lead', 'Design partners, pilots to paid plans', 20000, 'Saudi', [1, 2], true],
   ['Saudi bid and procurement specialist', 'Gulf rules, onboarding pilot users', 18000, 'Saudi', [1, 2], true],
+  ['HR and people operations officer', 'Hiring, GOSI, Qiwa, payroll, onboarding', 11000, 'Saudi', [1, 2], true],
   ['Security and PDPL advisor (part-time)', 'PDPL and NCA review', 8000, 'Contract', [0, 0], false],
 ];
 const FOUNDER = ['Founder', 'Product, raise and design partners', 15000, 'Not set', [1, 2], true];
@@ -560,14 +561,16 @@ function costSAR(h) {
 }
 const usdMonth = (h) => costSAR(h).total / SAR_PER_USD;
 // Other costs over the runway in USD (estimates): hosting 54k, PDPL and NCA review 25k, upgrades 30k, tools 36k,
-// marketing spend 90k, pilots 30k, setup and legal 16k. Plus a 10% buffer on everything.
-const OTHER_USD = 281000;
+// marketing spend 90k, pilots 30k, company formation and legal 16k; plus fees: visas and recruitment for the 3 expat
+// hires (SAR 8,000 each, 6.4k), government fees such as CR confirmation, Qiwa, Muqeem and Balady (SAR 6,000 a year,
+// 2.4k) and audit, bookkeeping and Zakat filing (SAR 18,000 a year, 7.2k). Plus a 10% buffer on everything.
+const OTHER_USD = 297000;
 const BUFFER = 0.10;
 
 pres.addSection({ title: 'The ask' });
 {
   const s = content('The ask', 'The ask', `${RAISE.instrument}: ${RAISE.amount} for ${RAISE.runway}`,
-    'Pre-seed estimate built on 20 December 2026 from Saudi salary medians (Levels.fyi, Payscale) with 20% employer on-costs (GOSI, medical insurance, end-of-service). Hosting, marketing spend, legal and upgrade budgets are estimates. Recent Saudi pre-seed rounds were mostly about USD 1M to 1.4M. Tie each amount to the milestones on the right; these are targets, not commitments.');
+    'Pre-seed estimate built on 20 December 2026 from Saudi salary medians (Levels.fyi, Payscale) plus each hire\'s full employer cost: GOSI, end-of-service pay, medical and family insurance, and iqama and work permit fees for expat hires. Company fees (visas, CR, Qiwa, Muqeem, Balady, audit), hosting, marketing spend, legal and upgrade budgets are estimates. Before rounding the total is about USD 1.19M. Possible savings from the levy waiver, Estrdad refunds and HRDF wage support are not counted. Recent Saudi pre-seed rounds were mostly about USD 1M to 1.4M. Tie each amount to the milestones on the right; these are targets, not commitments.');
   card(s, M, 1.95, 4.0, 4.5, TINT, HEX.accent1);
   text(s, 'RAISING', { x: M + 0.3, y: 2.2, w: 3.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
   text(s, RAISE.amount, { x: M + 0.3, y: 2.55, w: 3.5, h: 0.8, fontSize: 40, bold: true });
@@ -594,8 +597,8 @@ pres.addSection({ title: 'The ask' });
   });
 }
 {
-  const s = content('The ask', 'Team', 'Founder-led, building a team of eight',
-    'The founder built the product. The pre-seed funds seven planned hires; they are plans, not people on payroll. Owner to add the founder line: name, one line of background, why this problem.');
+  const s = content('The ask', 'Team', 'Founder-led, building a team of nine',
+    'The founder built the product. The pre-seed funds eight planned hires; they are plans, not people on payroll. Owner to add the founder line: name, one line of background, why this problem.');
   card(s, M, 1.95, 3.6, 4.65, TINT, HEX.accent1);
   text(s, 'TODAY', { x: M + 0.3, y: 2.2, w: 3.0, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
   text(s, 'Founder', { x: M + 0.3, y: 2.6, w: 3.0, h: 0.5, fontSize: 24, bold: true });
@@ -624,8 +627,8 @@ pres.addSection({ title: 'The ask' });
   const tbl = [head.map((h, i) => ({ text: h, options: { bold: true, color: HEX.lt1, fill: { color: HEX.accent1 }, fontSize: 11.5, align: i > 1 ? 'right' : 'left' } }))].concat(
     rows.map((r, k) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || k === last, color: i === 0 || k === last ? HEX.dk1 : HEX.dk2, fill: { color: k === last ? HEX.accent6 : HEX.lt2 }, fontSize: 11.5, align: i > 1 ? 'right' : 'left' } })))
   );
-  s.addTable(tbl, { objectName: name('HiringPlan'), x: M, y: 1.8, w: W - 2 * M, colW: [3.35, 0.95, 1.45, 1.75, 1.6, 1.5, 1.53], rowH: 0.39, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.03, 0.1, 0.03, 0.1], valign: 'middle', fontFace: THEME.bodyFontFace });
-  text(s, `Cost also adds GOSI and end-of-service pay. Insurance covers each hire, a spouse and two children; iqama (SAR 10,350 a year) applies to expat hires. The other USD ${(((totM * MONTHS + OTHER_USD) * (1 + BUFFER) - totM * MONTHS) / 1e6).toFixed(2)}M covers hosting, marketing, pilots, tools, legal and a buffer. Possible savings not counted: small-firm levy waiver, Monsha\'at Estrdad refunds, HRDF wage support.`, { x: M, y: 5.92, w: W - 2 * M, h: 0.55, fontSize: 11.5, color: MUTED });
+  s.addTable(tbl, { objectName: name('HiringPlan'), x: M, y: 1.8, w: W - 2 * M, colW: [3.35, 0.95, 1.45, 1.75, 1.6, 1.5, 1.53], rowH: 0.35, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.02, 0.1, 0.03, 0.1], valign: 'middle', fontFace: THEME.bodyFontFace });
+  text(s, `Cost also adds GOSI and end-of-service pay. Insurance covers each hire, a spouse and two children; iqama (SAR 10,350 a year) applies to expat hires. The other USD ${(((totM * MONTHS + OTHER_USD) * (1 + BUFFER) - totM * MONTHS) / 1e6).toFixed(2)}M covers hosting, marketing, pilots, tools, visas, company fees, legal and a buffer. Possible savings not counted: small-firm levy waiver, Monsha\'at Estrdad refunds, HRDF wage support.`, { x: M, y: 5.92, w: W - 2 * M, h: 0.55, fontSize: 11.5, color: MUTED });
   source(s, 'Estimates, 20 December 2026. Salaries: Levels.fyi, Payscale. GOSI: Social Insurance Law rates per PaySpace and AAP Tax Law. Insurance: market ranges for Category B cover. Iqama and levy: published 2026 fee guides.', 6.55);
 }
 
