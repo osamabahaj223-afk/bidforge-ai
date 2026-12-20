@@ -209,12 +209,67 @@ export interface PipelineAgentView {
   decidedAt: string | null;
 }
 
+/**
+ * One line of the agent activity log: who did what and when. `text` is an English template with
+ * {0}-style values (`args`), so the screen can show it in English or Arabic (see ACTIVITY_TEXT).
+ */
+export type ActivityKind = 'run' | 'start' | 'tool' | 'model' | 'handoff' | 'decision' | 'review' | 'error';
+export const ACTIVITY_KINDS: readonly ActivityKind[] = ['run', 'start', 'tool', 'model', 'handoff', 'decision', 'review', 'error'];
+
+export interface ActivityEvent {
+  seq: number;
+  actor: Speaker;
+  /** The person's name when the actor is a user. */
+  actorName: string | null;
+  /** Who a hand-off or a decision is addressed to. */
+  target: Speaker | null;
+  kind: ActivityKind;
+  text: string;
+  args: Array<string | number>;
+  createdAt: string;
+}
+
+/**
+ * Every activity template the server writes. The Arabic catalogue must have each one; a test
+ * checks it. Plural forms use the same ICU syntax as screen text.
+ */
+export const ACTIVITY_TEXT = {
+  runStarted: 'Started a multi-agent run.',
+  runStopped: 'Stopped the run.',
+  runCompleted: 'All three agents are done. The run is complete.',
+  agentStarted: 'Started work. Wording by: {0}.',
+  readTender: 'Read the tender files: {0, plural, one {# page} other {# pages}} in {1, plural, one {# file} other {# files}}.',
+  noTender: 'Looked for tender files and found none to read.',
+  foundFacts: 'Searched the tender text for key facts: found {0, plural, one {# fact} other {# facts}}.',
+  listedRequirements: 'Listed the requirements: {0} in total, {1} mandatory with no answer yet.',
+  checkedClauses: 'Checked the contract clauses: {0} worth a look, {1} high risk.',
+  draftedQuestions: 'Drafted {0, plural, one {# clarification question} other {# clarification questions}} for the buyer.',
+  readSections: 'Read the proposal sections: {0} in total, {1} still empty.',
+  searchedDocuments: 'Searched the company documents library: {0, plural, one {# approved document} other {# approved documents}}, {1} matched to technical sections.',
+  readEstimate: 'Read the saved estimate: {0, plural, one {# BOQ line} other {# BOQ lines}}, {1} without a price or quantity.',
+  noEstimate: 'Looked for a saved estimate and found none.',
+  builtMatrix: 'Built the compliance matrix: {0} of {1} requirements addressed, {2} partly, {3} not yet.',
+  checkedEnvelopes: 'Checked the technical and commercial envelopes: {0, plural, one {# blocking problem} other {# blocking problems}}, {1, plural, one {# warning} other {# warnings}}.',
+  modelUsed: 'Asked {0} to word the {1}. Its wording was used.',
+  modelNotUsed: 'Asked {0} to word the {1}. Its answer was not used, so the built-in wording stays.',
+  handoff: '{0}',
+  proposed: 'Proposed: {0}',
+  failed: 'Could not finish. Nothing was changed.',
+  accepted: 'Accepted the work of {0}.',
+  acceptedFacts: 'Accepted the work of {0} and saved: {1}.',
+  acceptedSections: 'Accepted the work of {0} and asked for {1, plural, one {# section} other {# sections}} to be drafted.',
+  skipped: 'Skipped the work of {0}.',
+} as const;
+export type ActivityTextKey = keyof typeof ACTIVITY_TEXT;
+
 export interface PipelineRunView {
   id: string;
   status: 'in_progress' | 'completed' | 'cancelled';
   createdAt: string;
   agents: PipelineAgentView[];
   messages: DiscussionMessage[];
+  /** The run's activity log, oldest first. */
+  activity: ActivityEvent[];
 }
 
 export const FACT_LABELS: Record<PipelineFactKey, string> = {

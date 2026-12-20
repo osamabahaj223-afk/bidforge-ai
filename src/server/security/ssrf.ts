@@ -4,6 +4,8 @@ const ALLOWED_EXTERNAL_AI_HOSTS = new Set([
   'generativelanguage.googleapis.com',
   'api.openai.com',
   'eu.api.openai.com',
+  // Anthropic's OpenAI-compatible endpoint, for a workspace that saves its own Claude key.
+  'api.anthropic.com',
 ]);
 
 function isPrivateOrLoopbackIp(ip: string): boolean {

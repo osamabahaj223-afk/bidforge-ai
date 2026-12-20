@@ -675,8 +675,10 @@ paths:
       summary: Latest three-agent pipeline run and the models that may be picked
       description: |
         Returns the latest run of the Tender Analyst, Proposal Writer and Compliance Reviewer, with the
-        discussion between them, plus the model options for this workspace (built-in rules, and the one
-        approved model when a provider is configured). Amounts are hidden from roles that cannot see prices.
+        discussion between them and the run's activity log (`run.activity`: every step in order with its
+        actor, target, kind, an English template and its values, and the time), plus the model options for
+        this workspace (built-in rules, and the one approved model when a provider is configured or the
+        workspace saved its own key). Amounts are hidden from roles that cannot see prices.
       x-permission: bid:read
       responses:
         '200': { description: '`{ run, models, modelNote }`' }
@@ -742,6 +744,60 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The agent has not run yet, was already decided, or the run is finished }
+  /api/ai/key:
+    get:
+      tags: [Drafting]
+      summary: The workspace's own AI provider key (provider, model, last four characters for admins)
+      description: |
+        Never returns the key. `keyHint` (last four characters) is null for roles other than admin.
+        `gate` says whether the server flag, the workspace switch and the kill switch let the key be used.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ key, gate }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Drafting]
+      summary: Save or replace the key, or change only the model
+      description: |
+        The key is encrypted with AES-256-GCM before it is stored and is never logged or audited. It goes
+        only to the fixed endpoint of its provider, and only when AI_ALLOW_EXTERNAL_INFERENCE is true and
+        the workspace allows external AI (`allowExternal`).
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, model]
+              properties:
+                provider: { type: string, enum: [openai, anthropic, gemini] }
+                model: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$' }
+                apiKey: { type: string, minLength: 16, maxLength: 400, writeOnly: true, description: Leave out to keep the saved key }
+                allowExternal: { type: boolean }
+      responses:
+        '200': { description: '`{ key, gate }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Drafting]
+      summary: Remove the saved key
+      x-permission: admin:manage
+      responses:
+        '200': { description: '`{ key, gate }`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/ai/key/test:
+    post:
+      tags: [Drafting]
+      summary: Try the saved key with one short fixed prompt (no workspace data is sent)
+      x-permission: admin:manage
+      responses:
+        '200': { description: '`{ result: { ok, note }, key }`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/bids/{id}/intelligence:
     parameters:
       - $ref: '#/components/parameters/BidId'

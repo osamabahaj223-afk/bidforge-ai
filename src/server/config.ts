@@ -29,6 +29,8 @@ export interface AppConfig {
   aiEndpointUrl?: string;
   aiModel?: string;
   aiTimeoutMs: number;
+  /** Secret for encrypting workspace AI keys at rest. Falls back to a key derived from SESSION_SECRET. */
+  aiKeyEncryptionSecret?: string;
   malwareScanner: 'builtin_heuristic' | 'clamav_icap';
 }
 
@@ -97,6 +99,9 @@ export function getConfig(): AppConfig {
     if (sessionSecret === fileTokenSecret) {
       throw new Error('SESSION_SECRET and FILE_TOKEN_SECRET must be different values');
     }
+    if (process.env.AI_KEY_ENCRYPTION_SECRET) {
+      requireStrongSecret('AI_KEY_ENCRYPTION_SECRET', process.env.AI_KEY_ENCRYPTION_SECRET);
+    }
     // Session cookies are only marked Secure over HTTPS; plain HTTP is tolerated for loopback only.
     if (!appBaseUrl.startsWith('https://') && !isLoopbackUrl(appBaseUrl)) {
       throw new Error('APP_BASE_URL must be an https:// URL in production (http is allowed only for localhost)');
@@ -134,6 +139,7 @@ export function getConfig(): AppConfig {
     aiEndpointUrl: process.env.AI_ENDPOINT_URL || undefined,
     aiModel: process.env.AI_MODEL || undefined,
     aiTimeoutMs: positiveInt(process.env.AI_TIMEOUT_MS, 60_000),
+    aiKeyEncryptionSecret: process.env.AI_KEY_ENCRYPTION_SECRET || undefined,
     malwareScanner: process.env.MALWARE_SCANNER === 'clamav_icap' ? 'clamav_icap' : 'builtin_heuristic',
   };
 }

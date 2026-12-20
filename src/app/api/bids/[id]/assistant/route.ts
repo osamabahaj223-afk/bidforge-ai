@@ -163,6 +163,7 @@ export async function POST(
     endpointUrl: policy.endpointUrl,
     allowExternalInference: policy.allowExternalInference,
     maxTokensPerRun: policy.maxTokensPerRun,
+    workspaceKey: policy.workspaceKey,
   });
 
   const framedContext = scanAndFrameUntrustedText(

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+- AI dashboard (`/ai`, linked from the header): an admin can save the workspace's own OpenAI, Anthropic
+  Claude or Google Gemini API key. The key is encrypted at rest (AES-256-GCM, bound to the workspace),
+  never returned to the browser, logged or audited; screens show only its last four characters. A test
+  button tries it with one fixed prompt, and the key can be replaced or removed. It is used only when the
+  server allows external AI (`AI_ALLOW_EXTERNAL_INFERENCE=true`) and the workspace admin ticks the consent
+  box. Demo mode and the built-in rules need no key. Migration 0015.
+- Multi-agent mode on the AI dashboard: pick a bid and a model and run the Tender Analyst, Proposal Writer
+  and Compliance Reviewer in turn. They still only propose; a person accepts or skips each one in the bid.
+- Agent activity box, on the AI dashboard and under the agents in the bid: every step of a run in order,
+  with who did it and when (run started, agent started, tools used, model calls, hand-offs between agents,
+  each proposal and each person's decision). It updates while an agent works, can be filtered, and is in
+  English and Arabic.
+
 ### Changed
 - Investor pitch deck: the ask slide now shows a USD 1.1M pre-seed for 18 months with its use of funds,
   the team slide lists the seven planned hires, and a new hiring plan slide shows each role's monthly
