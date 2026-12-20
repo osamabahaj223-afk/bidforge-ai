@@ -420,25 +420,33 @@ pres.addSection({ title: 'Market and model' });
 // ------------------------------------------------------------------ 14b. Pricing (proposed yearly subscription)
 {
   const s = content('Market and model', 'Pricing', 'Yearly subscription, priced below global tools',
-    'Proposed prices (20 December 2026), not yet tested with customers. Benchmarks are what buyers pay for global RFP tools: Vendr buyer data for Loopio (median $22,786 a year, 231 purchases) and Responsive (median $14,750 a year, 133 purchases, updated February 2026); published plans for AutoRFP.ai ($899 to $1,299 a month) and Inventive AI (from $830 a month, billed yearly), as reported by Inventive AI. BidForge is priced under them to win Saudi mid-market teams, with Arabic, Etimad and Gulf rules as the difference. About 56 Professional customers would cover the planned monthly spend of about $56,000. Prices exclude 15% VAT.');
+    'Proposed prices (20 December 2026), not yet tested with customers. Benchmarks are what buyers pay for global RFP tools: Vendr buyer data for Loopio (median $22,786 a year, 231 purchases) and Responsive (median $14,750 a year, 133 purchases, updated February 2026); published plans for AutoRFP.ai ($899 to $1,299 a month) and Inventive AI (from $830 a month, billed yearly), as reported by Inventive AI. BidForge is priced under them to win Saudi mid-market teams, with Arabic, Etimad and Gulf rules as the difference. About 56 Professional customers would cover the planned monthly spend of about $56,000. Prices exclude 15% VAT. Founding customer offer for the first 10 customers: a free 30 to 60 day pilot, then about 40% off the first year, and Starter can be paid monthly at SAR 1,500. It lowers the risk of buying from a new company and produces the case studies investors will ask for.');
   const tiers = [
-    ['Starter', 'SAR 18,000', 'USD 4,800 a year', 'Small contractors and SMEs', ['3 users', 'Up to 5 bids a month', 'Saudi rules and pre-submission checklist', 'Arabic and English exports']],
+    ['Starter', 'SAR 18,000', 'USD 4,800 a year, or SAR 1,500 a month', 'Small contractors and SMEs', ['3 users', 'Up to 5 bids a month', 'Saudi rules and pre-submission checklist', 'Arabic and English exports']],
     ['Professional', 'SAR 45,000', 'USD 12,000 a year', 'Mid-size IT and engineering firms', ['10 users, unlimited bids', 'Six-step AI bid agent', 'All 7 Gulf buyers', 'Knowledge library and approvals']],
     ['Enterprise', 'From SAR 120,000', 'From USD 32,000 a year', 'Large bid teams and groups', ['Unlimited users', 'Single sign-on and audit exports', 'Saudi-hosted or private deployment', 'Dedicated support']],
   ];
   tiers.forEach(([name_, sar, usd, who, inc], i) => {
     const x = M + i * 4.1, hi = i === 1;
-    card(s, x, 1.85, 3.9, 3.75, hi ? TINT : CARD, hi ? HEX.accent1 : EDGE);
-    text(s, name_.toUpperCase(), { x: x + 0.3, y: 2.05, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: hi ? CYAN : BLUE, charSpacing: 3 });
-    text(s, sar, { x: x + 0.3, y: 2.4, w: 3.4, h: 0.55, fontSize: 26, bold: true });
-    text(s, usd, { x: x + 0.3, y: 2.98, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
-    text(s, who, { x: x + 0.3, y: 3.35, w: 3.4, h: 0.3, fontSize: 13, bold: true, color: hi ? CYAN : TXT });
-    bullets(s, inc, { x: x + 0.3, y: 3.8, w: 3.4, h: 1.7, fontSize: 13, color: TXT, paraSpaceAfter: 5 });
+    card(s, x, 1.75, 3.9, 3.2, hi ? TINT : CARD, hi ? HEX.accent1 : EDGE);
+    text(s, name_.toUpperCase(), { x: x + 0.3, y: 1.92, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: hi ? CYAN : BLUE, charSpacing: 3 });
+    text(s, sar, { x: x + 0.3, y: 2.22, w: 3.4, h: 0.5, fontSize: 25, bold: true });
+    text(s, usd, { x: x + 0.3, y: 2.74, w: 3.5, h: 0.3, fontSize: 12.5, color: MUTED });
+    text(s, who, { x: x + 0.3, y: 3.08, w: 3.4, h: 0.3, fontSize: 13, bold: true, color: hi ? CYAN : TXT });
+    bullets(s, inc, { x: x + 0.3, y: 3.48, w: 3.4, h: 1.4, fontSize: 12.5, color: TXT, paraSpaceAfter: 3 });
   });
-  card(s, M, 5.78, W - 2 * M, 0.62);
+  card(s, M, 5.08, W - 2 * M, 0.6, TINT, HEX.accent2);
+  text(s, 'FOUNDING CUSTOMER OFFER', { x: M + 0.3, y: 5.16, w: 2.9, h: 0.25, fontSize: 10.5, bold: true, color: CYAN, charSpacing: 2 });
+  text(s, 'First 10 customers', { x: M + 0.3, y: 5.39, w: 2.9, h: 0.25, fontSize: 11, color: MUTED });
+  [['Free pilot', '30 to 60 days'], ['40% off', 'the first year'], ['Pay monthly', 'Starter at SAR 1,500']].forEach(([h, b], i) => {
+    const x = 4.0 + i * 3.0;
+    text(s, h, { x, y: 5.15, w: 2.9, h: 0.28, fontSize: 14, bold: true, color: BLUE });
+    text(s, b, { x, y: 5.4, w: 2.9, h: 0.25, fontSize: 11.5, color: TXT });
+  });
+  card(s, M, 5.82, W - 2 * M, 0.55);
   text(s, 'WHAT BUYERS PAY TODAY', { x: M + 0.3, y: 5.97, w: 2.6, h: 0.3, fontSize: 10.5, bold: true, color: CYAN, charSpacing: 2 });
   text(s, 'Loopio about $22,800  ·  Responsive about $14,800  ·  AutoRFP.ai from about $10,800  ·  Inventive AI from about $10,000 (a year)', { x: 3.25, y: 5.97, w: 9.45, h: 0.3, fontSize: 12, color: TXT });
-  source(s, 'Proposed prices, excluding 15% VAT; to be tested with design partners. Benchmarks: Vendr buyer medians for Loopio and Responsive (2026); AutoRFP.ai and Inventive AI plans as reported by Inventive AI.', 6.55);
+  source(s, 'Proposed prices excluding 15% VAT, to test with design partners. Benchmarks: Vendr buyer medians (Loopio, Responsive, 2026); AutoRFP.ai and Inventive AI plans via Inventive AI.', 6.5);
 }
 
 // ------------------------------------------------------------------ 15. Go to market

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Changed
+- Investor pitch deck: the pricing slide now shows a founding customer offer for the first 10 customers
+  (free 30 to 60 day pilot, about 40% off the first year, Starter payable monthly at SAR 1,500).
 - Investor pitch deck redesigned in a light style: white slides, navy text, deep green and gold
   accents, Cambria headings, a cover panel with a gold star lattice, and square cards with a coloured
   side bar for highlights. Content is unchanged. `docs/deck/make-backgrounds.cjs` draws the new art.
