@@ -598,12 +598,13 @@ pres.addSection({ title: 'The ask' });
 }
 {
   const s = content('The ask', 'Team', 'Founder-led, building a team of nine',
-    'The founder built the product. The pre-seed funds eight planned hires; they are plans, not people on payroll. Owner to add the founder line: name, one line of background, why this problem.');
+    'The founder built the product. The pre-seed funds eight planned hires; they are plans, not people on payroll. Founder line approved by the owner on 21 December 2026.');
   card(s, M, 1.95, 3.6, 4.65, TINT, HEX.accent1);
   text(s, 'TODAY', { x: M + 0.3, y: 2.2, w: 3.0, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  text(s, 'Founder', { x: M + 0.3, y: 2.6, w: 3.0, h: 0.5, fontSize: 24, bold: true });
-  text(s, '[Name, one line of background]', { x: M + 0.3, y: 3.15, w: 3.0, h: 0.7, fontSize: 14, color: AMBER });
-  bullets(s, ['Built the product end to end', `${FACTS.testsPassed} automated tests pass`, 'Leads design partners and the raise'], { x: M + 0.3, y: 4.0, w: 3.1, h: 2.3, fontSize: 15, color: TXT, paraSpaceAfter: 8 });
+  text(s, 'Osama Bahamam', { x: M + 0.3, y: 2.55, w: 3.1, h: 0.45, fontSize: 22, bold: true, fontFace: THEME.headFontFace });
+  text(s, 'Founder & CEO', { x: M + 0.3, y: 3.02, w: 3.1, h: 0.3, fontSize: 14, bold: true, color: BLUE });
+  text(s, '8+ years in talent acquisition in Saudi Arabia, hiring technical and senior teams for banks including BSF and Bank Albilad.', { x: M + 0.3, y: 3.42, w: 3.1, h: 1.1, fontSize: 13, color: MUTED });
+  bullets(s, ['Built the product end to end', `${FACTS.testsPassed} automated tests pass`, 'Leads design partners and the raise'], { x: M + 0.3, y: 4.65, w: 3.1, h: 1.8, fontSize: 14, color: TXT, paraSpaceAfter: 6 });
   text(s, 'HIRES THE PRE-SEED FUNDS (PLANNED)', { x: 4.55, y: 1.95, w: 8.2, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
   HIRES.forEach(([h, b], i) => {
     const col = i % 2, row = Math.floor(i / 2);

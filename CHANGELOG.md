@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Changed
+- Investor pitch deck: the team slide now names the founder, Osama Bahamam, Founder & CEO, with an
+  approved one-line background in place of the placeholder.
 - Investor pitch deck: the hiring plan now shows each hire's full employer cost, with medical insurance,
   family insurance (spouse SAR 5,000 and SAR 2,500 a child a year), iqama renewal and work permit fees for
   expat hires (SAR 10,350 a year), GOSI by nationality and end-of-service pay, in place of a flat 20%. An HR
