@@ -1,11 +1,30 @@
 import path from 'node:path';
 import JSZip from 'jszip';
 import { getConfig } from '../config';
+import { isBinaryDxf, looksLikeAsciiDxf } from '../services/cad-dxf';
+import { isDwg } from '../services/cad-dwg';
 import { readImageInfo } from './image-info';
+import { sanitizePdf, type PdfActiveContentKind } from './pdf-sanitizer';
 
-/** Images are scans or screenshots of tender pages; they are read with OCR. */
-export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg'] as const;
+/**
+ * Images are scans, screenshots or marked-up plans; they are read with OCR. DXF and DWG are
+ * AutoCAD drawings; their text, title block, layers and dimensions are read on this server.
+ */
+export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg', '.webp', '.dxf', '.dwg'] as const;
 export type AllowedExtension = (typeof ALLOWED_EXTENSIONS)[number];
+
+/**
+ * Stable reasons the screens translate into English or Arabic. Older reasons have no code and are
+ * shown as the English `reason`.
+ */
+export type FileGuardCode =
+  | 'pdf_encrypted_active_content'
+  | 'pdf_unreadable_active_content'
+  | 'pdf_clean_failed'
+  | 'dxf_binary'
+  | 'dxf_invalid'
+  | 'dwg_invalid'
+  | 'dwg_reader_unavailable';
 
 export interface FileGuardResult {
   ok: boolean;
@@ -13,6 +32,14 @@ export interface FileGuardResult {
   detectedMime?: string;
   scanStatus: 'clean' | 'quarantined' | 'failed';
   reason?: string;
+  code?: FileGuardCode;
+  /**
+   * Set when the check changed the file (built-in scripts removed from a PDF). This cleaned copy
+   * is the one to store and read; the original is not kept.
+   */
+  sanitizedBuffer?: Buffer;
+  /** What was removed, for the audit log and the note on the file list. */
+  removedActiveContent?: PdfActiveContentKind[];
 }
 
 // Standard EICAR antivirus test signature
@@ -144,20 +171,51 @@ export async function inspectUploadedFile(
         reason: 'File extension is .pdf but magic bytes do not match %PDF-',
       };
     }
-    // Check for dangerous JavaScript / Launch actions inside PDF stream
-    if (/\/(JavaScript|JS|Launch)\b/i.test(textProbe)) {
+    // Scripts, auto-run actions and attached files are found in the PDF's real structure (not by
+    // searching raw bytes, which gave false alarms on compressed drawings) and removed. A file that
+    // cannot be cleaned with confidence is refused. See pdf-sanitizer.ts.
+    const cleaned = await sanitizePdf(buffer);
+    if (cleaned.status === 'rejected') {
+      return { ok: false, scanStatus: 'quarantined', code: cleaned.code, reason: cleaned.reason };
+    }
+    if (cleaned.status === 'sanitized') {
       return {
-        ok: false,
-        scanStatus: 'quarantined',
-        reason: 'PDF contains active /JavaScript or /Launch action and was quarantined',
+        ok: true,
+        extension: '.pdf',
+        detectedMime: 'application/pdf',
+        scanStatus: 'clean',
+        sanitizedBuffer: cleaned.buffer,
+        removedActiveContent: cleaned.removed,
       };
     }
     return { ok: true, extension: '.pdf', detectedMime: 'application/pdf', scanStatus: 'clean' };
   }
 
-  if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') {
+  if (ext === '.dxf') {
+    if (isBinaryDxf(buffer)) {
+      return {
+        ok: false,
+        scanStatus: 'failed',
+        code: 'dxf_binary',
+        reason: 'Binary DXF files are not read. Save the drawing as an ASCII DXF and upload that.',
+      };
+    }
+    if (!looksLikeAsciiDxf(buffer)) {
+      return { ok: false, scanStatus: 'failed', code: 'dxf_invalid', reason: 'File extension is .dxf but the file is not an AutoCAD DXF drawing' };
+    }
+    return { ok: true, extension: '.dxf', detectedMime: 'image/vnd.dxf', scanStatus: 'clean' };
+  }
+
+  if (ext === '.dwg') {
+    if (!isDwg(buffer)) {
+      return { ok: false, scanStatus: 'failed', code: 'dwg_invalid', reason: 'File extension is .dwg but the file is not an AutoCAD DWG drawing' };
+    }
+    return { ok: true, extension: '.dwg', detectedMime: 'image/vnd.dwg', scanStatus: 'clean' };
+  }
+
+  if (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp') {
     const info = readImageInfo(buffer);
-    const expected = ext === '.png' ? 'png' : 'jpeg';
+    const expected = ext === '.png' ? 'png' : ext === '.webp' ? 'webp' : 'jpeg';
     if (!info || info.format !== expected) {
       return {
         ok: false,

@@ -8,6 +8,7 @@ import { randomId, sha256Hex } from '@/server/security/crypto';
 import { inspectUploadedFile } from '@/server/security/file-guard';
 import { readCappedFormData } from '@/server/security/upload';
 import { recordAuditEvent } from '@/server/services/audit';
+import { dwgConverterBinary } from '@/server/services/cad-dwg';
 
 export async function POST(
   request: NextRequest,
@@ -57,18 +58,48 @@ export async function POST(
       eventType: 'file.upload_rejected',
       resourceType: 'bid',
       resourceId: bidId,
-      metadata: { fileName: file.name, scanStatus: guard.scanStatus, reason: guard.reason },
+      metadata: { fileName: file.name, scanStatus: guard.scanStatus, reason: guard.reason, code: guard.code ?? null },
     });
-    return NextResponse.json({ error: guard.reason, scanStatus: guard.scanStatus }, { status: 400 });
+    return NextResponse.json(
+      { error: guard.reason, code: guard.code ?? null, scanStatus: guard.scanStatus },
+      { status: 400 }
+    );
   }
 
+  // DWG is read only where the server has the optional converter; otherwise say so up front
+  // instead of storing a file that cannot be read.
+  if (guard.extension === '.dwg' && !(await dwgConverterBinary())) {
+    await recordAuditEvent(db, {
+      tenantId: auth.session.tenantId,
+      actorId: auth.session.userId,
+      eventType: 'file.upload_rejected',
+      resourceType: 'bid',
+      resourceId: bidId,
+      metadata: { fileName: file.name, scanStatus: 'clean', code: 'dwg_reader_unavailable' },
+    });
+    return NextResponse.json(
+      {
+        error: 'This server cannot read DWG files yet. In AutoCAD, save the drawing as DXF or plot it to PDF, then upload that copy.',
+        code: 'dwg_reader_unavailable',
+        scanStatus: 'clean',
+      },
+      { status: 415 }
+    );
+  }
+
+  // When built-in scripts were removed from a PDF, only the cleaned copy is stored and read.
+  const stored = guard.sanitizedBuffer ?? buffer;
+  const originalSha256 = sha256Hex(buffer);
+  const removed = guard.removedActiveContent ?? [];
+  const scanNote = removed.length > 0 ? JSON.stringify({ removed, originalSha256 }) : null;
+
   const fileId = randomId('sf');
-  const sha256Hash = sha256Hex(buffer);
+  const sha256Hash = sha256Hex(stored);
   const cfg = getConfig();
   const storageKey = `${auth.session.tenantId}/sources/${fileId}${guard.extension}`;
   const fullPath = path.join(cfg.storageRoot, storageKey);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(fullPath, buffer, { mode: 0o600 });
+  fs.writeFileSync(fullPath, stored, { mode: 0o600 });
 
   const now = new Date().toISOString();
 
@@ -85,8 +116,8 @@ export async function POST(
   await db.transaction(async (tx) => {
     await tx.execute(
       `INSERT INTO source_files
-       (id, tenant_id, bid_id, original_name, storage_key, sha256_hash, mime_type, size_bytes, page_count, scan_status, parse_status, source_type, classification, allowed_reuse, uploader_id, version_number, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, tenant_id, bid_id, original_name, storage_key, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, source_type, classification, allowed_reuse, uploader_id, version_number, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         fileId,
         auth.session.tenantId,
@@ -95,9 +126,10 @@ export async function POST(
         storageKey,
         sha256Hash,
         guard.detectedMime ?? 'application/octet-stream',
-        buffer.length,
+        stored.length,
         1,
         guard.scanStatus,
+        scanNote,
         'uploaded',
         sourceType,
         classification,
@@ -130,7 +162,8 @@ export async function POST(
         bidId,
         originalName: file.name,
         sha256Hash,
-        sizeBytes: buffer.length,
+        sizeBytes: stored.length,
+        ...(removed.length > 0 ? { removedActiveContent: removed, originalSha256 } : {}),
         versionNumber,
         supersededFileId: prior?.id ?? null,
       },
@@ -138,10 +171,13 @@ export async function POST(
   }, auth.session.tenantId);
 
   const created = await db.queryOne(
-    `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, parse_status, version_number, created_at
+    `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, version_number, created_at
      FROM source_files WHERE id = ? AND tenant_id = ?`,
     [fileId, auth.session.tenantId]
   );
 
-  return NextResponse.json({ file: created }, { status: 201 });
+  return NextResponse.json(
+    { file: created, sanitized: removed.length > 0 ? { removed } : null },
+    { status: 201 }
+  );
 }
