@@ -36,6 +36,13 @@ export async function ensureDbReady(): Promise<DatabaseAdapter> {
           if (pending.length > 0) {
             throw new Error(`Database schema is not up to date (pending: ${pending.join(', ')}). Run the migration job first.`);
           }
+          // Refuse to serve requests on a connection that Row-Level Security would not apply to.
+          // No switch turns this off: the migration job, which needs the owner role, auto-migrates instead.
+          const { inspectRuntimeRole } = await import('./role-guard');
+          const report = await inspectRuntimeRole(db);
+          if (report && report.problems.length > 0) {
+            throw new Error(`Unsafe database role for the web process. ${report.problems.join(' ')}`);
+          }
         }
         return;
       }

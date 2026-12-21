@@ -46,8 +46,8 @@ export async function POST(request: NextRequest) {
 
   // Two independent buckets: per source address (only meaningful behind a trusted proxy) and
   // per target account, so rotating a spoofed header cannot buy unlimited guesses.
-  const byAddress = checkRateLimit(`login:addr:${clientAddress(request)}`, 30, 60_000);
-  const byAccount = checkRateLimit(`login:acct:${email}`, 10, 60_000);
+  const byAddress = await checkRateLimit(`login:addr:${clientAddress(request)}`, 30, 60_000);
+  const byAccount = await checkRateLimit(`login:acct:${email}`, 10, 60_000);
   if (!byAddress.allowed || !byAccount.allowed) {
     return NextResponse.json({ error: 'Too many login attempts. Try again in a minute.' }, { status: 429 });
   }

@@ -209,7 +209,7 @@ export async function requireApiAuth(
   }
 
   if (rateLimitBucket) {
-    const rl = checkRateLimit(
+    const rl = await checkRateLimit(
       `${rateLimitBucket.name}:${session.tenantId}:${session.userId}`,
       rateLimitBucket.limit,
       rateLimitBucket.windowMs

@@ -3,6 +3,21 @@
 ## [Unreleased]
 
 ### Added
+- Production hardening (phase 8). The web process refuses to start on a database connection that
+  Row-Level Security would not apply to (a superuser, a role with BYPASSRLS, a table owner, or a tenant
+  table without RLS), with the reason in the log. Login, MFA and API rate limits are kept in the database
+  (migration 0024) as a keyed hash of each bucket, so every instance shares them and a restart does not
+  clear them. Unhandled request errors are logged as structured JSON without bodies, headers, query
+  strings or email addresses. Admin → System health shows the database, schema, runtime role, storage,
+  audit chain, file scanning (built-in rules only; ClamAV is not connected) and AI status.
+- Proposal readiness dashboard (phase 7, Part 15) at the top of the Review step. Ten checks and the final
+  human approval, each worked out from the bid as it is now: requirement coverage, evidence traceability,
+  mandatory compliance, BOQ reconciliation (exact decimals), pricing validation, technical-commercial
+  consistency (the agents' review on current content and open critical topics), legal risk (open contract
+  risks and legal sources still to confirm), document quality (empty sections, confirmation markers, prices
+  in the technical proposal), Arabic-English consistency and submission completeness. Not-applicable
+  requirements are never counted as covered; a failed critical check keeps the bid "Not ready". Each check
+  links to the step where it is fixed. Shows counts only, never amounts.
 - Proposal structures (phase 6b). The technical and commercial documents can follow the Saudi or the
   international structure of the master prompt (Parts 8 and 9), with English and Arabic headings. The
   structure is suggested from the project setup's jurisdiction and a person picks the sections to add;

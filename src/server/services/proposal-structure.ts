@@ -16,7 +16,7 @@ export interface StructureView {
   entries: Array<StructureEntry & { present: boolean }>;
 }
 
-async function documentLanguage(db: DatabaseAdapter, tenantId: string, bidId: string, kind: DocumentKind): Promise<'en' | 'ar' | 'bilingual'> {
+export async function documentLanguage(db: DatabaseAdapter, tenantId: string, bidId: string, kind: DocumentKind): Promise<'en' | 'ar' | 'bilingual'> {
   const bid = await db.queryOne<{ response_language: string | null; technical_output_language: string | null; commercial_output_language: string | null }>(
     `SELECT response_language, technical_output_language, commercial_output_language FROM bids WHERE id = ? AND tenant_id = ?`,
     [bidId, tenantId]

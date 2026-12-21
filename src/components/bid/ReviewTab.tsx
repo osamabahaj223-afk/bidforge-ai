@@ -28,6 +28,7 @@ import type { BidWorkspace } from './useBidWorkspace';
 import { isApprovalReason, prettyReason, stepForFindingCategory, stepForReason } from './workflow';
 import { ContractRiskAndEpcPanel } from './ContractRiskAndEpcPanel';
 import { TenderAssistantPanel } from './TenderAssistantPanel';
+import { ReadinessDashboard } from './ReadinessDashboard';
 import { useI18n } from '@/lib/i18n';
 
 const STEP_LINK: Record<StepKey, string> = {
@@ -616,6 +617,8 @@ export function ReviewTab({ ws }: { ws: BidWorkspace }) {
         />
         <p className="text-[13px] text-slate-600">{tr('Each document is checked, approved and exported on its own.')}</p>
       </div>
+
+      <ReadinessDashboard ws={ws} />
 
       <div className="grid lg:grid-cols-2 gap-5 items-start">
         <ChecksCard ws={ws} />

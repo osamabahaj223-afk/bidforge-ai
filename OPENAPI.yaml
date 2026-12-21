@@ -323,6 +323,21 @@ paths:
         '503':
           description: Database unreachable or migrations pending
 
+  /api/admin/system-health:
+    get:
+      tags: [System]
+      summary: System health for administrators
+      description: |
+        Database reachability, pending migrations, whether the web process's database role is subject to
+        Row-Level Security, storage writability, the workspace's audit chain, what file scanning actually runs,
+        the AI provider type and demo mode. Each check is ok, warning or error with a plain-English detail; no
+        secret, URL or password is returned.
+      x-permission: admin:manage
+      responses:
+        '200': { description: '`{ status, checkedAt, checks: [{ key, status, detail }] }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/auth/login:
     post:
       tags: [Auth]
@@ -1171,6 +1186,24 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/readiness:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Proposal readiness dashboard (Part 15)
+      description: |
+        Ten checks and the final human approval, worked out from the bid as it is now: requirement coverage,
+        evidence traceability, mandatory compliance, BOQ reconciliation, pricing validation, technical-commercial
+        consistency, legal risk, document quality, Arabic-English consistency and submission completeness.
+        Not-applicable requirements are never counted as covered. A failed critical check makes the overall status
+        `not_ready`; `needs_attention` means nothing failed but a person must look at flagged items. Reads only;
+        returns counts and statuses, never amounts.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ overall, indicators, blocking, score, checkedAt }`; each indicator has key, status (pass, fail, attention, not_applicable), critical, done, total, messages (English keys with args), items and fixStep' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/bids/{id}/sections/structure:
     parameters:
