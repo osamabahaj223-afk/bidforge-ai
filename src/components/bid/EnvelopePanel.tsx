@@ -11,7 +11,7 @@ import { Badge, type Tone } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
 import { SelectField, TextField } from '../ui/FormField';
-import { ItemEditor, SubmissionReadinessPanel } from './SubmissionReadinessPanel';
+import { CompanyDocumentHint, ItemEditor, ItemSourceBadge, SubmissionReadinessPanel } from './SubmissionReadinessPanel';
 import { useI18n } from '@/lib/i18n';
 import { ArabicTitle } from '@/components/ui/ArabicTitle';
 
@@ -169,6 +169,7 @@ function DocumentRow({
             <Badge tone={STATUS_TONES[doc.state.status]} dot>
               {tr(STATUS_LABELS[doc.state.status])}
             </Badge>
+            <ItemSourceBadge itemKey={doc.key} state={doc.state} />
             {doc.state.expiryDate && <Badge tone="neutral">{tr('Valid to')} {formatDualDate(doc.state.expiryDate, lang)}</Badge>}
             {doc.mentionedInTender.length > 0 && (
               <Badge tone="brand">
@@ -210,6 +211,7 @@ function DocumentRow({
               ))}
             </ul>
           )}
+          <CompanyDocumentHint itemKey={doc.key} state={doc.state} />
           <ItemEditor item={doc} canEdit={canEdit} onSave={onSave} />
         </div>
       )}

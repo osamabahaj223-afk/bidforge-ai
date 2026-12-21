@@ -37,6 +37,8 @@ import { recordAuditEvent } from './audit';
 import { getOrCaptureBidBrandingSnapshot, type ResolvedBrandingPayload } from './branding';
 import { runComplianceEvaluation } from './compliance';
 import { computeBidContentHash } from './versioning';
+import { arabicSectionTitle } from '@/lib/section-titles';
+import { cleanSectionTitle, offerLanguage, type OfferLanguage } from '@/lib/gulf-tender/proposal-sections';
 import { inspectCommercialConfidentiality, inspectTechnicalPriceLeakage } from './leakage-guard';
 import { templateExplicitlyRequiresPricing } from './template-analyzer';
 
@@ -298,6 +300,24 @@ function wrapTextToLines(doc: PDFKit.PDFDocument, text: string, maxWidth: number
   return lines;
 }
 
+const TOC_TITLE_AR = 'فهرس المحتويات';
+
+/**
+ * The Arabic heading shown under the English one in a bilingual offer, numbered the same way.
+ * Null when the offer is not bilingual, the section has no Arabic heading, or its title is
+ * already the Arabic heading.
+ */
+function bilingualArabicHeading(
+  language: OfferLanguage,
+  sec: { title: string; titleAr?: string; rtlDirection: 'ltr' | 'rtl' },
+  numLabel: string
+): string | null {
+  if (language !== 'bilingual' || sec.rtlDirection === 'rtl') return null;
+  const ar = (sec.titleAr ?? '').trim();
+  if (!ar || ar === sec.title.trim()) return null;
+  return `${numLabel} ${ar}`;
+}
+
 interface ExportRenderPayload {
   documentType: ProposalDocumentType;
   title: string;
@@ -311,8 +331,12 @@ interface ExportRenderPayload {
   branding: ResolvedBrandingPayload | null;
   templateConfig: TemplateConfig | null;
   sourceLookup: Map<string, string>;
+  /** Language the offer is written in. A bilingual offer shows every heading in English and Arabic. */
+  language?: OfferLanguage;
   sections: Array<{
     title: string;
+    /** Arabic heading of the section. */
+    titleAr?: string;
     sectionNumber: string;
     content: string;
     rtlDirection: 'ltr' | 'rtl';
@@ -409,6 +433,8 @@ function drawPlainTextBlock(
     color: string;
     arabicFontRegistered: boolean;
     lineGap?: number;
+    /** Alignment of Arabic lines; Arabic headings in a bilingual offer sit on the right. */
+    align?: 'left' | 'right';
   }
 ) {
   const safe = breakLongTokens(text);
@@ -424,7 +450,7 @@ function drawPlainTextBlock(
           x: options.x,
           width: options.width,
           y: lineY,
-          align: 'left',
+          align: options.align ?? 'left',
           fontName,
           fontSize: options.fontSize,
           color: options.color,
@@ -675,9 +701,33 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
 
     // Automatic Table of Contents Page
     doc.addPage();
-    doc.font('Helvetica-Bold').fillColor(accent).fontSize(15).text('Table of Contents', leftX, doc.y, {
-      width: usableWidth,
-    });
+    const language = params.language ?? 'en';
+    if (language === 'ar' && arabicFontRegistered) {
+      drawPlainTextBlock(doc, TOC_TITLE_AR, {
+        x: leftX,
+        width: usableWidth,
+        bold: true,
+        fontSize: 15,
+        color: accent,
+        arabicFontRegistered,
+        align: 'right',
+      });
+    } else {
+      doc.font('Helvetica-Bold').fillColor(accent).fontSize(15).text('Table of Contents', leftX, doc.y, {
+        width: usableWidth,
+      });
+      if (language === 'bilingual' && arabicFontRegistered) {
+        drawPlainTextBlock(doc, TOC_TITLE_AR, {
+          x: leftX,
+          width: usableWidth,
+          bold: true,
+          fontSize: 13,
+          color: accent,
+          arabicFontRegistered,
+          align: 'right',
+        });
+      }
+    }
     doc.moveDown(0.5);
     for (let sIdx = 0; sIdx < params.sections.length; sIdx++) {
       const sec = params.sections[sIdx]!;
@@ -691,7 +741,21 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
         color: '#1e293b',
         arabicFontRegistered,
         lineGap: 3,
+        align: language === 'ar' ? 'right' : 'left',
       });
+      const arabicLine = bilingualArabicHeading(language, sec, numLabel);
+      if (arabicLine && arabicFontRegistered) {
+        drawPlainTextBlock(doc, arabicLine, {
+          x: leftX,
+          width: usableWidth,
+          bold: false,
+          fontSize: 10.5,
+          color: '#475569',
+          arabicFontRegistered,
+          lineGap: 3,
+          align: 'right',
+        });
+      }
       doc.moveDown(0.15);
     }
 
@@ -728,6 +792,17 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
         isRtl,
         arabicFontRegistered,
       });
+      const arabicHeading = bilingualArabicHeading(params.language ?? 'en', sec, numLabel);
+      if (arabicHeading && arabicFontRegistered) {
+        renderPdfRunsSafe(doc, [{ type: 'bold', text: arabicHeading }], {
+          x: leftX,
+          width: usableWidth,
+          fontSize: 13,
+          color: accent,
+          isRtl: true,
+          arabicFontRegistered,
+        });
+      }
       doc
         .moveTo(leftX, doc.y + 2)
         .lineTo(doc.page.width - doc.page.margins.right, doc.y + 2)
@@ -1184,24 +1259,53 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
   children.push(new Paragraph({ children: [new PageBreak()] }));
 
   // Automatic Table of Contents
+  const language = params.language ?? 'en';
   children.push(
     new Paragraph({
-      text: 'Table of Contents',
+      text: language === 'ar' ? TOC_TITLE_AR : 'Table of Contents',
       heading: HeadingLevel.HEADING_1,
       keepNext: true,
-      spacing: { after: 140 },
+      bidirectional: language === 'ar',
+      alignment: language === 'ar' ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      spacing: { after: language === 'bilingual' ? 40 : 140 },
     })
   );
+  if (language === 'bilingual') {
+    children.push(
+      new Paragraph({
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        bidirectional: true,
+        alignment: AlignmentType.RIGHT,
+        spacing: { after: 140 },
+        children: [new TextRun({ text: TOC_TITLE_AR, bold: true, font: fontFamily, rightToLeft: true })],
+      })
+    );
+  }
   for (let sIdx = 0; sIdx < params.sections.length; sIdx++) {
     const sec = params.sections[sIdx]!;
     const numLabel = sec.sectionNumber || `${sIdx + 1}.`;
     const tocEntry = sec.title.startsWith(numLabel) ? sec.title : `${numLabel} ${sec.title}`;
+    const entryRtl = language === 'ar' || sec.rtlDirection === 'rtl';
     children.push(
       new Paragraph({
         spacing: { after: 70 },
-        children: [new TextRun({ text: tocEntry, font: fontFamily })],
+        bidirectional: entryRtl,
+        alignment: entryRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        children: [new TextRun({ text: tocEntry, font: fontFamily, rightToLeft: entryRtl })],
       })
     );
+    const arabicLine = bilingualArabicHeading(language, sec, numLabel);
+    if (arabicLine) {
+      children.push(
+        new Paragraph({
+          spacing: { after: 90 },
+          bidirectional: true,
+          alignment: AlignmentType.RIGHT,
+          children: [new TextRun({ text: arabicLine, font: fontFamily, color: '475569', rightToLeft: true })],
+        })
+      );
+    }
   }
   children.push(new Paragraph({ children: [new PageBreak()] }));
 
@@ -1223,6 +1327,19 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
         children: [new TextRun({ text: headingTitle, bold: true, color: accentHex, font: fontFamily })],
       })
     );
+    const arabicHeading = bilingualArabicHeading(params.language ?? 'en', sec, numLabel);
+    if (arabicHeading) {
+      children.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_2,
+          keepNext: true,
+          bidirectional: true,
+          alignment: AlignmentType.RIGHT,
+          spacing: { before: 0, after: 140 },
+          children: [new TextRun({ text: arabicHeading, bold: true, color: accentHex, font: fontFamily, rightToLeft: true })],
+        })
+      );
+    }
 
     const cleanText = registry.normalizeText(sec.content || 'Section content pending review.');
     const blocks = parseRichBlocks(cleanText);
@@ -1500,8 +1617,9 @@ export async function generateBidExport(params: {
     template_id: string | null;
     technical_template_id: string | null;
     commercial_template_id: string | null;
+    response_language: string | null;
   }>(
-    `SELECT id, title, customer_name, opportunity_code, deadline, currency, current_version_id, technical_version_id, commercial_version_id, company_profile_id, template_id, technical_template_id, commercial_template_id FROM bids WHERE id = ? AND tenant_id = ?`,
+    `SELECT id, title, customer_name, opportunity_code, deadline, currency, current_version_id, technical_version_id, commercial_version_id, company_profile_id, template_id, technical_template_id, commercial_template_id, response_language FROM bids WHERE id = ? AND tenant_id = ?`,
     [bidId, tenantId]
   );
   if (!bid) {
@@ -1540,13 +1658,15 @@ export async function generateBidExport(params: {
 
   const [sections, estRow, sourceLookup, templateConfig] = await Promise.all([
     db.query<{
+      section_key: string;
       title: string;
+      title_ar: string | null;
       section_number: string;
       is_optional: number | boolean;
       rtl_direction: 'ltr' | 'rtl';
       content: string | null;
     }>(
-      `SELECT ds.title, ds.section_number, ds.is_optional, ds.rtl_direction, dv.content
+      `SELECT ds.section_key, ds.title, ds.title_ar, ds.section_number, ds.is_optional, ds.rtl_direction, dv.content
        FROM draft_sections ds
        LEFT JOIN draft_versions dv ON dv.id = ds.current_version_id
        WHERE ds.tenant_id = ? AND ds.bid_id = ? AND ds.document_type = ?
@@ -1588,8 +1708,10 @@ export async function generateBidExport(params: {
     branding: brandingSnap?.payload ?? null,
     templateConfig,
     sourceLookup,
+    language: offerLanguage(bid.response_language),
     sections: sections.map((s) => ({
-      title: s.title,
+      title: cleanSectionTitle(s.title),
+      titleAr: arabicSectionTitle(s),
       sectionNumber: s.section_number || '',
       content: s.content ?? '',
       rtlDirection: s.rtl_direction === 'rtl' ? 'rtl' : 'ltr',

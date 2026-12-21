@@ -13,6 +13,7 @@ import {
   gulfSectionByKey,
   missingSections,
   sectionLevel,
+  sectionOutlineText,
   sectionTitle,
 } from '@/lib/gulf-tender/proposal-sections';
 
@@ -69,8 +70,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   ]);
   return NextResponse.json({
     country: { code: country, nameEn: COUNTRIES[country].nameEn, nameAr: COUNTRIES[country].nameAr },
-    technical: missingSections('technical', country, tech),
-    commercial: missingSections('commercial', country, comm),
+    technical: missingSections('technical', country, tech, bid.response_language),
+    commercial: missingSections('commercial', country, comm, bid.response_language),
     disclaimer:
       'Section lists come from Gulf procurement laws, official tender booklets and common practice. The tender’s own instructions to bidders decide what your offer must contain.',
   });
@@ -107,10 +108,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const result = await db.transaction(async (tx) => {
     // Read inside the transaction so two clicks cannot add the same section twice.
     const existing = await existingSections(tx, tenantId, bidId, documentType);
-    const stillMissing = new Set(missingSections(documentType, country, existing).map((m) => m.key));
+    const stillMissing = new Set(missingSections(documentType, country, existing, language).map((m) => m.key));
     const wanted = [...new Set(parsed.data.keys)].filter((k) => stillMissing.has(k));
     // Keep the catalogue order.
-    const ordered = missingSections(documentType, country, existing).filter((m) => wanted.includes(m.key));
+    const ordered = missingSections(documentType, country, existing, language).filter((m) => wanted.includes(m.key));
 
     let order = existing.reduce((max, s) => Math.max(max, Number(s.sort_order) || 0), 0);
     const added: Array<{ sectionId: string; sectionKey: string; title: string }> = [];
@@ -123,8 +124,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       const sectionId = randomId('sec');
       await tx.execute(
         `INSERT INTO draft_sections
-         (id, tenant_id, bid_id, document_type, section_key, title, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, tenant_id, bid_id, document_type, section_key, title, title_ar, description, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           sectionId,
           tenantId,
@@ -132,6 +133,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           documentType,
           def.key,
           title,
+          def.titleAr,
+          sectionOutlineText(def.key, language),
           `${order}.`,
           order,
           null,

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Building2, ImageUp, Plus } from 'lucide-react';
+import { Building2, FileCheck2, ImageUp, Plus } from 'lucide-react';
 import { Alert } from '../ui/Alert';
 import { Badge, StatusPill } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -12,6 +12,7 @@ import { CheckboxField, TextField } from '../ui/FormField';
 import { useToast } from '../ui/Toast';
 import { apiErrorText, readJson } from '../ui/cx';
 import type { CompanyProfileRow } from './types';
+import { CompanyDocumentsDialog } from './CompanyDocumentsDialog';
 import { OFFLINE_MESSAGE } from './types';
 import { useI18n } from '@/lib/i18n';
 
@@ -30,6 +31,7 @@ function ProfileCard({
 }) {
   const { tr } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [docsOpen, setDocsOpen] = useState(false);
   const showReg = Boolean(profile.show_registration_id);
   const showTax = Boolean(profile.show_tax_id);
   return (
@@ -118,6 +120,15 @@ function ProfileCard({
         >
           {profile.logo_name ? tr('Replace logo') : tr('Upload logo')}
         </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => setDocsOpen(true)}
+          icon={<FileCheck2 className="w-4 h-4" aria-hidden="true" />}
+          aria-label={tr('Company documents for {0}', profile.profile_name)}
+        >
+          {tr('Company documents')}
+        </Button>
         {profile.status !== 'enabled' && (
           <Button
             size="sm"
@@ -129,6 +140,7 @@ function ProfileCard({
           </Button>
         )}
       </div>
+      <CompanyDocumentsDialog profileId={profile.id} open={docsOpen} canEdit onClose={() => setDocsOpen(false)} />
     </li>
   );
 }
@@ -257,7 +269,7 @@ export function BrandingPanel({
       <CardHeader
         icon={<Building2 className="w-4 h-4" aria-hidden="true" />}
         title={tr('Company profiles')}
-        description={tr('Name, logo and colour used on proposal covers and headers. Registration and tax IDs stay off documents unless you turn them on. Editing a profile never changes a bid that is already approved.')}
+        description={tr('Name, logo and colour used on proposal covers and headers, and the company documents every tender uses. Registration and tax IDs stay off documents unless you turn them on. Editing a profile never changes a bid that is already approved.')}
         actions={
           <Button
             variant="primary"
