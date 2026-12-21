@@ -30,6 +30,17 @@ import { Dialog } from './ui/Dialog';
 import { EmptyState } from './ui/EmptyState';
 import { SelectField, TextAreaField, TextField } from './ui/FormField';
 import { Segmented } from './ui/Tabs';
+
+const CURRENCIES = ['SAR', 'AED', 'QAR', 'KWD', 'OMR', 'BHD', 'USD', 'EUR', 'GBP'];
+const JURISDICTION_CURRENCY: Record<string, string> = {
+  KSA: 'SAR',
+  UAE: 'AED',
+  Dubai: 'AED',
+  Qatar: 'QAR',
+  Kuwait: 'KWD',
+  Oman: 'OMR',
+  Bahrain: 'BHD',
+};
 import { apiErrorText, cx, daysUntil, formatAmount, formatDate, readJson } from './ui/cx';
 
 export interface BidRow {
@@ -140,6 +151,8 @@ export function DashboardClient({
   const [deadline, setDeadline] = useState('');
   const [responseLanguage, setResponseLanguage] = useState<'en' | 'ar' | 'bilingual'>('bilingual');
   const [bidType, setBidType] = useState('IT_SI');
+  const [jurisdiction, setJurisdiction] = useState('KSA');
+  const [currency, setCurrency] = useState('SAR');
   const [companyProfileId, setCompanyProfileId] = useState(companyProfiles[0]?.id ?? '');
   const techTemplates = templates.filter((t) => t.document_scope !== 'commercial');
   const commTemplates = templates.filter((t) => t.document_scope !== 'technical');
@@ -207,10 +220,10 @@ export function DashboardClient({
           title,
           customerName,
           opportunityCode,
-          jurisdiction: 'KSA',
+          jurisdiction,
           deadline: `${deadline}T14:00:00+03:00`,
           responseLanguage,
-          currency: 'SAR',
+          currency,
           bidType,
           confidentiality: 'confidential',
           companyProfileId: companyProfileId || null,
@@ -856,6 +869,32 @@ export function DashboardClient({
             hint={tr('Recorded as 14:00 Riyadh time.')}
             onChange={(e) => setDeadline(e.target.value)}
           />
+          <SelectField
+            id="bid-jurisdiction"
+            label={tr('Where the tender is issued')}
+            value={jurisdiction}
+            hint={tr('You can refine this, and add contract types and partners, in the project setup.')}
+            onChange={(e) => {
+              setJurisdiction(e.target.value);
+              setCurrency(JURISDICTION_CURRENCY[e.target.value] ?? currency);
+            }}
+          >
+            <option value="KSA">{tr('Saudi Arabia')}</option>
+            <option value="UAE">{tr('United Arab Emirates')}</option>
+            <option value="Dubai">{tr('Dubai')}</option>
+            <option value="Qatar">{tr('Qatar')}</option>
+            <option value="Kuwait">{tr('Kuwait')}</option>
+            <option value="Oman">{tr('Oman')}</option>
+            <option value="Bahrain">{tr('Bahrain')}</option>
+            <option value="International">{tr('International')}</option>
+          </SelectField>
+          <SelectField id="bid-currency" label={tr('Currency')} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </SelectField>
           <SelectField
             id="bid-lang"
             label={tr('Response language')}
