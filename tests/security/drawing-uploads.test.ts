@@ -176,6 +176,7 @@ describe('AutoCAD DWG drawings', () => {
 /** Stands in for the dwg-converter container: answers each DWG dropped in the spool folder. */
 function fakeConverter(spool: string, answer: 'dxf' | 'err'): () => void {
   fs.mkdirSync(path.join(spool, 'out'), { recursive: true });
+  fs.writeFileSync(path.join(spool, 'heartbeat'), '');
   const timer = setInterval(() => {
     fs.writeFileSync(path.join(spool, 'heartbeat'), '');
     const inDir = path.join(spool, 'in');
@@ -230,6 +231,7 @@ describe('DWG through the isolated converter (spool)', () => {
   it('reports a drawing the converter could not read, and gives up after the time limit', async () => {
     const stop = fakeConverter(spool, 'err');
     try {
+      await expect(parseDocumentBuffer('.dwg', dwg)).rejects.toThrow(/could not be converted/);
       await expect(parseDocumentBuffer('.dwg', dwg)).rejects.toBeInstanceOf(DwgConversionError);
     } finally {
       stop();

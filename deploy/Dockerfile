@@ -73,7 +73,7 @@ FROM ${DEBIAN_IMAGE} AS libredwg-build
 ARG LIBREDWG_VERSION
 ARG LIBREDWG_SHA256
 RUN apt-get update \
- && apt-get install -y --no-install-recommends build-essential ca-certificates curl pkg-config xz-utils \
+ && apt-get install -y --no-install-recommends build-essential ca-certificates curl file pkg-config python3 xz-utils \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 RUN curl -fsSLo libredwg.tar.xz "https://ftp.gnu.org/gnu/libredwg/libredwg-${LIBREDWG_VERSION}.tar.xz" \
