@@ -125,7 +125,9 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
     );
     expect(draftRes.status).toBe(201);
     const draftData = await draftRes.json();
-    expect(draftData.runs.length).toBe(19);
+    // 15 technical sections (covering letter, project management and appendices are now standard)
+    // and 7 commercial sections.
+    expect(draftData.runs.length).toBe(22);
 
     // 6. Save below-floor estimate first (10% margin < 22% floor)
     const lowMarginRes = await saveEstimate(

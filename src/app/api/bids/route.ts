@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CreateBidSchema, type TemplateConfig } from '@/lib/types';
-import { countryFromJurisdiction, defaultSectionRows } from '@/lib/gulf-tender/proposal-sections';
+import { countryFromJurisdiction, defaultSectionRows, sectionOutlineText } from '@/lib/gulf-tender/proposal-sections';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { randomId, sha256Hex } from '@/server/security/crypto';
@@ -209,9 +209,24 @@ export async function POST(request: NextRequest) {
       const defaultTechSections = defaultSectionRows('technical', countryFromJurisdiction(d.jurisdiction), d.responseLanguage);
       for (const sec of defaultTechSections) {
         await tx.execute(
-          `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
-           VALUES (?, ?, ?, 'technical', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [randomId('sec'), auth.session.tenantId, bidId, sec.key, sec.title, sec.num, sec.order, null, 1, sec.opt, sec.dir, now]
+          `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, title_ar, description, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
+           VALUES (?, ?, ?, 'technical', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            randomId('sec'),
+            auth.session.tenantId,
+            bidId,
+            sec.key,
+            sec.title,
+            sec.titleAr,
+            sectionOutlineText(sec.key, d.responseLanguage),
+            sec.num,
+            sec.order,
+            null,
+            1,
+            sec.opt,
+            sec.dir,
+            now,
+          ]
         );
       }
     }
@@ -228,9 +243,24 @@ export async function POST(request: NextRequest) {
       const defaultCommSections = defaultSectionRows('commercial', countryFromJurisdiction(d.jurisdiction), d.responseLanguage);
       for (const sec of defaultCommSections) {
         await tx.execute(
-          `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
-           VALUES (?, ?, ?, 'commercial', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [randomId('sec'), auth.session.tenantId, bidId, sec.key, sec.title, sec.num, sec.order, null, 1, sec.opt, sec.dir, now]
+          `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, title_ar, description, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
+           VALUES (?, ?, ?, 'commercial', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            randomId('sec'),
+            auth.session.tenantId,
+            bidId,
+            sec.key,
+            sec.title,
+            sec.titleAr,
+            sectionOutlineText(sec.key, d.responseLanguage),
+            sec.num,
+            sec.order,
+            null,
+            1,
+            sec.opt,
+            sec.dir,
+            now,
+          ]
         );
       }
     }

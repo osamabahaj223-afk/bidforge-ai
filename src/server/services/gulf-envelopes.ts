@@ -3,6 +3,7 @@ import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { inspectTechnicalPriceLeakage } from './leakage-guard';
 import { loadChecklistItems, buildSubmissionReadiness, riyadhDate, type StoredProfile } from './saudi-submission';
+import { bidItemsWithCompanyDocuments } from './company-documents';
 import { COUNTRIES, isCountryCode, type CountryCode } from '@/lib/gulf-tender/countries';
 import {
   EMPTY_GULF_SETTINGS,
@@ -215,6 +216,8 @@ export interface EnvelopePayload {
   result: EnvelopeResult;
   pricesRedacted: boolean;
   today: string;
+  /** The company profile whose documents this bid uses, or null when the tenant has none. */
+  companyProfile: { id: string; name: string } | null;
 }
 
 /** Loads everything for one bid and evaluates both envelopes. The caller must have checked the bid belongs to the tenant. */
@@ -234,10 +237,18 @@ export async function buildEnvelopes(
     const result = evaluateEnvelopes({ country, today, saudi: saudi.readiness, content });
     if (!options.canSeePrices) result.bidBond.requiredAmount = null;
     const saudiProfile = options.canSeePrices ? saudi.profile : { ...saudi.profile, offerValueSar: null };
-    return { country, settings, saudiProfile, result, pricesRedacted: !options.canSeePrices, today };
+    return {
+      country,
+      settings,
+      saudiProfile,
+      result,
+      pricesRedacted: !options.canSeePrices,
+      today,
+      companyProfile: saudi.companyProfile ?? null,
+    };
   }
 
-  const items = await loadChecklistItems(db, tenantId, bid.id);
+  const company = await bidItemsWithCompanyDocuments(db, tenantId, bid.id, await loadChecklistItems(db, tenantId, bid.id));
   const files = await db.query<{ id: string; original_name: string; superseded_by: string | null; extracted_pages_json: string | null }>(
     `SELECT id, original_name, superseded_by, extracted_pages_json FROM source_files
      WHERE tenant_id = ? AND bid_id = ? AND superseded_by IS NULL AND parse_status != 'failed'`,
@@ -250,9 +261,10 @@ export async function buildEnvelopes(
     country,
     today,
     settings: settings,
-    items,
+    items: company.items,
     mentions: findGulfMentions(files, country),
     content,
+    checkDocumentExpiry: company.checkDocumentExpiry,
   });
   if (!options.canSeePrices) {
     result.bidBond.requiredAmount = null;
@@ -265,7 +277,15 @@ export async function buildEnvelopes(
       }
     }
   }
-  return { country, settings: visibleSettings, saudiProfile: null, result, pricesRedacted: !options.canSeePrices, today };
+  return {
+    country,
+    settings: visibleSettings,
+    saudiProfile: null,
+    result,
+    pricesRedacted: !options.canSeePrices,
+    today,
+    companyProfile: company.companyProfile ? { id: company.companyProfile.id, name: company.companyProfile.name } : null,
+  };
 }
 
 export function currencyOf(country: CountryCode): string {

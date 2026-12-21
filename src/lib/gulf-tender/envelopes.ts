@@ -165,7 +165,8 @@ function evaluateGulfDocument(
   state: ChecklistItemState,
   opening: string | null,
   today: string,
-  mentions: TenderMention[]
+  mentions: TenderMention[],
+  checkDocumentExpiry: boolean
 ): EnvelopeDocumentView {
   const issues: ReadinessIssue[] = [];
   const name = doc.titleEn;
@@ -187,7 +188,7 @@ function evaluateGulfDocument(
     });
   }
 
-  if (state.status === 'ready' && doc.checkExpiry && doc.key !== 'gulf.bid_bond') {
+  if (state.status === 'ready' && doc.checkExpiry && doc.key !== 'gulf.bid_bond' && checkDocumentExpiry) {
     const expiry = isoOrNull(state.expiryDate);
     if (!expiry) {
       issues.push({
@@ -408,6 +409,11 @@ export function evaluateEnvelopes(params: {
   items?: ChecklistItemState[];
   mentions?: Record<string, TenderMention[]>;
   content?: EnvelopeContentFacts | null;
+  /**
+   * When false, document expiry dates are optional and raise nothing. Defaults to true so callers
+   * that predate the option keep the full checks. Bid bond dates are always checked.
+   */
+  checkDocumentExpiry?: boolean;
 }): EnvelopeResult {
   const country = COUNTRIES[params.country] ?? COUNTRIES.SA;
   const today = params.today;
@@ -457,7 +463,14 @@ export function evaluateEnvelopes(params: {
     const byKey = new Map((params.items ?? []).map((i) => [i.itemKey, i]));
     const mentions = params.mentions ?? {};
     documents = documentsForCountry(country.code).map((d) =>
-      evaluateGulfDocument(d, byKey.get(d.key) ?? emptyState(d.key), opening, today, mentions[d.key] ?? [])
+      evaluateGulfDocument(
+        d,
+        byKey.get(d.key) ?? emptyState(d.key),
+        opening,
+        today,
+        mentions[d.key] ?? [],
+        params.checkDocumentExpiry ?? true
+      )
     );
 
     if (!opening) {
