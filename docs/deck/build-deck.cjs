@@ -1,4 +1,4 @@
-// Builds BidForge_AI_Investor_Pitch.pptx in the app's night theme.
+// Builds BidForge_AI_Investor_Pitch.pptx in a light 'Riyadh daylight' design (white canvas, deep green and gold).
 //   node docs/deck/make-backgrounds.cjs        (only when the background art changes)
 //   node docs/deck/build-deck.cjs [shotsDir] [out.pptx]
 // Needs pptxgenjs. The pptx skill's apply_theme.js writes the theme colours; set PPTX_SKILL to
@@ -17,25 +17,26 @@ const FACTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'facts.json'), 'ut
 const MKT = FACTS.market;
 const SHOW_HIDDEN = process.env.SHOW_HIDDEN === '1';
 
-// Night theme, from [data-theme="dark"] in src/app/globals.css. In this dark deck dk1 is the
-// canvas and lt1 the main text, so C.text1 is the background and C.background1 the text.
+// Light theme: white canvas, navy text, deep green primary, gold accent. Standard mapping:
+// dk1 is the text colour and lt1 the background, so new text boxes added in PowerPoint stay readable.
+// Headings use Cambria and body text Calibri (both on Windows and Mac Office).
 const THEME = {
-  name: 'BidForge Night',
-  headFontFace: 'Calibri',
+  name: 'BidForge Daylight',
+  headFontFace: 'Cambria',
   bodyFontFace: 'Calibri',
   colors: {
-    dk1: '05090D', // canvas
-    lt1: 'EBEFF4', // text
-    dk2: '0F171F', // raised card
-    lt2: 'A6B2C1', // secondary text
-    accent1: '5AA2FF', // blue (brand-500, glow)
-    accent2: '43E3D2', // cyan (accent-2)
-    accent3: '1B2632', // card edge
-    accent4: '7D8CA0', // muted text
-    accent5: 'F5B53D', // amber: owner to fill in
-    accent6: '0A1A2B', // blue tint (brand-50)
-    hlink: '6AB0FF',
-    folHlink: 'A6B2C1',
+    dk1: '14243A', // text (navy)
+    lt1: 'FFFFFF', // canvas
+    dk2: '4A5A6E', // secondary text
+    lt2: 'F3F5F7', // card
+    accent1: '0E7C66', // deep green (primary)
+    accent2: '9A6F12', // gold (labels, highlights)
+    accent3: 'DCE1E7', // card edge and table lines
+    accent4: '7A8899', // muted text
+    accent5: 'D9480F', // orange: owner to fill in
+    accent6: 'E8F3EF', // green tint
+    hlink: '0E7C66',
+    folHlink: '4A5A6E',
   },
 };
 const HEX = THEME.colors;
@@ -46,10 +47,10 @@ pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFac
 pres.title = 'BidForge AI: investor discussion draft';
 pres.author = 'BidForge AI';
 const C = pres.SchemeColor;
-const BG = C.text1;
-const TXT = C.background1;
-const CARD = C.text2;
-const MUTED = C.background2;
+const BG = C.background1;
+const TXT = C.text1;
+const CARD = C.background2;
+const MUTED = C.text2;
 const BLUE = C.accent1;
 const CYAN = C.accent2;
 const EDGE = C.accent3;
@@ -65,8 +66,8 @@ pres.defineSlideMaster({
   title: 'COVER',
   background: { path: path.join(ASSETS, 'bg-cover.png') },
   objects: [
-    { placeholder: { options: { name: 'title', type: 'title', x: M, y: 2.15, w: 10.6, h: 1.55, fontSize: 54, bold: true, color: TXT, align: 'left', valign: 'top', margin: 0 }, text: '' } },
-    { placeholder: { options: { name: 'body', type: 'body', x: M, y: 3.85, w: 8.4, h: 1.7, fontSize: 20, color: MUTED, align: 'left', valign: 'top', margin: 0 }, text: '' } },
+    { placeholder: { options: { name: 'title', type: 'title', x: M, y: 2.05, w: 8.1, h: 1.85, fontSize: 50, bold: true, color: TXT, fontFace: THEME.headFontFace, align: 'left', valign: 'top', margin: 0 }, text: '' } },
+    { placeholder: { options: { name: 'body', type: 'body', x: M, y: 4.05, w: 7.9, h: 1.55, fontSize: 19, color: MUTED, align: 'left', valign: 'top', margin: 0 }, text: '' } },
   ],
 });
 
@@ -76,7 +77,7 @@ pres.defineSlideMaster({
   margin: [0.5, M, 0.8, M],
   objects: [
     { placeholder: { options: { name: 'kicker', type: 'body', x: M, y: 0.42, w: 9, h: 0.3, fontSize: 12, bold: true, color: CYAN, charSpacing: 3, margin: 0, valign: 'top' }, text: '' } },
-    { placeholder: { options: { name: 'title', type: 'title', x: M, y: 0.74, w: W - 2 * M, h: 0.95, fontSize: 32, bold: true, color: TXT, align: 'left', valign: 'top', margin: 0 }, text: '' } },
+    { placeholder: { options: { name: 'title', type: 'title', x: M, y: 0.74, w: W - 2 * M, h: 0.95, fontSize: 31, bold: true, color: TXT, fontFace: THEME.headFontFace, align: 'left', valign: 'top', margin: 0 }, text: '' } },
     { text: { text: FOOT, options: { x: M, y: 7.0, w: 7, h: 0.3, fontSize: 10, color: DIM, margin: 0 } } },
   ],
   slideNumber: { x: W - M - 0.6, y: 7.0, w: 0.6, h: 0.3, fontSize: 10, color: HEX.accent4, align: 'right' },
@@ -93,16 +94,17 @@ function content(section, kicker, title, notes) {
   return s;
 }
 
-// Edge-lit card: raised surface with a hairline edge, as in the app's .edge-lit cards.
+// Card: crisp panel with a hairline edge. A highlighted card (edge given) gets a solid bar on its left.
 function card(s, x, y, w, h, fill = CARD, edge = EDGE) {
-  s.addShape(pres.ShapeType.roundRect, { objectName: name('Card'), x, y, w, h, rectRadius: 0.1, fill: { color: fill }, line: { color: edge, width: 0.75 } });
+  s.addShape(pres.ShapeType.rect, { objectName: name('Card'), x, y, w, h, fill: { color: fill }, line: { color: EDGE, width: 0.75 } });
+  if (edge !== EDGE) s.addShape(pres.ShapeType.rect, { objectName: name('CardBar'), x, y, w: 0.07, h, fill: { color: edge }, line: { color: edge, width: 0 } });
 }
 
 function text(s, t, o) {
   s.addText(t, { isTextBox: true, margin: 0, valign: 'top', color: TXT, fontSize: 15, ...o });
 }
 
-// Blue-to-cyan numbered dot, the deck's repeated motif.
+// Green numbered dot, the deck's repeated motif.
 function numberDot(s, n, x, y, d = 0.5) {
   s.addImage({ objectName: name('Dot'), path: path.join(ASSETS, 'dot.png'), x, y, w: d, h: d, altText: '' });
   s.addText(String(n), { isTextBox: true, objectName: name('DotNumber'), x, y, w: d, h: d, align: 'center', valign: 'middle', fontSize: 15, bold: true, color: BG, margin: 0 });
@@ -115,7 +117,7 @@ function bullets(s, items, o) {
 function shot(s, file, x, y, w, h, alt) {
   const p = path.join(SHOTS, file);
   if (!fs.existsSync(p)) throw new Error(`Missing screenshot: ${p}`);
-  s.addShape(pres.ShapeType.roundRect, { objectName: name('ShotFrame'), x: x - 0.07, y: y - 0.07, w: w + 0.14, h: h + 0.14, rectRadius: 0.08, fill: { color: CARD }, line: { color: HEX.accent1, width: 1, transparency: 40 }, shadow: { type: 'outer', color: '5AA2FF', opacity: 0.35, blur: 18, offset: 0, angle: 90 } });
+  s.addShape(pres.ShapeType.roundRect, { objectName: name('ShotFrame'), x: x - 0.07, y: y - 0.07, w: w + 0.14, h: h + 0.14, rectRadius: 0.04, fill: { color: BG }, line: { color: HEX.accent3, width: 1 }, shadow: { type: 'outer', color: '14243A', opacity: 0.18, blur: 14, offset: 3, angle: 90 } });
   s.addImage({ objectName: name('Screenshot'), path: p, x, y, w, h, altText: alt, sizing: { type: 'cover', w, h } });
 }
 
@@ -131,11 +133,11 @@ pres.addSection({ title: 'Opening' });
   s.addText('BidForge AI', { placeholder: 'title' });
   s.addText('The bid workspace for Gulf tenders. Tender files and approved company knowledge in; sourced technical and commercial envelopes out, checked against each buyer\'s rules and ready for human sign-off.', { placeholder: 'body' });
   [['EN + AR', 'Arabic, right to left, Hijri dates'], [String(FACTS.gulfBuyers), 'Gulf buyers with sourced bid rules'], [String(FACTS.agentSteps), 'AI agent steps, each reviewed by a person']].forEach(([n, l], i) => {
-    const x = M + i * 2.95;
-    text(s, n, { x, y: 5.75, w: 2.7, h: 0.5, fontSize: 26, bold: true, color: i === 1 ? CYAN : BLUE });
-    text(s, l, { x, y: 6.25, w: 2.7, h: 0.5, fontSize: 12, color: MUTED });
+    const x = M + i * 2.75;
+    text(s, n, { x, y: 5.75, w: 2.5, h: 0.5, fontSize: 26, bold: true, fontFace: THEME.headFontFace, color: i === 1 ? CYAN : BLUE });
+    text(s, l, { x, y: 6.25, w: 2.5, h: 0.5, fontSize: 12, color: MUTED });
   });
-  text(s, FACTS.deckDate, { x: 10.4, y: 6.6, w: 2.3, h: 0.3, fontSize: 12, color: DIM, align: 'right' });
+  text(s, FACTS.deckDate, { x: 10.4, y: 6.6, w: 2.3, h: 0.3, fontSize: 12, color: BG, align: 'right' });
   s.addNotes('Open with what the product is in one sentence. This is a discussion draft: the product is built and running; customers, pricing and the raise are still to be established.');
 }
 
@@ -236,8 +238,8 @@ pres.addSection({ title: 'Product' });
     ['Oman', 'One, unless the Tender Board decides two', '1%', 'At least 60, usually 90 days', '5%'],
     ['Bahrain', 'If the tender says so', 'Set by the Tender Board', 'At least 90 days', 'As the tender says'],
   ];
-  const tbl = [head.map((h) => ({ text: h, options: { bold: true, color: HEX.dk1, fill: { color: HEX.accent1 }, fontSize: 13 } }))].concat(
-    rows.map((r) => r.map((c, i) => ({ text: c, options: { bold: i === 0, color: i === 0 ? HEX.lt1 : HEX.lt2, fill: { color: HEX.dk2 }, fontSize: 12.5 } })))
+  const tbl = [head.map((h) => ({ text: h, options: { bold: true, color: HEX.lt1, fill: { color: HEX.accent1 }, fontSize: 13 } }))].concat(
+    rows.map((r) => r.map((c, i) => ({ text: c, options: { bold: i === 0, color: i === 0 ? HEX.dk1 : HEX.dk2, fill: { color: HEX.lt2 }, fontSize: 12.5 } })))
   );
   s.addTable(tbl, { objectName: name('GulfRules'), x: M, y: 1.9, w: W - 2 * M, colW: [2.1, 3.35, 2.2, 2.6, 1.88], rowH: 0.5, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.04, 0.12, 0.04, 0.12], valign: 'middle', fontFace: THEME.bodyFontFace });
   text(s, 'Plus local content rules in the commercial envelope: Saudi local content and SME preference, UAE and Qatar In-Country Value, Kuwait local product preference, Oman SME price preference.', { x: M, y: 6.0, w: W - 2 * M, h: 0.5, fontSize: 13, color: MUTED });
@@ -367,8 +369,8 @@ pres.addSection({ title: 'Market and model' });
     ['Pricing, BOQ and approvals', 'Usually outside', 'Partly', 'Rate cards, margin floor, approvals'],
     ['Automatic Etimad intake', 'No', 'Yes', 'Next on the roadmap'],
   ];
-  const tbl = [header.map((h, i) => ({ text: h, options: { bold: true, color: i === 3 ? HEX.dk1 : HEX.lt1, fill: { color: i === 3 ? HEX.accent2 : HEX.dk2 }, fontSize: 13.5 } }))].concat(
-    rows.map((r) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || i === 3, color: i === 0 || i === 3 ? HEX.lt1 : HEX.lt2, fill: { color: i === 3 ? HEX.accent6 : HEX.dk2 }, fontSize: 13 } })))
+  const tbl = [header.map((h, i) => ({ text: h, options: { bold: true, color: i === 3 ? HEX.lt1 : HEX.dk1, fill: { color: i === 3 ? HEX.accent2 : HEX.lt2 }, fontSize: 13.5 } }))].concat(
+    rows.map((r) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || i === 3, color: i === 0 || i === 3 ? HEX.dk1 : HEX.dk2, fill: { color: i === 3 ? HEX.accent6 : HEX.lt2 }, fontSize: 13 } })))
   );
   s.addTable(tbl, { objectName: name('Positioning'), x: M, y: 1.9, w: W - 2 * M, colW: [3.2, 2.7, 2.6, 3.63], rowH: 0.58, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.05, 0.14, 0.05, 0.14], valign: 'middle', fontFace: THEME.bodyFontFace });
   source(s, 'From each vendor\'s public pages, December 2026. Not a hands-on comparison; to validate in customer interviews.', 6.3);
@@ -398,9 +400,9 @@ pres.addSection({ title: 'Market and model' });
 // ------------------------------------------------------------------ 14. Business model
 {
   const s = content('Market and model', 'Business model', 'Recurring revenue with room to expand',
-    'This is a model to validate, not an established price list. Pricing, packaging and gross margin come out of customer discovery and the paid pilots.');
+    'Yearly subscription is the model. The proposed tiers on the next slide are to be validated with design partners; gross margin comes out of the paid pilots.');
   const items = [
-    ['Subscription', 'Per workspace or annual organisation licence'],
+    ['Yearly subscription', 'Annual licence per organisation, paid up front'],
     ['Usage tiers', 'Bid volume, document pages and processing bands'],
     ['Enterprise', 'Single sign-on, Saudi-hosted or private deployment, retention controls, support'],
     ['Expansion', 'More teams, Gulf countries, templates, integrations and knowledge packs'],
@@ -412,7 +414,31 @@ pres.addSection({ title: 'Market and model' });
     text(s, h, { x: x + 0.28, y: 2.95, w: 2.3, h: 0.7, fontSize: 18, bold: true });
     text(s, b, { x: x + 0.28, y: 3.55, w: 2.3, h: 1.6, fontSize: 14, color: MUTED });
   });
-  text(s, 'Illustrative. Pricing, packaging, gross margin and willingness to pay are still to be established with customers.', { x: M, y: 5.6, w: W - 2 * M, h: 0.4, fontSize: 13, italic: true, color: MUTED });
+  text(s, 'Sold as a yearly subscription. Proposed prices are on the next slide; gross margin and willingness to pay are still to be proven with design partners.', { x: M, y: 5.6, w: W - 2 * M, h: 0.4, fontSize: 13, italic: true, color: MUTED });
+}
+
+// ------------------------------------------------------------------ 14b. Pricing (proposed yearly subscription)
+{
+  const s = content('Market and model', 'Pricing', 'Yearly subscription, priced below global tools',
+    'Proposed prices (20 December 2026), not yet tested with customers. Benchmarks are what buyers pay for global RFP tools: Vendr buyer data for Loopio (median $22,786 a year, 231 purchases) and Responsive (median $14,750 a year, 133 purchases, updated February 2026); published plans for AutoRFP.ai ($899 to $1,299 a month) and Inventive AI (from $830 a month, billed yearly), as reported by Inventive AI. BidForge is priced under them to win Saudi mid-market teams, with Arabic, Etimad and Gulf rules as the difference. About 56 Professional customers would cover the planned monthly spend of about $56,000. Prices exclude 15% VAT.');
+  const tiers = [
+    ['Starter', 'SAR 18,000', 'USD 4,800 a year', 'Small contractors and SMEs', ['3 users', 'Up to 5 bids a month', 'Saudi rules and pre-submission checklist', 'Arabic and English exports']],
+    ['Professional', 'SAR 45,000', 'USD 12,000 a year', 'Mid-size IT and engineering firms', ['10 users, unlimited bids', 'Six-step AI bid agent', 'All 7 Gulf buyers', 'Knowledge library and approvals']],
+    ['Enterprise', 'From SAR 120,000', 'From USD 32,000 a year', 'Large bid teams and groups', ['Unlimited users', 'Single sign-on and audit exports', 'Saudi-hosted or private deployment', 'Dedicated support']],
+  ];
+  tiers.forEach(([name_, sar, usd, who, inc], i) => {
+    const x = M + i * 4.1, hi = i === 1;
+    card(s, x, 1.85, 3.9, 3.75, hi ? TINT : CARD, hi ? HEX.accent1 : EDGE);
+    text(s, name_.toUpperCase(), { x: x + 0.3, y: 2.05, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: hi ? CYAN : BLUE, charSpacing: 3 });
+    text(s, sar, { x: x + 0.3, y: 2.4, w: 3.4, h: 0.55, fontSize: 26, bold: true });
+    text(s, usd, { x: x + 0.3, y: 2.98, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
+    text(s, who, { x: x + 0.3, y: 3.35, w: 3.4, h: 0.3, fontSize: 13, bold: true, color: hi ? CYAN : TXT });
+    bullets(s, inc, { x: x + 0.3, y: 3.8, w: 3.4, h: 1.7, fontSize: 13, color: TXT, paraSpaceAfter: 5 });
+  });
+  card(s, M, 5.78, W - 2 * M, 0.62);
+  text(s, 'WHAT BUYERS PAY TODAY', { x: M + 0.3, y: 5.97, w: 2.6, h: 0.3, fontSize: 10.5, bold: true, color: CYAN, charSpacing: 2 });
+  text(s, 'Loopio about $22,800  ·  Responsive about $14,800  ·  AutoRFP.ai from about $10,800  ·  Inventive AI from about $10,000 (a year)', { x: 3.25, y: 5.97, w: 9.45, h: 0.3, fontSize: 12, color: TXT });
+  source(s, 'Proposed prices, excluding 15% VAT; to be tested with design partners. Benchmarks: Vendr buyer medians for Loopio and Responsive (2026); AutoRFP.ai and Inventive AI plans as reported by Inventive AI.', 6.55);
 }
 
 // ------------------------------------------------------------------ 15. Go to market
@@ -475,7 +501,7 @@ pres.addSection({ title: 'Plan' });
   });
   card(s, 8.3, 1.95, 4.43, 4.2, TINT, HEX.accent1);
   text(s, 'WHERE WE ARE', { x: 8.6, y: 2.2, w: 3.9, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
-  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Hosting and pricing not yet decided', 'Founder-led; first hires funded by the pre-seed', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
+  bullets(s, ['Product built and running end to end', `${FACTS.testsPassed} automated tests pass`, 'No paying customers or signed pilots yet', 'Yearly pricing proposed; hosting not yet decided', 'Founder-led; first hires funded by the pre-seed', 'Design partners being sought'], { x: 8.6, y: 2.65, w: 3.9, h: 3.3, fontSize: 16, color: TXT, paraSpaceAfter: 10 });
 }
 
 // ------------------------------------------------------------------ 18. The ask, 19. Team, 20. Hiring plan
@@ -565,8 +591,8 @@ pres.addSection({ title: 'The ask' });
   const totS = all.reduce((a, h) => a + h[2], 0);
   rows.push(['Total team', `${all.length} people`, fmt(totS), fmt(totM), fmt(totM * MONTHS)]);
   const last = rows.length - 1;
-  const tbl = [head.map((h, i) => ({ text: h, options: { bold: true, color: HEX.dk1, fill: { color: HEX.accent1 }, fontSize: 12, align: i > 1 ? 'right' : 'left' } }))].concat(
-    rows.map((r, k) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || k === last, color: i === 0 || k === last ? HEX.lt1 : HEX.lt2, fill: { color: k === last ? HEX.accent6 : HEX.dk2 }, fontSize: 12, align: i > 1 ? 'right' : 'left' } })))
+  const tbl = [head.map((h, i) => ({ text: h, options: { bold: true, color: HEX.lt1, fill: { color: HEX.accent1 }, fontSize: 12, align: i > 1 ? 'right' : 'left' } }))].concat(
+    rows.map((r, k) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || k === last, color: i === 0 || k === last ? HEX.dk1 : HEX.dk2, fill: { color: k === last ? HEX.accent6 : HEX.lt2 }, fontSize: 12, align: i > 1 ? 'right' : 'left' } })))
   );
   s.addTable(tbl, { objectName: name('HiringPlan'), x: M, y: 1.85, w: W - 2 * M, colW: [3.4, 3.4, 2.15, 1.6, 1.58], rowH: 0.39, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.03, 0.12, 0.03, 0.12], valign: 'middle', fontFace: THEME.bodyFontFace });
   text(s, 'Package is the full monthly Saudi package. Cost adds 20% for GOSI, medical insurance and end-of-service pay. The other USD 0.38M covers hosting, marketing spend, pilots, tools, legal and a buffer.', { x: M, y: 6.0, w: W - 2 * M, h: 0.45, fontSize: 12.5, color: MUTED });

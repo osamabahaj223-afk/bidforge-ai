@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+- Investor pitch deck redesigned in a light style: white slides, navy text, deep green and gold
+  accents, Cambria headings, a cover panel with a gold star lattice, and square cards with a coloured
+  side bar for highlights. Content is unchanged. `docs/deck/make-backgrounds.cjs` draws the new art.
+- Investor pitch deck: a new pricing slide proposes a yearly subscription in three tiers (Starter
+  SAR 18,000, Professional SAR 45,000, Enterprise from SAR 120,000 a year), set against what buyers pay
+  for global RFP tools. The business model and investment case slides now say the product is sold yearly.
+  Prices are proposals to test with design partners.
+
 ### Added
 - Legal frameworks (phase 3b). A versioned registry of Saudi and international procurement sources
   (`src/lib/regulatory/registry.ts`): each record keeps its version, reference, publication and effective
