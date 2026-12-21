@@ -195,6 +195,8 @@ export interface ModelOption {
 }
 
 export const RULES_MODEL_ID = 'rules';
+/** A run where each agent uses the key and model the AI dashboard assigns it. */
+export const AI_KEYS_MODEL_ID = 'ai-keys';
 
 export interface PipelineAgentView {
   key: PipelineAgentKey;
@@ -203,6 +205,10 @@ export interface PipelineAgentView {
   status: PipelineAgentStatus;
   model: string;
   modelLabel: string;
+  /** The provider the agent used in this run ("OpenAI", "Your server"), null for the built-in rules. */
+  providerLabel: string | null;
+  /** The name of the workspace key it used, if any. */
+  keyName: string | null;
   output: PipelineAgentOutput | null;
   note: string;
   ranAt: string | null;
@@ -238,6 +244,8 @@ export const ACTIVITY_TEXT = {
   runStopped: 'Stopped the run.',
   runCompleted: 'All three agents are done. The run is complete.',
   agentStarted: 'Started work. Wording by: {0}.',
+  agentStartedKey: 'Started work with the model {0} from {1}, using the key “{2}”.',
+  agentStartedModel: 'Started work with the model {0} from {1}.',
   readTender: 'Read the tender files: {0, plural, one {# page} other {# pages}} in {1, plural, one {# file} other {# files}}.',
   noTender: 'Looked for tender files and found none to read.',
   foundFacts: 'Searched the tender text for key facts: found {0, plural, one {# fact} other {# facts}}.',

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts } from 'pdf-lib';
@@ -9,7 +10,7 @@ import { inspectUploadedFile } from '@/server/security/file-guard';
 import { readImageInfo } from '@/server/security/image-info';
 import { sanitizePdf } from '@/server/security/pdf-sanitizer';
 import { cleanMText, readDxf } from '@/server/services/cad-dxf';
-import { resetDwgConverterCache } from '@/server/services/cad-dwg';
+import { DwgConversionError, dwgReaderAvailable, resetDwgConverterCache } from '@/server/services/cad-dwg';
 import { parseDocumentBuffer } from '@/server/services/parser';
 import { makeTr } from '@/lib/i18n/translate';
 import { buildAuthedRequest, setupIsolatedTestEnv } from '../helpers/test-harness';
@@ -172,6 +173,76 @@ describe('AutoCAD DWG drawings', () => {
   });
 });
 
+/** Stands in for the dwg-converter container: answers each DWG dropped in the spool folder. */
+function fakeConverter(spool: string, answer: 'dxf' | 'err'): () => void {
+  fs.mkdirSync(path.join(spool, 'out'), { recursive: true });
+  fs.writeFileSync(path.join(spool, 'heartbeat'), '');
+  const timer = setInterval(() => {
+    fs.writeFileSync(path.join(spool, 'heartbeat'), '');
+    const inDir = path.join(spool, 'in');
+    if (!fs.existsSync(inDir)) return;
+    for (const name of fs.readdirSync(inDir).filter((n) => n.endsWith('.dwg'))) {
+      const id = name.slice(0, -4);
+      fs.rmSync(path.join(inDir, name));
+      if (answer === 'dxf') fs.copyFileSync(FIXTURE_DXF, path.join(spool, 'out', `${id}.dxf`));
+      else fs.writeFileSync(path.join(spool, 'out', `${id}.err`), '');
+    }
+  }, 50);
+  return () => clearInterval(timer);
+}
+
+describe('DWG through the isolated converter (spool)', () => {
+  let spool: string;
+  const dwg = Buffer.concat([Buffer.from('AC1032', 'latin1'), Buffer.alloc(64)]);
+  beforeEach(() => {
+    spool = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-dwg-spool-'));
+    process.env.DWG_READER = 'spool';
+    process.env.DWG_SPOOL_DIR = spool;
+  });
+  afterEach(() => {
+    delete process.env.DWG_READER;
+    delete process.env.DWG_SPOOL_DIR;
+    delete process.env.DWG_SPOOL_TIMEOUT_MS;
+    fs.rmSync(spool, { recursive: true, force: true });
+  });
+
+  it('is available only while the converter keeps its heartbeat fresh', async () => {
+    expect(await dwgReaderAvailable()).toBe(false);
+    fs.writeFileSync(path.join(spool, 'heartbeat'), '');
+    expect(await dwgReaderAvailable()).toBe(true);
+    const old = new Date(Date.now() - 120_000);
+    fs.utimesSync(path.join(spool, 'heartbeat'), old, old);
+    expect(await dwgReaderAvailable()).toBe(false);
+  });
+
+  it('hands the drawing to the converter, reads the DXF back and leaves nothing behind', async () => {
+    const stop = fakeConverter(spool, 'dxf');
+    try {
+      const parsed = await parseDocumentBuffer('.dwg', dwg);
+      expect(parsed.cad?.format).toBe('dwg');
+      expect(parsed.pages.map((p) => p.text).join('\n')).toContain('BF-TEST-ARC-0001');
+    } finally {
+      stop();
+    }
+    expect(fs.readdirSync(path.join(spool, 'in'))).toEqual([]);
+    expect(fs.readdirSync(path.join(spool, 'out'))).toEqual([]);
+  });
+
+  it('reports a drawing the converter could not read, and gives up after the time limit', async () => {
+    const stop = fakeConverter(spool, 'err');
+    try {
+      await expect(parseDocumentBuffer('.dwg', dwg)).rejects.toThrow(/could not be converted/);
+      await expect(parseDocumentBuffer('.dwg', dwg)).rejects.toBeInstanceOf(DwgConversionError);
+    } finally {
+      stop();
+    }
+    process.env.DWG_SPOOL_TIMEOUT_MS = '500';
+    fs.writeFileSync(path.join(spool, 'heartbeat'), '');
+    await expect(parseDocumentBuffer('.dwg', dwg)).rejects.toThrow(/took too long/);
+    expect(fs.readdirSync(path.join(spool, 'in'))).toEqual([]);
+  });
+});
+
 describe('WebP plans and screenshots', () => {
   it('reads the size of lossless, lossy and extended WebP images', () => {
     const samples = [
@@ -256,6 +327,34 @@ describe('upload route for drawings', () => {
     const out = await processed.json();
     expect(out.cad).toMatchObject({ format: 'dxf', attributes: 3 });
     expect(out.pages).toBeGreaterThanOrEqual(2);
+  });
+
+  it('accepts and reads a DWG when the isolated converter is running', async () => {
+    const spool = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-dwg-route-'));
+    process.env.DWG_READER = 'spool';
+    process.env.DWG_SPOOL_DIR = spool;
+    const stop = fakeConverter(spool, 'dxf');
+    try {
+      fs.writeFileSync(path.join(spool, 'heartbeat'), '');
+      const res = await upload('SITE MASTER PLAN.dwg', Buffer.concat([Buffer.from('AC1032', 'latin1'), Buffer.alloc(64)]));
+      expect(res.status).toBe(201);
+      const { file } = await res.json();
+      const processed = await processFile(
+        buildAuthedRequest({
+          url: `http://localhost:3000/api/bids/bid_demo_riyadh_01/files/${file.id}/process`,
+          userId: 'usr_owner_a',
+          tenantId: 'ten_demo_riyadh',
+        }),
+        { params: Promise.resolve({ id: 'bid_demo_riyadh_01', fileId: file.id }) }
+      );
+      expect(processed.status).toBe(200);
+      expect((await processed.json()).cad).toMatchObject({ format: 'dwg' });
+    } finally {
+      stop();
+      delete process.env.DWG_READER;
+      delete process.env.DWG_SPOOL_DIR;
+      fs.rmSync(spool, { recursive: true, force: true });
+    }
   });
 
   it('refuses a DWG with a clear reason when the server has no DWG reader', async () => {

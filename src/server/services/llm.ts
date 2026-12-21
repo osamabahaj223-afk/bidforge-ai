@@ -24,6 +24,9 @@ export interface WorkspaceProviderKey {
   provider: AiKeyProvider;
   model: string;
   apiKey: string;
+  /** The saved key's id and name on the AI dashboard, when it is one of the workspace's keys. */
+  id?: string;
+  name?: string;
 }
 
 export interface LlmTenantPolicy {

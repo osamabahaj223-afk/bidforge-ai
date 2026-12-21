@@ -66,19 +66,62 @@ export function maskedKey(hint: string): string {
   return hint ? `••••${hint}` : '••••';
 }
 
-/** What a screen may know about the saved key. */
-export interface AiKeyStatus {
-  saved: boolean;
-  provider: AiKeyProvider | null;
-  providerLabel: string | null;
-  model: string | null;
+/** The most keys one workspace can save. */
+export const MAX_AI_KEYS = 10;
+
+/** A key's name: 1 to 60 characters, no angle brackets or control characters. */
+export const KEY_NAME_PATTERN = /^[^<>\u0000-\u001f\u007f]{1,60}$/;
+
+/** The three agents, as the key settings name them (same keys as PIPELINE_AGENT_KEYS). */
+export const AI_AGENT_KEYS = ['tender_analyst', 'proposal_writer', 'compliance_reviewer'] as const;
+export type AiAgentKey = (typeof AI_AGENT_KEYS)[number];
+
+/** What a screen may know about one saved key. */
+export interface AiKeyView {
+  id: string;
+  name: string;
+  provider: AiKeyProvider;
+  providerLabel: string;
+  model: string;
   /** Last four characters. Admins only; null for everyone else. */
   keyHint: string | null;
   /** False when the stored value can no longer be decrypted (for example after a secret change). */
   readable: boolean;
-  updatedAt: string | null;
+  updatedAt: string;
   updatedBy: string | null;
   lastTest: { at: string; ok: boolean; note: string } | null;
+  /** Where this key is used now: 'main' and/or the agents that use it. */
+  usedBy: Array<'main' | AiAgentKey>;
+}
+
+/**
+ * shared: all three agents use the main key.
+ * per_agent: each agent has its own choice: 'main' (same as the main key), a key id, or 'rules'.
+ */
+export type AiKeyMode = 'shared' | 'per_agent';
+export const AGENT_CHOICE_MAIN = 'main';
+export const AGENT_CHOICE_RULES = 'rules';
+
+export interface AiKeyAssignment {
+  mode: AiKeyMode;
+  /** Used by tender reading, drafting and the assistant, and by every agent in shared mode. */
+  mainKeyId: string | null;
+  /** Each agent's choice in per_agent mode: 'main', 'rules' or a key id. */
+  agents: Record<AiAgentKey, string>;
+}
+
+/** Which provider and model an agent will use, worked out on the server from the settings and checks. */
+export interface AgentModelInfo {
+  agent: AiAgentKey;
+  /** workspace: one of the workspace's keys; server: the model this deployment is set up with; rules: no model. */
+  source: 'workspace' | 'server' | 'rules';
+  /** "OpenAI", "Anthropic Claude", "Google Gemini", "Your server" or "This deployment's provider". */
+  providerLabel: string | null;
+  model: string | null;
+  keyId: string | null;
+  keyName: string | null;
+  /** Why the agent uses the built-in rules, as an English sentence the screens translate. */
+  reason: string | null;
 }
 
 /** Whether the saved key can actually be used now, and why not. */

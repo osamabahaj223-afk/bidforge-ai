@@ -1,4 +1,4 @@
--- 0017: Company documents kept once per company profile, optional expiry checks, and an Arabic
+-- 0018: Company documents kept once per company profile, optional expiry checks, and an Arabic
 -- heading on every proposal section (PostgreSQL).
 --
 -- company_documents: one row per document (commercial registration, zakat and tax, GOSI, chamber

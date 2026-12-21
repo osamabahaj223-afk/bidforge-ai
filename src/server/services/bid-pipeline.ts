@@ -16,6 +16,8 @@ import { buildEnvelopes, loadGulfSettings, saveGulfSettings } from './gulf-envel
 import { rankKnowledgeHybrid, type HybridAssetInput } from './hybrid-retrieval';
 import { callChatCompletion, resolveLlmTarget, type LlmTarget } from './llm';
 import { getTenantProviderPolicy } from './orchestrator';
+import { loadAgentKeyChoices } from './ai-credentials';
+import { AI_PROVIDER_PRESETS, type AgentModelInfo } from '@/lib/ai/providers';
 import { riyadhDate } from './saudi-submission';
 import { plural } from '@/lib/plural';
 import { isCountryCode } from '@/lib/gulf-tender/countries';
@@ -29,6 +31,7 @@ import {
   PIPELINE_AGENTS,
   PIPELINE_AGENT_KEYS,
   RULES_MODEL_ID,
+  AI_KEYS_MODEL_ID,
   acceptModelSummary,
   buildComplianceMatrix,
   detectKeyTenderInfo,
@@ -83,48 +86,162 @@ function isTrue(v: unknown): boolean {
 // Models
 // ---------------------------------------------------------------------------------------------
 
+type ModelTarget = Extract<LlmTarget, { kind: 'local' | 'external' }>;
+
 export interface ModelChoices {
   options: ModelOption[];
   note: string | null;
+  /** Which provider and model each agent uses when the run uses the AI keys. */
+  agents: AgentModelInfo[];
+}
+
+/** One agent's model for a run: the target to call (null for the built-in rules) and what to show. */
+interface AgentModel {
+  target: ModelTarget | null;
+  info: AgentModelInfo;
+}
+
+/** Turns a resolver's technical reason into a sentence for the screen (translated there). */
+function friendlyModelReason(reason: string, hadKey: boolean): string {
+  if (/AI_ALLOW_EXTERNAL_INFERENCE/.test(reason)) return 'This server does not allow external AI yet. The operator sets AI_ALLOW_EXTERNAL_INFERENCE=true.';
+  if (/not allowed for this workspace/.test(reason)) return 'External AI is not allowed for this workspace yet. An admin ticks the box on the AI dashboard.';
+  if (/egress/.test(reason)) return 'The provider is blocked by this server’s network rules.';
+  return hadKey ? 'The key cannot be used with the current settings.' : 'No AI key is set for this agent.';
+}
+
+function rulesInfo(agent: PipelineAgentKey, reason: string | null): AgentModelInfo {
+  return { agent, source: 'rules', providerLabel: null, model: null, keyId: null, keyName: null, reason };
 }
 
 /**
- * The models an agent may use: always the built-in rules, plus the one model this deployment and
- * workspace have connected, if any. No model names are hard-coded.
+ * Works out the model each agent uses from the AI dashboard settings: one main key for all three,
+ * or a key per agent. A key is used only when the server flag and the workspace switch both allow
+ * it (resolveLlmTarget); otherwise that agent uses the built-in rules, with the reason.
+ */
+export async function resolveAgentModels(
+  db: DatabaseAdapter,
+  tenantId: string
+): Promise<{ agents: Record<PipelineAgentKey, AgentModel>; maxTokens: number; killSwitch: boolean; anyKey: boolean }> {
+  const policy = await getTenantProviderPolicy(db, tenantId);
+  const keyCount = await db.queryOne<{ count: number }>(`SELECT COUNT(*) AS count FROM ai_provider_keys WHERE tenant_id = ?`, [tenantId]);
+  const anyKey = Number(keyCount?.count ?? 0) > 0;
+  const agents = {} as Record<PipelineAgentKey, AgentModel>;
+  if (policy.killSwitch) {
+    for (const k of PIPELINE_AGENT_KEYS) agents[k] = { target: null, info: rulesInfo(k, 'AI is switched off for this workspace (kill switch).') };
+    return { agents, maxTokens: policy.maxTokensPerRun, killSwitch: true, anyKey };
+  }
+  const choices = await loadAgentKeyChoices(db, tenantId);
+  for (const k of PIPELINE_AGENT_KEYS) {
+    const choice = choices[k];
+    if (choice.kind === 'rules') {
+      agents[k] = { target: null, info: rulesInfo(k, 'Set to the built-in rules on the AI dashboard.') };
+      continue;
+    }
+    if (choice.kind === 'key' && !choice.key) {
+      agents[k] = { target: null, info: rulesInfo(k, 'Its key can no longer be read on this server. An admin enters the key again.') };
+      continue;
+    }
+    const key = choice.kind === 'key' ? choice.key : policy.workspaceKey;
+    const target = resolveLlmTarget({ ...policy, workspaceKey: key });
+    if (target.kind === 'none') {
+      agents[k] = { target: null, info: rulesInfo(k, friendlyModelReason(target.reason, Boolean(key))) };
+      continue;
+    }
+    if (target.keySource === 'workspace' && key) {
+      agents[k] = {
+        target,
+        info: {
+          agent: k,
+          source: 'workspace',
+          providerLabel: AI_PROVIDER_PRESETS[key.provider].label,
+          model: target.model,
+          keyId: key.id ?? null,
+          keyName: key.name ?? null,
+          reason: null,
+        },
+      };
+    } else {
+      agents[k] = {
+        target,
+        info: {
+          agent: k,
+          source: 'server',
+          providerLabel: target.kind === 'local' ? 'Your server' : 'This deployment’s provider',
+          model: target.model,
+          keyId: null,
+          keyName: null,
+          reason: null,
+        },
+      };
+    }
+  }
+  return { agents, maxTokens: policy.maxTokensPerRun, killSwitch: false, anyKey };
+}
+
+/** "gpt-4.1-mini (OpenAI)" */
+function modelLabelOf(info: AgentModelInfo): string {
+  return info.model ? `${info.model} (${info.providerLabel ?? ''})` : 'Built-in rules (no model)';
+}
+
+/**
+ * How a run can work: always the built-in rules, plus the AI keys set on the AI dashboard when at
+ * least one agent can use a model. No model names are hard-coded.
  */
 export async function listModelOptions(db: DatabaseAdapter, tenantId: string): Promise<ModelChoices> {
   const options: ModelOption[] = [{ id: RULES_MODEL_ID, label: 'Built-in rules (no model)' }];
-  const policy = await getTenantProviderPolicy(db, tenantId);
-  if (policy.killSwitch) return { options, note: 'AI is switched off for this workspace, so agents use the built-in rules.' };
-  const target = resolveLlmTarget(policy);
-  if (target.kind === 'none') {
+  const resolved = await resolveAgentModels(db, tenantId);
+  const infos = PIPELINE_AGENT_KEYS.map((k) => resolved.agents[k].info);
+  if (resolved.killSwitch) return { options, note: 'AI is switched off for this workspace, so agents use the built-in rules.', agents: infos };
+  const withModel = infos.filter((i) => i.source !== 'rules');
+  if (withModel.length === 0) {
     return {
       options,
-      note: policy.workspaceKey
+      note: resolved.anyKey
         ? 'An API key is saved, but the agents cannot use it yet, so they use the built-in rules. See the checks on the AI dashboard.'
         : 'No model is connected yet, so agents use the built-in rules. An admin can add an API key on the AI dashboard.',
+      agents: infos,
     };
   }
-  options.push({
-    id: `model:${target.model}`,
-    label: `${target.model} (${target.kind === 'local' ? 'on your server' : 'external provider'})`,
-  });
-  return { options, note: null };
+  const labels = new Set(infos.map(modelLabelOf));
+  options.push({ id: AI_KEYS_MODEL_ID, label: labels.size === 1 ? modelLabelOf(infos[0]!) : 'Each agent’s own key and model' });
+  return {
+    options,
+    note: withModel.length < infos.length ? 'Some agents use the built-in rules. The AI dashboard shows why.' : null,
+    agents: infos,
+  };
 }
 
+/**
+ * The models for one run. RULES_MODEL_ID runs every agent on the built-in rules; AI_KEYS_MODEL_ID
+ * (or an older "model:..." id) gives each agent the model the AI dashboard assigns it.
+ */
 async function resolveModel(
   db: DatabaseAdapter,
   tenantId: string,
   modelId: string
-): Promise<{ ok: true; target: Extract<LlmTarget, { kind: 'local' | 'external' }> | null; label: string; maxTokens: number } | { ok: false }> {
-  const choices = await listModelOptions(db, tenantId);
-  const option = choices.options.find((o) => o.id === modelId);
-  if (!option) return { ok: false };
-  if (modelId === RULES_MODEL_ID) return { ok: true, target: null, label: option.label, maxTokens: 0 };
-  const policy = await getTenantProviderPolicy(db, tenantId);
-  const target = resolveLlmTarget(policy);
-  if (target.kind === 'none') return { ok: false };
-  return { ok: true, target, label: option.label, maxTokens: policy.maxTokensPerRun };
+): Promise<{ ok: true; agents: Record<PipelineAgentKey, AgentModel>; maxTokens: number; usesModel: boolean } | { ok: false }> {
+  if (modelId === RULES_MODEL_ID) {
+    const agents = Object.fromEntries(PIPELINE_AGENT_KEYS.map((k) => [k, { target: null, info: rulesInfo(k, null) }])) as Record<PipelineAgentKey, AgentModel>;
+    return { ok: true, agents, maxTokens: 0, usesModel: false };
+  }
+  if (modelId !== AI_KEYS_MODEL_ID && !modelId.startsWith('model:')) return { ok: false };
+  const resolved = await resolveAgentModels(db, tenantId);
+  if (!PIPELINE_AGENT_KEYS.some((k) => resolved.agents[k].target)) return { ok: false };
+  return { ok: true, agents: resolved.agents, maxTokens: resolved.maxTokens, usesModel: true };
+}
+
+/** The first activity line of an agent: which model, provider and key it starts with. */
+function startLine(agent: PipelineAgentKey, model: AgentModel): ActivityInput {
+  const i = model.info;
+  if (!model.target || !i.model) return { actor: agent, kind: 'start', key: 'agentStarted', args: ['Built-in rules (no model)'] };
+  if (i.keyName) return { actor: agent, kind: 'start', key: 'agentStartedKey', args: [i.model, i.providerLabel ?? '', i.keyName] };
+  return { actor: agent, kind: 'start', key: 'agentStartedModel', args: [i.model, i.providerLabel ?? ''] };
+}
+
+/** What bid_pipeline_agents keeps about the model an agent used. */
+function storedModel(model: AgentModel): [string, string | null, string | null] {
+  if (!model.target) return [RULES_MODEL_ID, null, null];
+  return [`model:${model.target.model}`, model.info.providerLabel, model.info.keyName];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -319,7 +436,8 @@ function referencesFromFacts(facts: PipelineFact[]): SourceReference[] {
   return facts.map((f) => ({ fileName: f.evidence.fileName, page: f.evidence.page, field: f.label, confidence: f.confidence }));
 }
 
-async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, useModel: boolean): Promise<AgentWork> {
+async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, target: ModelTarget | null): Promise<AgentWork> {
+  const useModel = target !== null;
   const unreadable: PageWithFile[] = [];
   const pages = await loadPagesWithFiles(ctx.db, ctx.tenantId, bid.id, unreadable);
   if (pages.length === 0) {
@@ -393,7 +511,7 @@ async function runTenderAnalyst(ctx: AgentContext, bid: PipelineBid, useModel: b
   risks.sort((a, b) => RISK_ORDER[a.level] - RISK_ORDER[b.level]);
   const topRisks = risks.slice(0, 12);
 
-  const clar = await computeClarifications(ctx, bid, { useModel });
+  const clar = await computeClarifications(ctx, bid, { useModel, target });
   const questions = clar.output.questions ?? [];
 
   const found = new Set(facts.map((f) => f.key));
@@ -597,7 +715,7 @@ async function runProposalWriter(ctx: AgentContext, bid: PipelineBid, analyst: P
 async function runComplianceReviewer(
   ctx: AgentContext,
   bid: PipelineBid,
-  target: Extract<LlmTarget, { kind: 'local' | 'external' }> | null,
+  target: ModelTarget | null,
   maxTokens: number
 ): Promise<AgentWork> {
   const [sections, reqs, envelopes] = await Promise.all([
@@ -759,17 +877,19 @@ function redactForRole(output: PipelineAgentOutput, canSeePrices: boolean): Pipe
 type RunRow = { id: string; status: string; created_at: string };
 
 async function loadRunView(db: DatabaseAdapter, tenantId: string, run: RunRow, canSeePrices: boolean): Promise<PipelineRunView> {
-  const [agentRows, messageRows, models, activityRows] = await Promise.all([
+  const [agentRows, messageRows, activityRows] = await Promise.all([
     db.query<{
       agent_key: string;
       status: string;
       model: string;
+      model_provider: string | null;
+      model_key_name: string | null;
       output_json: string | null;
       note: string;
       ran_at: string | null;
       decided_at: string | null;
     }>(
-      `SELECT agent_key, status, model, output_json, note, ran_at, decided_at FROM bid_pipeline_agents
+      `SELECT agent_key, status, model, model_provider, model_key_name, output_json, note, ran_at, decided_at FROM bid_pipeline_agents
        WHERE tenant_id = ? AND run_id = ? ORDER BY position`,
       [tenantId, run.id]
     ),
@@ -778,7 +898,6 @@ async function loadRunView(db: DatabaseAdapter, tenantId: string, run: RunRow, c
        WHERE tenant_id = ? AND run_id = ? ORDER BY seq`,
       [tenantId, run.id]
     ),
-    listModelOptions(db, tenantId),
     db.query<{
       seq: number;
       actor: string;
@@ -795,7 +914,6 @@ async function loadRunView(db: DatabaseAdapter, tenantId: string, run: RunRow, c
       [tenantId, run.id]
     ),
   ]);
-  const labels = new Map(models.options.map((o) => [o.id, o.label]));
   const agents: PipelineAgentView[] = agentRows
     .filter((a) => (PIPELINE_AGENT_KEYS as readonly string[]).includes(a.agent_key))
     .map((a) => {
@@ -807,7 +925,9 @@ async function loadRunView(db: DatabaseAdapter, tenantId: string, run: RunRow, c
         titleAr: PIPELINE_AGENTS[key].titleAr,
         status: a.status as PipelineAgentStatus,
         model: a.model,
-        modelLabel: labels.get(a.model) ?? (a.model === RULES_MODEL_ID ? 'Built-in rules' : a.model.replace(/^model:/, '')),
+        modelLabel: a.model === RULES_MODEL_ID ? 'Built-in rules' : a.model.replace(/^model:/, ''),
+        providerLabel: a.model === RULES_MODEL_ID ? null : (a.model_provider ?? null),
+        keyName: a.model === RULES_MODEL_ID ? null : (a.model_key_name ?? null),
         output: output ? redactForRole(output, canSeePrices) : null,
         note: a.note ?? '',
         ranAt: a.ran_at ? String(a.ran_at) : null,
@@ -991,26 +1111,28 @@ export async function runPipelineAgent(
   if (row.status === 'accepted' || row.status === 'skipped') {
     return { ok: false, status: 409, error: 'You already decided on this agent’s work. Start a new pipeline run to run it again.' };
   }
-  const model = await resolveModel(ctx.db, ctx.tenantId, modelId);
-  if (!model.ok) return { ok: false, status: 400, error: 'That model is not available for this workspace.' };
+  const models = await resolveModel(ctx.db, ctx.tenantId, modelId);
+  if (!models.ok) return { ok: false, status: 400, error: 'That model is not available for this workspace.' };
+  const model = models.agents[agent];
+  const [storedId, storedProvider, storedKeyName] = storedModel(model);
 
   const ids = { tenantId: ctx.tenantId, bidId: bid.id, runId, userId: ctx.userId };
-  await appendActivity(ctx.db, ids, [{ actor: agent, kind: 'start', key: 'agentStarted', args: [model.label] }]);
+  await appendActivity(ctx.db, ids, [startLine(agent, model)]);
   let work: AgentWork;
   try {
     if (agent === 'tender_analyst') {
-      work = await runTenderAnalyst(ctx, bid, model.target !== null);
+      work = await runTenderAnalyst(ctx, bid, model.target);
     } else if (agent === 'proposal_writer') {
       const analystRow = await agentRow(ctx, runId, 'tender_analyst');
       const analyst = analystRow && analystRow.status !== 'idle' && analystRow.status !== 'skipped' ? parseOutput(analystRow.output_json) : null;
       work = await runProposalWriter(ctx, bid, analyst);
     } else {
-      work = await runComplianceReviewer(ctx, bid, model.target, model.maxTokens);
+      work = await runComplianceReviewer(ctx, bid, model.target, models.maxTokens);
     }
   } catch {
     await ctx.db.execute(
-      `UPDATE bid_pipeline_agents SET status = 'failed', model = ?, ran_by = ?, ran_at = ? WHERE id = ? AND tenant_id = ?`,
-      [modelId, ctx.userId, new Date().toISOString(), row.id, ctx.tenantId]
+      `UPDATE bid_pipeline_agents SET status = 'failed', model = ?, model_provider = ?, model_key_name = ?, ran_by = ?, ran_at = ? WHERE id = ? AND tenant_id = ?`,
+      [storedId, storedProvider, storedKeyName, ctx.userId, new Date().toISOString(), row.id, ctx.tenantId]
     );
     await appendMessages(ctx.db, ctx.tenantId, bid.id, runId, [
       { from: 'system', to: 'user', text: `${PIPELINE_AGENTS[agent].titleEn} could not finish. Nothing was changed. Try again.` },
@@ -1021,9 +1143,9 @@ export async function runPipelineAgent(
 
   const now = new Date().toISOString();
   await ctx.db.execute(
-    `UPDATE bid_pipeline_agents SET status = 'proposed', model = ?, output_json = ?, ran_by = ?, ran_at = ?, decided_by = NULL, decided_at = NULL
+    `UPDATE bid_pipeline_agents SET status = 'proposed', model = ?, model_provider = ?, model_key_name = ?, output_json = ?, ran_by = ?, ran_at = ?, decided_by = NULL, decided_at = NULL
      WHERE id = ? AND tenant_id = ?`,
-    [modelId, JSON.stringify(work.output), ctx.userId, now, row.id, ctx.tenantId]
+    [storedId, storedProvider, storedKeyName, JSON.stringify(work.output), ctx.userId, now, row.id, ctx.tenantId]
   );
   await appendMessages(ctx.db, ctx.tenantId, bid.id, runId, work.messages);
   await appendActivity(ctx.db, ids, [
@@ -1040,7 +1162,7 @@ export async function runPipelineAgent(
     eventType: 'ai.pipeline_agent_ran',
     resourceType: 'bid',
     resourceId: bid.id,
-    metadata: { runId, agent, model: modelId === RULES_MODEL_ID ? 'rules' : 'model', wording: work.output.wording },
+    metadata: { runId, agent, model: model.target ? 'model' : 'rules', provider: storedProvider, wording: work.output.wording },
   });
   return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, run, ctx.canSeePrices) };
 }
@@ -1048,8 +1170,6 @@ export async function runPipelineAgent(
 // ---------------------------------------------------------------------------------------------
 // Working together: all three agents at once, then a discussion
 // ---------------------------------------------------------------------------------------------
-
-type ModelTarget = Extract<LlmTarget, { kind: 'local' | 'external' }>;
 
 interface Reply {
   from: PipelineAgentKey;
@@ -1098,8 +1218,9 @@ export async function discussPipeline(ctx: AgentContext, bid: PipelineBid, runId
   if (rows.some((r) => r!.status === 'proposed' || r!.status === 'accepted' || r!.status === 'skipped')) {
     return { ok: false, status: 409, error: 'The agents already worked in this run. Start a new run for a new discussion.' };
   }
-  const model = await resolveModel(ctx.db, ctx.tenantId, modelId);
-  if (!model.ok) return { ok: false, status: 400, error: 'That model is not available for this workspace.' };
+  const models = await resolveModel(ctx.db, ctx.tenantId, modelId);
+  if (!models.ok) return { ok: false, status: 400, error: 'That model is not available for this workspace.' };
+  const targetOf = (k: PipelineAgentKey) => models.agents[k].target;
 
   const ids = { tenantId: ctx.tenantId, bidId: bid.id, runId, userId: ctx.userId };
   // Lines are written one at a time, in order, even though the agents work at the same time.
@@ -1115,13 +1236,13 @@ export async function discussPipeline(ctx: AgentContext, bid: PipelineBid, runId
 
   await log([
     { actor: 'system', kind: 'run', key: 'discussionStarted' },
-    ...PIPELINE_AGENT_KEYS.map((k): ActivityInput => ({ actor: k, kind: 'start', key: 'agentStarted', args: [model.label] })),
+    ...PIPELINE_AGENT_KEYS.map((k): ActivityInput => startLine(k, models.agents[k])),
   ]);
 
   const toolLines = (agent: PipelineAgentKey, work: AgentWork): ActivityInput[] => [
     ...work.tools.map((t): ActivityInput => ({ actor: agent, kind: 'tool', key: t.key, args: t.args })),
-    ...(work.modelAsked && model.target
-      ? [{ actor: agent, kind: 'model', key: work.modelAsked.used ? 'modelUsed' : 'modelNotUsed', args: [model.target.model, work.modelAsked.subject] } satisfies ActivityInput]
+    ...(work.modelAsked && targetOf(agent)
+      ? [{ actor: agent, kind: 'model', key: work.modelAsked.used ? 'modelUsed' : 'modelNotUsed', args: [targetOf(agent)!.model, work.modelAsked.subject] } satisfies ActivityInput]
       : []),
   ];
   const settle = async (agent: PipelineAgentKey, job: Promise<AgentWork>): Promise<AgentWork | null> => {
@@ -1136,7 +1257,7 @@ export async function discussPipeline(ctx: AgentContext, bid: PipelineBid, runId
   };
 
   // All three start at once. The writer also gets the analyst's findings as soon as they exist.
-  const analystJob = runTenderAnalyst(ctx, bid, model.target !== null);
+  const analystJob = runTenderAnalyst(ctx, bid, targetOf('tender_analyst'));
   const [analyst, writer, reviewer] = await Promise.all([
     settle('tender_analyst', analystJob),
     settle(
@@ -1146,7 +1267,7 @@ export async function discussPipeline(ctx: AgentContext, bid: PipelineBid, runId
         () => runProposalWriter(ctx, bid, null)
       )
     ),
-    settle('compliance_reviewer', runComplianceReviewer(ctx, bid, model.target, model.maxTokens)),
+    settle('compliance_reviewer', runComplianceReviewer(ctx, bid, targetOf('compliance_reviewer'), models.maxTokens)),
   ]);
   const work: Record<PipelineAgentKey, AgentWork | null> = { tender_analyst: analyst, proposal_writer: writer, compliance_reviewer: reviewer };
 
@@ -1204,11 +1325,13 @@ export async function discussPipeline(ctx: AgentContext, bid: PipelineBid, runId
 
   for (const reply of replies) {
     const draft = fillActivityText(ACTIVITY_TEXT[reply.key], reply.args);
-    const worded = model.target ? await wordReply(model.target, model.maxTokens, reply, reply.inbound, draft) : null;
+    // Each agent words its own replies with its own model.
+    const replyTarget = targetOf(reply.from);
+    const worded = replyTarget ? await wordReply(replyTarget, models.maxTokens, reply, reply.inbound, draft) : null;
     await say([{ from: reply.from, to: reply.to, text: worded ?? draft }]);
     await log([
-      ...(model.target
-        ? [{ actor: reply.from, kind: 'model', key: worded ? 'modelUsed' : 'modelNotUsed', args: [model.target.model, 'discussion reply'] } satisfies ActivityInput]
+      ...(replyTarget
+        ? [{ actor: reply.from, kind: 'model', key: worded ? 'modelUsed' : 'modelNotUsed', args: [replyTarget.model, 'discussion reply'] } satisfies ActivityInput]
         : []),
       worded
         ? { actor: reply.from, target: reply.to, kind: 'handoff', key: 'handoff', args: [worded] }
@@ -1232,20 +1355,18 @@ export async function discussPipeline(ctx: AgentContext, bid: PipelineBid, runId
   for (const [idx, key] of PIPELINE_AGENT_KEYS.entries()) {
     const w = work[key];
     const row = rows[idx]!;
+    const [storedId, storedProvider, storedKeyName] = storedModel(models.agents[key]);
     if (!w) {
-      await ctx.db.execute(`UPDATE bid_pipeline_agents SET status = 'failed', model = ?, ran_by = ?, ran_at = ? WHERE id = ? AND tenant_id = ?`, [
-        modelId,
-        ctx.userId,
-        now,
-        row.id,
-        ctx.tenantId,
-      ]);
+      await ctx.db.execute(
+        `UPDATE bid_pipeline_agents SET status = 'failed', model = ?, model_provider = ?, model_key_name = ?, ran_by = ?, ran_at = ? WHERE id = ? AND tenant_id = ?`,
+        [storedId, storedProvider, storedKeyName, ctx.userId, now, row.id, ctx.tenantId]
+      );
       continue;
     }
     await ctx.db.execute(
-      `UPDATE bid_pipeline_agents SET status = 'proposed', model = ?, output_json = ?, ran_by = ?, ran_at = ?, decided_by = NULL, decided_at = NULL
+      `UPDATE bid_pipeline_agents SET status = 'proposed', model = ?, model_provider = ?, model_key_name = ?, output_json = ?, ran_by = ?, ran_at = ?, decided_by = NULL, decided_at = NULL
        WHERE id = ? AND tenant_id = ?`,
-      [modelId, JSON.stringify(w.output), ctx.userId, now, row.id, ctx.tenantId]
+      [storedId, storedProvider, storedKeyName, JSON.stringify(w.output), ctx.userId, now, row.id, ctx.tenantId]
     );
     await log([{ actor: key, target: 'user', kind: 'decision', key: 'proposed', args: [w.output.summary] }]);
   }
@@ -1256,7 +1377,7 @@ export async function discussPipeline(ctx: AgentContext, bid: PipelineBid, runId
     eventType: 'ai.pipeline_discussed',
     resourceType: 'bid',
     resourceId: bid.id,
-    metadata: { runId, model: modelId === RULES_MODEL_ID ? 'rules' : 'model', replies: replies.length },
+    metadata: { runId, model: models.usesModel ? 'model' : 'rules', replies: replies.length },
   });
   return { ok: true, run: await loadRunView(ctx.db, ctx.tenantId, run, ctx.canSeePrices) };
 }

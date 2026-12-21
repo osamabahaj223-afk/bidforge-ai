@@ -6,6 +6,7 @@ import { getConfig } from '@/server/config';
 import { tenantDb } from '@/server/db';
 import { recordAuditEvent } from '@/server/services/audit';
 import { runRequirementExtractionStage } from '@/server/services/orchestrator';
+import { DwgConversionError } from '@/server/services/cad-dwg';
 import { parseDocumentBuffer, type ParseExtension } from '@/server/services/parser';
 import { snapshotAllDocumentsOnSharedChange } from '@/server/services/versioning';
 
@@ -126,6 +127,9 @@ export async function POST(
       `UPDATE source_files SET parse_status = 'failed', parse_error = ? WHERE id = ? AND tenant_id = ?`,
       [message, fileId, auth.session.tenantId]
     );
-    return NextResponse.json({ error: message }, { status: 422 });
+    return NextResponse.json(
+      { error: message, code: err instanceof DwgConversionError ? 'dwg_convert_failed' : null },
+      { status: 422 }
+    );
   }
 }

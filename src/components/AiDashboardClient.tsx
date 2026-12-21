@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Bot, CheckCircle2, CircleSlash, FileSearch, KeyRound, PenLine, Play, PlugZap, ShieldCheck, Square, Trash2 } from 'lucide-react';
+import { ArrowRight, Bot, CheckCircle2, CircleSlash, FileSearch, PenLine, Play, ShieldCheck, Square } from 'lucide-react';
 import {
   PIPELINE_AGENTS,
   PIPELINE_AGENT_KEYS,
@@ -12,25 +12,18 @@ import {
   type PipelineAgentView,
   type PipelineRunView,
 } from '@/lib/bid-agent/pipeline';
-import {
-  AI_KEY_PROVIDERS,
-  AI_PROVIDER_PRESETS,
-  API_KEY_PATTERN,
-  MODEL_NAME_PATTERN,
-  maskedKey,
-  type AiGateStatus,
-  type AiKeyProvider,
-  type AiKeyStatus,
-} from '@/lib/ai/providers';
+import type { AgentModelInfo } from '@/lib/ai/providers';
 import { useI18n } from '@/lib/i18n';
 import { ArabicTitle } from './ui/ArabicTitle';
 import { Alert } from './ui/Alert';
 import { Badge, type Tone } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card, CardHeader } from './ui/Card';
-import { CheckboxField, SelectField, TextField } from './ui/FormField';
-import { cx, formatDateTime } from './ui/cx';
+import { SelectField } from './ui/FormField';
+import { cx } from './ui/cx';
 import { AgentActivityBox } from './bid/AgentActivityBox';
+import { AgentModelLine, modelTextFromInfo, modelTextFromRun } from './bid/AgentModelLine';
+import { AssignmentCard, KeysCard, type AiKeysState } from './AiKeysCards';
 
 export interface AiDashboardBid {
   id: string;
@@ -84,240 +77,10 @@ function GateRow({ ok, label, detail }: { ok: boolean; label: string; detail: st
   );
 }
 
-function ProviderCard({
-  isAdmin,
-  keyStatus,
-  gate,
-  onChange,
-}: {
-  isAdmin: boolean;
-  keyStatus: AiKeyStatus;
-  gate: AiGateStatus;
-  onChange: (key: AiKeyStatus, gate?: AiGateStatus) => void;
-}) {
-  const { tr, lang } = useI18n();
-  const [provider, setProvider] = useState<AiKeyProvider>(keyStatus.provider ?? 'openai');
-  const [model, setModel] = useState(keyStatus.model ?? AI_PROVIDER_PRESETS[keyStatus.provider ?? 'openai'].defaultModel);
-  const [apiKey, setApiKey] = useState('');
-  const [allowExternal, setAllowExternal] = useState(gate.workspaceAllowsExternal);
-  const [busy, setBusy] = useState<'save' | 'test' | 'delete' | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'success' | 'danger' | 'info'; text: string } | null>(null);
-
-  const providerChanged = keyStatus.saved && provider !== keyStatus.provider;
-  const keyInvalid = apiKey.length > 0 && !API_KEY_PATTERN.test(apiKey.trim());
-  const modelInvalid = !MODEL_NAME_PATTERN.test(model.trim());
-  const needsKey = !keyStatus.saved || providerChanged || !keyStatus.readable;
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (keyInvalid || modelInvalid || (needsKey && !apiKey.trim())) return;
-    setBusy('save');
-    setMessage(null);
-    try {
-      const res = await fetch('/api/ai/key', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, model: model.trim(), ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}), allowExternal }),
-      });
-      const json = (await res.json().catch(() => null)) as { key?: AiKeyStatus; gate?: AiGateStatus; error?: string } | null;
-      if (!res.ok || !json?.key) {
-        setMessage({ tone: 'danger', text: tr(json?.error ?? 'The key could not be saved. Try again.') });
-        return;
-      }
-      // The key leaves the page as soon as the server has it.
-      setApiKey('');
-      onChange(json.key, json.gate);
-      setMessage({ tone: 'success', text: tr('Saved. The key is stored encrypted and is never shown again.') });
-    } catch {
-      setMessage({ tone: 'danger', text: tr('The key could not be saved. Check your connection and try again.') });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function test() {
-    setBusy('test');
-    setMessage(null);
-    try {
-      const res = await fetch('/api/ai/key/test', { method: 'POST' });
-      const json = (await res.json().catch(() => null)) as { result?: { ok: boolean; note: string }; key?: AiKeyStatus; error?: string } | null;
-      if (!res.ok || !json?.result || !json.key) {
-        setMessage({ tone: 'danger', text: tr(json?.error ?? 'The test could not run. Try again.') });
-        return;
-      }
-      onChange(json.key);
-      setMessage({ tone: json.result.ok ? 'success' : 'danger', text: tr(json.result.note) });
-    } catch {
-      setMessage({ tone: 'danger', text: tr('The test could not run. Check your connection and try again.') });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function remove() {
-    setBusy('delete');
-    setMessage(null);
-    try {
-      const res = await fetch('/api/ai/key', { method: 'DELETE' });
-      const json = (await res.json().catch(() => null)) as { key?: AiKeyStatus; gate?: AiGateStatus; error?: string } | null;
-      if (!res.ok || !json?.key) {
-        setMessage({ tone: 'danger', text: tr(json?.error ?? 'The key could not be removed. Try again.') });
-        return;
-      }
-      onChange(json.key, json.gate);
-      setConfirmDelete(false);
-      setMessage({ tone: 'info', text: tr('The key was removed. The agents use the built-in rules until a new key is saved.') });
-    } catch {
-      setMessage({ tone: 'danger', text: tr('The key could not be removed. Check your connection and try again.') });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const saved = keyStatus.saved ? (
-    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-      <Badge tone="success" dot>
-        {tr('Key saved')}
-      </Badge>
-      <span className="font-medium text-slate-900">{keyStatus.providerLabel}</span>
-      <span aria-hidden="true">·</span>
-      <span dir="ltr" className="font-mono text-[13px]">
-        {keyStatus.model}
-      </span>
-      {keyStatus.keyHint !== null && (
-        <span dir="ltr" className="font-mono text-[13px] text-slate-500" aria-label={tr('Key ending in {0}', keyStatus.keyHint)}>
-          {maskedKey(keyStatus.keyHint)}
-        </span>
-      )}
-    </div>
-  ) : (
-    <p className="text-sm text-slate-600">{tr('No key saved yet. The agents use the built-in rules, which need no key.')}</p>
-  );
-
-  return (
-    <Card className="space-y-4">
-      <CardHeader
-        icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
-        title={
-          <>
-            {tr('AI provider and API key')}
-            <ArabicTitle>مزوّد الذكاء الاصطناعي ومفتاح الواجهة</ArabicTitle>
-          </>
-        }
-        description={tr('Use your own OpenAI, Anthropic Claude or Google Gemini key for the agents. The key is stored encrypted on the server, only its last four characters are ever shown, and it is never sent to the browser.')}
-      />
-      {saved}
-      {keyStatus.saved && !keyStatus.readable && (
-        <Alert tone="warning">{tr('The saved key can no longer be read on this server, so it is not used. Enter the key again.')}</Alert>
-      )}
-      {keyStatus.lastTest && (
-        <p className={cx('text-xs', keyStatus.lastTest.ok ? 'text-emerald-700' : 'text-red-700')}>
-          {tr('Last test {0}: {1}', formatDateTime(keyStatus.lastTest.at, lang), tr(keyStatus.lastTest.note))}
-        </p>
-      )}
-      {keyStatus.updatedAt && (
-        <p className="text-xs text-slate-500">
-          {keyStatus.updatedBy
-            ? tr('Last changed {0} by {1}', formatDateTime(keyStatus.updatedAt, lang), keyStatus.updatedBy)
-            : tr('Last changed {0}', formatDateTime(keyStatus.updatedAt, lang))}
-        </p>
-      )}
-
-      {isAdmin ? (
-        <form onSubmit={(e) => void save(e)} className="space-y-4" autoComplete="off" noValidate>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField
-              label={tr('Provider')}
-              value={provider}
-              onChange={(e) => {
-                const next = e.target.value as AiKeyProvider;
-                setProvider(next);
-                if (next !== keyStatus.provider) setModel(AI_PROVIDER_PRESETS[next].defaultModel);
-                else setModel(keyStatus.model ?? AI_PROVIDER_PRESETS[next].defaultModel);
-              }}
-            >
-              {AI_KEY_PROVIDERS.map((p) => (
-                <option key={p} value={p}>
-                  {AI_PROVIDER_PRESETS[p].label}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              label={tr('Model')}
-              value={model}
-              dir="ltr"
-              spellCheck={false}
-              onChange={(e) => setModel(e.target.value)}
-              error={modelInvalid ? tr('Use letters, digits and . _ - : / only.') : null}
-              hint={tr('Starts with a common model. Change it to any model your key can use.')}
-            />
-          </div>
-          <TextField
-            label={tr('API key')}
-            type="password"
-            value={apiKey}
-            dir="ltr"
-            spellCheck={false}
-            autoComplete="new-password"
-            placeholder={keyStatus.saved && !providerChanged && keyStatus.keyHint ? maskedKey(keyStatus.keyHint) : ''}
-            onChange={(e) => setApiKey(e.target.value)}
-            error={keyInvalid ? tr('The key should be 16 to 400 characters with no spaces.') : null}
-            hint={
-              needsKey
-                ? tr('Create a key on {0}, then paste it here.', AI_PROVIDER_PRESETS[provider].keyPage)
-                : tr('Leave empty to keep the saved key and only change the model.')
-            }
-          />
-          <CheckboxField
-            label={tr('Allow the agents to send tender text to this provider')}
-            hint={tr('Needed before the key is used. Prices and amounts are never sent; figures are always worked out on the server.')}
-            checked={allowExternal}
-            onChange={(e) => setAllowExternal(e.target.checked)}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="submit"
-              variant="primary"
-              loading={busy === 'save'}
-              disabled={busy !== null || keyInvalid || modelInvalid || (needsKey && !apiKey.trim())}
-              icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
-            >
-              {keyStatus.saved ? tr('Save changes') : tr('Save key')}
-            </Button>
-            {keyStatus.saved && (
-              <Button type="button" loading={busy === 'test'} disabled={busy !== null} onClick={() => void test()} icon={<PlugZap className="w-4 h-4" aria-hidden="true" />}>
-                {tr('Test connection')}
-              </Button>
-            )}
-            {keyStatus.saved && !confirmDelete && (
-              <Button type="button" variant="ghost" disabled={busy !== null} onClick={() => setConfirmDelete(true)} icon={<Trash2 className="w-4 h-4" aria-hidden="true" />}>
-                {tr('Remove key')}
-              </Button>
-            )}
-          </div>
-          {confirmDelete && (
-            <div role="group" aria-label={tr('Remove key')} className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3">
-              <p className="text-sm text-red-800">{tr('Remove the saved key? The agents go back to the built-in rules.')}</p>
-              <Button type="button" variant="danger" size="sm" loading={busy === 'delete'} disabled={busy !== null} onClick={() => void remove()}>
-                {tr('Remove')}
-              </Button>
-              <Button type="button" variant="ghost" size="sm" disabled={busy !== null} onClick={() => setConfirmDelete(false)}>
-                {tr('Cancel')}
-              </Button>
-            </div>
-          )}
-        </form>
-      ) : (
-        <p className="text-sm text-slate-600">{tr('Only a workspace admin can add or change the key.')}</p>
-      )}
-      {message && <Alert tone={message.tone}>{message.text}</Alert>}
-    </Card>
-  );
-}
-
-function GateCard({ keyStatus, gate, models }: { keyStatus: AiKeyStatus; gate: AiGateStatus; models: ModelOption[] }) {
+function GateCard({ state, models }: { state: AiKeysState; models: ModelOption[] }) {
   const { tr } = useI18n();
+  const { gate, keys } = state;
+  const readable = keys.filter((k) => k.readable);
   const connected = models.find((m) => m.id !== RULES_MODEL_ID);
   return (
     <Card className="space-y-3">
@@ -333,9 +96,9 @@ function GateCard({ keyStatus, gate, models }: { keyStatus: AiKeyStatus; gate: A
       />
       <ul className="divide-y divide-line">
         <GateRow
-          ok={keyStatus.saved && keyStatus.readable}
-          label={tr('Provider key')}
-          detail={keyStatus.saved ? tr('{0} key saved.', keyStatus.providerLabel ?? '') : tr('No key saved.')}
+          ok={readable.length > 0}
+          label={tr('Provider keys')}
+          detail={keys.length > 0 ? tr('{0, plural, one {# key saved.} other {# keys saved.}}', keys.length) : tr('No key saved.')}
         />
         <GateRow
           ok={gate.serverAllowsExternal}
@@ -345,7 +108,7 @@ function GateCard({ keyStatus, gate, models }: { keyStatus: AiKeyStatus; gate: A
         <GateRow
           ok={gate.workspaceAllowsExternal}
           label={tr('Workspace allows external AI')}
-          detail={gate.workspaceAllowsExternal ? tr('An admin allowed it.') : tr('An admin ticks the box in the key form.')}
+          detail={gate.workspaceAllowsExternal ? tr('An admin allowed it.') : tr('An admin ticks the box under “Which key each agent uses”.')}
         />
         <GateRow ok={!gate.killSwitch} label={tr('AI switched on')} detail={gate.killSwitch ? tr('The AI kill switch is on in Settings.') : tr('The kill switch is off.')} />
       </ul>
@@ -354,7 +117,7 @@ function GateCard({ keyStatus, gate, models }: { keyStatus: AiKeyStatus; gate: A
           <>
             {tr('Agents can use:')}{' '}
             <span dir="ltr" className="font-mono text-[13px] font-medium">
-              {connected.label}
+              {tr(connected.label)}
             </span>
           </>
         ) : (
@@ -373,18 +136,15 @@ export function AiDashboardClient({
   bids,
   isAdmin,
   canRun,
-  initialKey,
-  initialGate,
+  initialKeys,
 }: {
   bids: AiDashboardBid[];
   isAdmin: boolean;
   canRun: boolean;
-  initialKey: AiKeyStatus;
-  initialGate: AiGateStatus;
+  initialKeys: AiKeysState;
 }) {
   const { tr } = useI18n();
-  const [keyStatus, setKeyStatus] = useState(initialKey);
-  const [gate, setGate] = useState(initialGate);
+  const [keysState, setKeysState] = useState(initialKeys);
   const [bidId, setBidId] = useState(bids[0]?.id ?? '');
   const [run, setRun] = useState<PipelineRunView | null>(null);
   const [models, setModels] = useState<ModelOption[]>([{ id: RULES_MODEL_ID, label: 'Built-in rules (no model)' }]);
@@ -407,7 +167,7 @@ export function AiDashboardClient({
           if (!quiet) setError(tr('The agent pipeline could not be loaded.'));
           return;
         }
-        const json = (await res.json()) as { run: PipelineRunView | null; models: ModelOption[]; modelNote: string | null };
+        const json = (await res.json()) as { run: PipelineRunView | null; models: ModelOption[]; modelNote: string | null; agentModels?: AgentModelInfo[] };
         if (quiet) {
           // A poll answer only replaces what is on screen when it is the same run and holds more
           // steps, so a late answer can never undo an agent's finished result.
@@ -417,6 +177,7 @@ export function AiDashboardClient({
         setRun(json.run);
         setModels(json.models?.length ? json.models : [{ id: RULES_MODEL_ID, label: 'Built-in rules (no model)' }]);
         setModelNote(json.modelNote ?? null);
+        if (json.agentModels) setKeysState((prev) => ({ ...prev, agents: json.agentModels! }));
         if (!quiet) setError(null);
       } catch {
         if (!quiet) setError(tr('The agent pipeline could not be loaded. Check your connection and try again.'));
@@ -493,9 +254,8 @@ export function AiDashboardClient({
     }
   }
 
-  async function refreshModels(nextKey: AiKeyStatus, nextGate?: AiGateStatus) {
-    setKeyStatus(nextKey);
-    if (nextGate) setGate(nextGate);
+  async function refreshModels(next: AiKeysState) {
+    setKeysState(next);
     if (bidId) await load(bidId, false);
   }
 
@@ -511,14 +271,15 @@ export function AiDashboardClient({
           <ArabicTitle>لوحة الذكاء الاصطناعي</ArabicTitle>
         </h1>
         <p className="text-sm text-slate-600 max-w-[75ch]">
-          {tr('Connect your AI provider, run the three agents together on a bid, and follow every step they take in the activity box below.')}
+          {tr('Save your AI keys, choose which key and model each agent uses, run the three agents together on a bid, and follow every step they take in the activity box below.')}
         </p>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <ProviderCard isAdmin={isAdmin} keyStatus={keyStatus} gate={gate} onChange={(k, g) => void refreshModels(k, g)} />
-        <GateCard keyStatus={keyStatus} gate={gate} models={models} />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+        <KeysCard isAdmin={isAdmin} state={keysState} onChange={(s) => void refreshModels(s)} />
+        <GateCard state={keysState} models={models} />
       </div>
+      <AssignmentCard isAdmin={isAdmin} state={keysState} onChange={(s) => void refreshModels(s)} />
 
       <Card className="space-y-5">
         <CardHeader
@@ -544,7 +305,7 @@ export function AiDashboardClient({
                   </option>
                 ))}
               </SelectField>
-              <SelectField label={tr('Model for all three agents')} value={model} onChange={(e) => setModel(e.target.value)} disabled={busy || !canRun}>
+              <SelectField label={tr('How the agents work')} value={model} onChange={(e) => setModel(e.target.value)} disabled={busy || !canRun}>
                 {models.map((m) => (
                   <option key={m.id} value={m.id}>
                     {tr(m.label)}
@@ -595,11 +356,11 @@ export function AiDashboardClient({
                       <p dir="auto" className="mt-2 text-[13px] text-slate-700 line-clamp-4">
                         {a?.output ? tr(a.output.summary) : isWorking ? tr('Reading and checking…') : tr('Not run yet in this run.')}
                       </p>
-                      {a && a.status !== 'idle' && (
-                        <p className="mt-2 text-xs text-slate-500">
-                          {tr('Wording by: {0}', tr(a.modelLabel))}
-                        </p>
-                      )}
+                      <AgentModelLine
+                        m={modelTextFromRun(a) ?? (model === RULES_MODEL_ID ? modelTextFromInfo(null) : modelTextFromInfo(keysState.agents.find((i) => i.agent === k)))}
+                        tr={tr}
+                        className="mt-2"
+                      />
                     </li>
                     {idx < PIPELINE_AGENT_KEYS.length - 1 && (
                       <li aria-hidden="true" className="hidden md:flex items-center justify-center text-slate-400">
@@ -623,6 +384,10 @@ export function AiDashboardClient({
             {run?.status === 'cancelled' && <p className="text-sm text-slate-600">{tr('This run was stopped. Start a new run to go again.')}</p>}
 
             <AgentActivityBox
+              models={PIPELINE_AGENT_KEYS.map((k) => ({
+                agent: k,
+                m: modelTextFromRun(agentOf(k)) ?? (model === RULES_MODEL_ID ? modelTextFromInfo(null) : modelTextFromInfo(keysState.agents.find((i) => i.agent === k))),
+              }))}
               events={run?.activity ?? []}
               working={working}
               workingText={together ? tr('The three agents are working and discussing…') : null}

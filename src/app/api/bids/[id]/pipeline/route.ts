@@ -16,7 +16,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     loadLatestPipeline(db, auth.session.tenantId, bidId, { canSeePrices: canSeePrices(auth.session.role) }),
     listModelOptions(db, auth.session.tenantId),
   ]);
-  return NextResponse.json({ run, models: models.options, modelNote: models.note });
+  return NextResponse.json({ run, models: models.options, modelNote: models.note, agentModels: models.agents });
 }
 
 /** Starts a new pipeline run. The three agents wait until someone runs them. */

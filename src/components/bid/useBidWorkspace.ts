@@ -32,7 +32,9 @@ function uploadRejectionText(code: unknown, name: string, tr: TrFunction): strin
     case 'dwg_invalid':
       return tr('“{0}” is named .dwg but isn’t an AutoCAD DWG drawing.', name);
     case 'dwg_reader_unavailable':
-      return tr('“{0}” is an AutoCAD DWG file, and this server can’t read DWG yet. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
+      return tr('“{0}” is an AutoCAD DWG file, and this server can’t read DWG right now. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
+    case 'dwg_convert_failed':
+      return tr('“{0}” couldn’t be converted on this server. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
     default:
       return null;
   }
@@ -327,7 +329,9 @@ export function useBidWorkspace({
       const sanitized = upData.sanitized as { removed?: string[] } | null | undefined;
       const { res, out } = await sendJson(`/api/bids/${bidId}/files/${uploaded.id}/process`, 'POST');
       if (!res.ok) {
-        toast.error(apiErrorText(out, tr('“{0}” was uploaded but could not be read.', file.name)));
+        toast.error(
+          uploadRejectionText(out?.code, file.name, tr) ?? apiErrorText(out, tr('“{0}” was uploaded but could not be read.', file.name))
+        );
         await refresh();
         return;
       }
