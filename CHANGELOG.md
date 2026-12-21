@@ -3,6 +3,16 @@
 ## [Unreleased]
 
 ### Added
+- Proposal structures (phase 6b). The technical and commercial documents can follow the Saudi or the
+  international structure of the master prompt (Parts 8 and 9), with English and Arabic headings. The
+  structure is suggested from the project setup's jurisdiction and a person picks the sections to add;
+  sections already there keep their names, order and text, and "if it applies" sections are added only when
+  picked. New sections take the document's output language. Cover, document control and table of contents
+  are made by the document engine.
+- Six-step requirement responses (Part 10). One click writes a "Responses to Tender Requirements" section
+  with a block per technical requirement: requirement (quoted, with file, page and clause), understanding,
+  proposed solution, implementation, evidence and acceptance. It uses only what the bid records; each gap is
+  a confirmation or evidence marker, so final export stays held until a person fills it.
 - Proposal documents (phase 6a). Word exports open with a document control table (document, client,
   reference, version, content fingerprint, deadline, classification, status) and the revision history of
   that document; the table of contents is now a Word field over the section headings with links, which
