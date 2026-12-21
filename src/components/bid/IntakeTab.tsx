@@ -15,6 +15,7 @@ import { DOC_LABEL, docTypeOf } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
 import { BidNoBidPanel } from './BidNoBidPanel';
 import { TenderIntelligenceReportCard } from './TenderIntelligenceReportCard';
+import { ProjectSetupPanel } from './ProjectSetupPanel';
 import { useI18n, type TrFunction } from '@/lib/i18n';
 
 const ACCEPT = ['.pdf', '.docx', '.xlsx', '.pptx', '.csv', '.txt', '.zip', '.png', '.jpg', '.jpeg', '.webp', '.dxf', '.dwg'];
@@ -402,13 +403,16 @@ export function IntakeTab({
 }) {
   if (mode === 'overview') {
     return (
-      <div className="grid lg:grid-cols-2 gap-6 items-start">
-        <SetupCard ws={ws} />
-        <BidNoBidPanel
-          bidId={ws.bid.id}
-          canEdit={ws.can.editBid}
-          canApprove={ws.can.signStage('bid_owner')}
-        />
+      <div className="space-y-6">
+        <div className="grid lg:grid-cols-2 gap-6 items-start">
+          <SetupCard ws={ws} />
+          <BidNoBidPanel
+            bidId={ws.bid.id}
+            canEdit={ws.can.editBid}
+            canApprove={ws.can.signStage('bid_owner')}
+          />
+        </div>
+        <ProjectSetupPanel bidId={ws.bid.id} canEdit={ws.can.editBid} />
       </div>
     );
   }

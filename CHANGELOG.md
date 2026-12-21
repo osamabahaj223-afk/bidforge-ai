@@ -3,6 +3,20 @@
 ## [Unreleased]
 
 ### Added
+- Project setup (phase 3a of the platform plan) on the bid's overview step. Each section can be set,
+  left "not known yet" or skipped, takes several values and your own entries, and keeps the file and page
+  when a value is taken from the tender intelligence report: jurisdiction, industries, client category,
+  legal contract types (59 in five groups), pricing models, procurement methods, delivery models, payment
+  structure, proposal requirements, detail, strategy, duration and renewal, and instructions. Contract
+  type, pricing model, procurement method, delivery model, duration and payment structure are separate
+  fields; a code from one list is refused in another. Every save is a version with who, when and a note.
+  Separate language settings for agent discussion, technical proposal, commercial proposal and reports;
+  changing the language of an approved document asks first and then withdraws its approvals. A new
+  "Company and business relationship" list records each company taking part, its roles in this bid and
+  its relationship to the bidder; a related party stays unconfirmed until a person confirms it. Open
+  questions (contract type, contracting entity, bidding company, JV members, FIDIC, manpower duration,
+  unconfirmed related parties) are listed instead of guessed. The new-bid form now sends the jurisdiction
+  and currency you choose instead of always Saudi Arabia and SAR. Migration 0020.
 - Platform audit and build plan (`docs/audit/2026-12-21-platform-audit.md`): architecture report, feature gap
   matrix, target architecture, data model plan, three-agent design, regulatory knowledge design, template and
   commercial engine plans, milestones and a prioritised backlog, with the new procurement law's dates checked

@@ -931,6 +931,64 @@ paths:
         '201': { description: '`{ report }`' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/configuration:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Project setup of the bid
+      description: Current configuration (or an empty one), its version history, parties, open questions and suggestions read from the latest tender intelligence report.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ configuration, version, history, parties, questions, suggestions }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Drafting]
+      summary: Save a new project setup version
+      description: |
+        Body `{ configuration, changeNote?, confirmLanguageChange? }`. Codes must belong to their own list
+        (400 `invalid_configuration` otherwise). Changing the output language of a document that has approvals
+        returns 409 `language_change_needs_confirmation` until `confirmLanguageChange` is true; the approvals are
+        then invalidated. A save that changes nothing keeps the current version. Audited as `bid.configuration_changed`.
+      x-permission: bid:write
+      responses:
+        '200': { description: '`{ saved, configuration, version, history, parties, questions, suggestions }`' }
+        '400': { description: 'Invalid configuration' }
+        '409': { description: 'Language change needs confirmation' }
+  /api/bids/{id}/parties:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Companies taking part in the bid
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ parties }`' }
+    post:
+      tags: [Drafting]
+      summary: Add a company with its roles and relationship to the bidder
+      description: Related-party relationships start as `unconfirmed` unless the person states them. `evidenced` needs an evidence note.
+      x-permission: bid:write
+      responses:
+        '201': { description: '`{ party, parties }`' }
+        '400': { description: 'Unknown role or relationship, missing evidence, or a company profile from another workspace' }
+  /api/bids/{id}/parties/{partyId}:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+      - { name: partyId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Drafting]
+      summary: Replace a company's details in this bid
+      x-permission: bid:write
+      responses:
+        '200': { description: '`{ party, parties }`' }
+    delete:
+      tags: [Drafting]
+      summary: Remove a company from this bid
+      x-permission: bid:write
+      responses:
+        '200': { description: '`{ parties }`' }
   /api/bids/{id}/sections:
     parameters:
       - $ref: '#/components/parameters/BidId'
