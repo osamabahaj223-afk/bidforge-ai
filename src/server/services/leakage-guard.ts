@@ -66,7 +66,13 @@ const LEAKAGE_PATTERNS: Array<{
  * identifiers are not misread as monetary currency figures.
  */
 function maskTechnicalModelIdentifiers(input: string): string {
-  return input.replace(/\b(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)-\d+[A-Za-z0-9-]*/gi, '[MODEL_ID]');
+  return (
+    input
+      .replace(/\b(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)-\d+[A-Za-z0-9-]*/gi, '[MODEL_ID]')
+      // Content fingerprints and version hashes (lowercase hex, 12 characters or more) are not money,
+      // even when one starts with "aed" and a digit. Case-sensitive, so "AED15000" is still read as a price.
+      .replace(/\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{12,}\b/g, '[HASH]')
+  );
 }
 
 export function inspectTechnicalPriceLeakage(
