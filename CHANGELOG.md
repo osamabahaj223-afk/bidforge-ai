@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 ### Added
+- Production hardening (phase 8). The web process refuses to start on a database connection that
+  Row-Level Security would not apply to (a superuser, a role with BYPASSRLS, a table owner, or a tenant
+  table without RLS), with the reason in the log. Login, MFA and API rate limits are kept in the database
+  (migration 0024) as a keyed hash of each bucket, so every instance shares them and a restart does not
+  clear them. Unhandled request errors are logged as structured JSON without bodies, headers, query
+  strings or email addresses. Admin → System health shows the database, schema, runtime role, storage,
+  audit chain, file scanning (built-in rules only; ClamAV is not connected) and AI status.
 - Proposal readiness dashboard (phase 7, Part 15) at the top of the Review step. Ten checks and the final
   human approval, each worked out from the bid as it is now: requirement coverage, evidence traceability,
   mandatory compliance, BOQ reconciliation (exact decimals), pricing validation, technical-commercial
