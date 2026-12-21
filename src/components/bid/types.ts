@@ -53,6 +53,8 @@ export interface SourceFileRow {
   size_bytes: number;
   page_count: number;
   scan_status: string;
+  /** JSON set when the upload check changed the file, e.g. {"removed":["javascript"]}. */
+  scan_note?: string | null;
   parse_status: string;
   parse_error: string | null;
   ocr_used: Flag;

@@ -6,7 +6,7 @@ import { getConfig } from '@/server/config';
 import { tenantDb } from '@/server/db';
 import { recordAuditEvent } from '@/server/services/audit';
 import { runRequirementExtractionStage } from '@/server/services/orchestrator';
-import { parseDocumentBuffer } from '@/server/services/parser';
+import { parseDocumentBuffer, type ParseExtension } from '@/server/services/parser';
 import { snapshotAllDocumentsOnSharedChange } from '@/server/services/versioning';
 
 export async function POST(
@@ -46,7 +46,7 @@ export async function POST(
     return NextResponse.json({ error: 'Stored file missing from private storage' }, { status: 404 });
   }
 
-  const ext = path.extname(fileRow.original_name).toLowerCase() as '.pdf' | '.docx' | '.xlsx' | '.txt' | '.png' | '.jpg' | '.jpeg';
+  const ext = path.extname(fileRow.original_name).toLowerCase() as ParseExtension;
   const buffer = fs.readFileSync(fullPath);
 
   try {
@@ -85,6 +85,7 @@ export async function POST(
         ocrUsed: parsed.ocrUsed,
         ocrProvider: parsed.ocr?.provider ?? null,
         ocrUnreadablePages: parsed.ocr?.unreadablePages.length ?? 0,
+        cad: parsed.cad ?? null,
         extractedRequirements: extraction.insertedCount,
         droppedRequirementCandidates: extraction.droppedCount,
         alreadyProcessed: extraction.alreadyProcessed,
@@ -115,6 +116,7 @@ export async function POST(
       ocrUsed: parsed.ocrUsed,
       ocrNote: parsed.ocrNote ?? null,
       ocr: parsed.ocr ?? null,
+      cad: parsed.cad ?? null,
       ...extraction,
       snapshots,
     });

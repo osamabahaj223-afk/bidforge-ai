@@ -120,6 +120,7 @@ const IMAGE_EXT: Record<string, string> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/tiff': '.tiff',
+  'image/webp': '.webp',
 };
 
 export function createLocalTesseractAdapter(): OcrAdapter {

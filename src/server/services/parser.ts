@@ -2,6 +2,8 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import ExcelJS from 'exceljs';
 import { getConfig } from '../config';
+import { readDxf, type DxfSummary } from './cad-dxf';
+import { convertDwgWithLibreDwg, type DwgConverter } from './cad-dwg';
 import { createConfiguredOcrAdapter, type OcrAdapter, type OcrPageResult } from './ocr';
 import {
   assessTextQuality,
@@ -74,6 +76,27 @@ export interface DocumentParseResult {
   tables?: ParsedTable[];
   sheets?: ParsedSheet[];
   archiveEntries?: Array<{ name: string; result: DocumentParseResult }>;
+  /** For AutoCAD drawings: what was read (layers, labels, dimensions). */
+  cad?: Omit<DxfSummary, 'format'> & { format: 'dxf' | 'dwg' };
+}
+
+export type ParseExtension =
+  | '.pdf'
+  | '.docx'
+  | '.xlsx'
+  | '.txt'
+  | '.zip'
+  | '.png'
+  | '.jpg'
+  | '.jpeg'
+  | '.webp'
+  | '.tiff'
+  | '.dxf'
+  | '.dwg';
+
+export interface ParseOptions {
+  /** Converts DWG to DXF. Defaults to LibreDWG when the server has it switched on. */
+  dwgConverter?: DwgConverter;
 }
 
 const MAX_ZIP_ENTRIES = 50;
@@ -220,12 +243,34 @@ function ocrNoteFor(summary: OcrSummary | undefined): string | undefined {
   return `OCR adapter used: ${summary.provider}`;
 }
 
+function cadResult(dxf: Buffer, format: 'dxf' | 'dwg'): DocumentParseResult {
+  const read = readDxf(dxf);
+  return {
+    pages: read.pages.map((p): ParsedPage =>
+      isManualReviewMarker(p.text)
+        ? { ...p, source: 'none', quality: 'unreadable', requiresManualReview: true }
+        : { ...p, source: 'text-layer', quality: 'good' }
+    ),
+    ocrUsed: false,
+    cad: { ...read.summary, format },
+    requiresManualReview: read.summary.truncated,
+  };
+}
+
 export async function parseDocumentBuffer(
-  extension: '.pdf' | '.docx' | '.xlsx' | '.txt' | '.zip' | '.png' | '.jpg' | '.jpeg' | '.tiff',
+  extension: ParseExtension,
   buffer: Buffer,
-  ocrAdapter: OcrAdapter = createConfiguredOcrAdapter()
+  ocrAdapter: OcrAdapter = createConfiguredOcrAdapter(),
+  options: ParseOptions = {}
 ): Promise<DocumentParseResult> {
   const cfg = getConfig();
+
+  if (extension === '.dxf') return cadResult(buffer, 'dxf');
+
+  if (extension === '.dwg') {
+    const convert = options.dwgConverter ?? convertDwgWithLibreDwg;
+    return cadResult(await convert(buffer), 'dwg');
+  }
 
   if (extension === '.txt') {
     const text = buffer.toString('utf8').replace(/\r\n/g, '\n');
@@ -235,11 +280,12 @@ export async function parseDocumentBuffer(
     };
   }
 
-  if (extension === '.png' || extension === '.jpg' || extension === '.jpeg' || extension === '.tiff') {
+  if (extension === '.png' || extension === '.jpg' || extension === '.jpeg' || extension === '.webp' || extension === '.tiff') {
     const mimeMap: Record<string, string> = {
       '.png': 'image/png',
       '.jpg': 'image/jpeg',
       '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
       '.tiff': 'image/tiff',
     };
     const page = await readPageWithOcr(ocrAdapter, 1, buffer, mimeMap[extension]!);
@@ -260,7 +306,8 @@ export async function parseDocumentBuffer(
       throw new Error(`ZIP archive contains ${entries.length} entries, exceeding limit of ${MAX_ZIP_ENTRIES}`);
     }
 
-    const supportedExts = new Set(['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg', '.tiff']);
+    // DWG inside an archive is skipped: it needs the optional converter and is uploaded on its own.
+    const supportedExts = new Set(['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg', '.webp', '.tiff', '.dxf']);
     const archiveEntries: Array<{ name: string; result: DocumentParseResult }> = [];
     const combinedPages: ParsedPage[] = [];
     const combinedTables: ParsedTable[] = [];
@@ -286,11 +333,7 @@ export async function parseDocumentBuffer(
         throw new Error(`ZIP uncompressed size exceeded ${MAX_ZIP_UNCOMPRESSED_BYTES} bytes`);
       }
 
-      const subResult = await parseDocumentBuffer(
-        ext as '.pdf' | '.docx' | '.xlsx' | '.txt' | '.png' | '.jpg' | '.jpeg' | '.tiff',
-        entryBuf,
-        ocrAdapter
-      );
+      const subResult = await parseDocumentBuffer(ext as ParseExtension, entryBuf, ocrAdapter, options);
       archiveEntries.push({ name: normalized, result: subResult });
       if (subResult.ocrUsed) ocrUsed = true;
       if (subResult.requiresManualReview) requiresManualReview = true;
