@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- Proposal readiness dashboard (phase 7, Part 15) at the top of the Review step. Ten checks and the final
+  human approval, each worked out from the bid as it is now: requirement coverage, evidence traceability,
+  mandatory compliance, BOQ reconciliation (exact decimals), pricing validation, technical-commercial
+  consistency (the agents' review on current content and open critical topics), legal risk (open contract
+  risks and legal sources still to confirm), document quality (empty sections, confirmation markers, prices
+  in the technical proposal), Arabic-English consistency and submission completeness. Not-applicable
+  requirements are never counted as covered; a failed critical check keeps the bid "Not ready". Each check
+  links to the step where it is fixed. Shows counts only, never amounts.
 - Proposal structures (phase 6b). The technical and commercial documents can follow the Saudi or the
   international structure of the master prompt (Parts 8 and 9), with English and Arabic headings. The
   structure is suggested from the project setup's jurisdiction and a person picks the sections to add;
