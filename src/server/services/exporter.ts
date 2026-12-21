@@ -41,6 +41,8 @@ import { arabicSectionTitle } from '@/lib/section-titles';
 import { cleanSectionTitle, offerLanguage, type OfferLanguage } from '@/lib/gulf-tender/proposal-sections';
 import { inspectCommercialConfidentiality, inspectTechnicalPriceLeakage } from './leakage-guard';
 import { templateExplicitlyRequiresPricing } from './template-analyzer';
+import { openCriticalTopics } from './collaboration';
+import { fillCollabText } from '@/lib/collaboration/triggers';
 
 export interface ExportGateEvaluation {
   documentType: ProposalDocumentType;
@@ -187,6 +189,12 @@ export async function evaluateExportGate(params: {
     (!Boolean(policy?.allow_exception) || !hasSignedMarginException)
   ) {
     reasons.push('Commercial estimate is below configured margin floor and lacks a signed executive exception approval.');
+  }
+
+  // The agents' critical topics must be settled (agreed, decided or accepted as a deviation) before a
+  // final document goes out: instructions section 5, "collaborate before document completion".
+  for (const topic of await openCriticalTopics(db, tenantId, bidId)) {
+    reasons.push(`Open critical agent topic: ${fillCollabText(topic.titleKey, topic.titleArgs)}. Settle it in the agent collaboration workspace.`);
   }
 
   // Two-Envelope Tender Protection: inspect Technical Proposal sections for price leakage

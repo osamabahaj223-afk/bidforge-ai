@@ -8,6 +8,7 @@ import { BidAgentPanel } from './bid/BidAgentPanel';
 import { AgentRiskList, ClarificationsView, ComplianceMatrixView, ReviewGapsSummary, TenderAnalysisView } from './bid/AnalysisViews';
 import { BidDetailsCard, BidIntelligencePanel } from './bid/BidIntelligencePanel';
 import { PipelinePanel } from './bid/PipelinePanel';
+import { CollaborationWorkspace } from './bid/CollaborationWorkspace';
 import { usePipeline } from './bid/usePipeline';
 import { DraftingTab } from './bid/DraftingTab';
 import { EnvelopeOverview, EnvelopePanel } from './bid/EnvelopePanel';
@@ -94,13 +95,20 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
             <IntakeTab ws={ws} mode="documents" />
           </StepPanel>
           <StepPanel ws={ws} stepKey="agents">
-            <PipelinePanel
-              bidId={bid.id}
-              pipeline={pipeline}
-              canRun={ws.can.editBid}
-              canDraft={ws.can.draftRun}
-              onDrafted={() => ws.refresh()}
-            />
+            <div className="space-y-6">
+              <PipelinePanel
+                bidId={bid.id}
+                pipeline={pipeline}
+                canRun={ws.can.editBid}
+                canDraft={ws.can.draftRun}
+                onDrafted={() => ws.refresh()}
+              />
+              <CollaborationWorkspace
+                bidId={bid.id}
+                canRun={ws.can.editBid}
+                canTalk={ws.can.editBid || ws.can.draftEdit || ws.can.estimate}
+              />
+            </div>
           </StepPanel>
           <StepPanel ws={ws} stepKey="analysis">
             <TenderAnalysisView ws={ws} pipeline={pipeline} />
