@@ -55,8 +55,8 @@ Changes are audited as `bid.submission_profile_updated` and `bid.submission_item
 
 ## Not confirmed (marked "Requires authorized review")
 
-- The exact date the 1448H law takes effect. Secondary sources say 120 days after publication, which would
-  be about 2 January 2027; the app uses that only to suggest which law to select. The decree confirms that
+- The exact date the 1448H law takes effect. Article 111 of the law (official text, Umm Al-Qura) says 120 days
+  after publication in the Official Gazette; counted from 4 September 2026 that is 2 January 2027 (our count); the app uses that only to suggest which law to select. The decree confirms that
   tenders announced under the 1440H law stay under it (the Minister may apply some new provisions).
 - The new law's implementing regulations, which were not available; every 1448H term is marked for review.
 - Fixed validity periods for the GOSI and Zakat certificates (the app checks the expiry date the user enters).

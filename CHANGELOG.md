@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Added
+- Legal frameworks (phase 3b). A versioned registry of Saudi and international procurement sources
+  (`src/lib/regulatory/registry.ts`): each record keeps its version, reference, publication and effective
+  dates, how the date was obtained, the official link and how far it was checked (official text, issuer's
+  site, secondary source only, or not checked). The 1440H and 1448H procurement laws are separate versions
+  of one law; the 1448H start date follows its Art. 111 (120 days after publication, our count: 2 January
+  2027). Standards, client rules, World Bank, UNCITRAL, FIDIC and ISO entries carry no dates unless checked
+  and apply only when the tender cites them. `GET /api/bids/{id}/frameworks` and a "Rules that apply" card
+  on the overview pick the framework from the project setup and the law version from the tender dates,
+  keep Saudi and international lists apart, and warn when a tender falls across the law change.
 - Project setup (phase 3a of the platform plan) on the bid's overview step. Each section can be set,
   left "not known yet" or skipped, takes several values and your own entries, and keeps the file and page
   when a value is taken from the tender intelligence report: jurisdiction, industries, client category,
