@@ -160,8 +160,9 @@ Production reference: [deploy/README.md](deploy/README.md) and [deploy/docker-co
 - **OCR is Tesseract on the server.** Scanned pages are read in Arabic and English with a confidence per page.
   Handwriting, stamps and very poor scans read badly; such pages are marked for a person to check and are
   left out of the analysis rather than passed on as garbled text. See [docs/ocr.md](docs/ocr.md).
-- **Malware scanning is heuristic only** (signatures for executables, EICAR, macros, PDF JavaScript).
-  `MALWARE_SCANNER=clamav_icap` is accepted as a setting but no scanner integration exists.
+- **Malware scanning** runs the built-in checks (executables, EICAR, macros, PDF JavaScript) and, with
+  `MALWARE_SCANNER=clamd`, ClamAV on every upload (the production stack runs it). Without ClamAV, only the
+  built-in checks run.
 - **Uploads are not encrypted by the application.** Use encrypted volumes or object storage.
 - **Rate limits and login throttling are in memory, per instance.** They are not shared across replicas.
 - **No SSO, no MFA, no self-service password reset.** An admin resets passwords.

@@ -6,6 +6,7 @@ import { getConfig } from '@/server/config';
 import { tenantDb } from '@/server/db';
 import { randomId, sha256Hex } from '@/server/security/crypto';
 import { inspectAndSanitizeLogo, MAX_LOGO_BYTES } from '@/server/security/logo-guard';
+import { scanBuffer } from '@/server/security/antivirus';
 import { readCappedFormData } from '@/server/security/upload';
 import { recordAuditEvent } from '@/server/services/audit';
 
@@ -101,7 +102,13 @@ export async function POST(
   }
 
   const buf = Buffer.from(await file.arrayBuffer());
-  const guard = inspectAndSanitizeLogo(file.name, buf);
+  let guard = inspectAndSanitizeLogo(file.name, buf);
+  if (guard.ok && guard.sanitizedBuffer) {
+    // ClamAV, when switched on, checks the file as it came in. Fail closed.
+    const scan = await scanBuffer(buf);
+    if (scan.status === 'infected') guard = { ok: false, scanStatus: 'quarantined', reason: `The virus scanner found ${scan.signature} and quarantined the file` };
+    else if (scan.status === 'error') guard = { ok: false, scanStatus: 'failed', reason: `The virus scanner could not check this file (${scan.reason}), so it was not accepted` };
+  }
   if (!guard.ok || !guard.sanitizedBuffer) {
     await recordAuditEvent(db, {
       tenantId: auth.session.tenantId,

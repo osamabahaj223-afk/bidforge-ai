@@ -37,6 +37,10 @@ function uploadRejectionText(code: unknown, name: string, tr: TrFunction): strin
       return tr('“{0}” is identical to a file already uploaded under the same name, so nothing changed.', name);
     case 'zip_member_needs_cleaning':
       return tr('A PDF inside “{0}” has built-in scripts. Upload that PDF on its own so it can be cleaned.', name);
+    case 'antivirus_infected':
+      return tr('The virus scanner found malware in “{0}”, so it was not accepted. Don’t open the file; ask the sender for a clean copy.', name);
+    case 'antivirus_unavailable':
+      return tr('“{0}” couldn’t be checked for viruses right now, so it was not accepted. Try again in a few minutes; if it keeps happening, ask your administrator to check System health.', name);
     case 'dwg_convert_failed':
       return tr('“{0}” couldn’t be converted on this server. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
     default:

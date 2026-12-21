@@ -450,4 +450,6 @@ export const AR_PLATFORM: Record<string, string> = {
   "System health": "سلامة النظام",
   "What the server checks before you rely on it: the database and its role, storage, the audit log, file scanning and AI.": "ما يفحصه الخادم قبل أن تعتمد عليه: قاعدة البيانات ودورها، والتخزين، وسجل التدقيق، وفحص الملفات، والذكاء الاصطناعي.",
   "We couldn’t load the system health.": "تعذّر تحميل حالة سلامة النظام.",
+  "The virus scanner found malware in “{0}”, so it was not accepted. Don’t open the file; ask the sender for a clean copy.": "عثر فاحص الفيروسات على برمجية ضارة في «{0}»، لذا لم يُقبل الملف. لا تفتح الملف، واطلب من المرسل نسخة سليمة.",
+  "“{0}” couldn’t be checked for viruses right now, so it was not accepted. Try again in a few minutes; if it keeps happening, ask your administrator to check System health.": "تعذّر فحص «{0}» بحثًا عن الفيروسات الآن، لذا لم يُقبل. حاول مرة أخرى بعد دقائق، وإن تكرر ذلك فاطلب من المسؤول مراجعة سلامة النظام.",
 };

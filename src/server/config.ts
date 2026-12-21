@@ -31,7 +31,16 @@ export interface AppConfig {
   aiTimeoutMs: number;
   /** Secret for encrypting workspace AI keys at rest. Falls back to a key derived from SESSION_SECRET. */
   aiKeyEncryptionSecret?: string;
-  malwareScanner: 'builtin_heuristic' | 'clamav_icap';
+  /**
+   * builtin_heuristic: only the built-in file checks. clamd: the built-in checks and then ClamAV's clamd
+   * daemon, over TCP or a Unix socket. The old value "clamav_icap" is read as clamd.
+   */
+  malwareScanner: 'builtin_heuristic' | 'clamd';
+  clamdHost: string;
+  clamdPort: number;
+  /** Unix socket path; when set it is used instead of host and port. */
+  clamdSocket?: string;
+  clamdTimeoutMs: number;
 }
 
 const MIN_SECRET_LENGTH = 32;
@@ -140,6 +149,10 @@ export function getConfig(): AppConfig {
     aiModel: process.env.AI_MODEL || undefined,
     aiTimeoutMs: positiveInt(process.env.AI_TIMEOUT_MS, 60_000),
     aiKeyEncryptionSecret: process.env.AI_KEY_ENCRYPTION_SECRET || undefined,
-    malwareScanner: process.env.MALWARE_SCANNER === 'clamav_icap' ? 'clamav_icap' : 'builtin_heuristic',
+    malwareScanner: process.env.MALWARE_SCANNER === 'clamd' || process.env.MALWARE_SCANNER === 'clamav_icap' ? 'clamd' : 'builtin_heuristic',
+    clamdHost: process.env.CLAMD_HOST || 'clamav',
+    clamdPort: positiveInt(process.env.CLAMD_PORT, 3310),
+    clamdSocket: process.env.CLAMD_SOCKET || undefined,
+    clamdTimeoutMs: positiveInt(process.env.CLAMD_TIMEOUT_MS, 60_000),
   };
 }

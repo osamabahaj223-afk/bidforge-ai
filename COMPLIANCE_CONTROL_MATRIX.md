@@ -15,7 +15,7 @@ gap is stated. **Not implemented** = no code. **Owner decision** = needs a value
 | Tenant isolation | Query scoping; RLS in `migrations/postgres/0005_security_hardening.sql`; RLS test on PostgreSQL | Implemented | Identity tables exempt by design | Same as above; data segregation |
 | Session management and revocation | `session_version`, lockout, rate limits; `tests/security/hardening.test.ts` | Implemented | Rate limits in memory per instance | Authentication topics |
 | Audit trail integrity | `src/server/services/audit.ts`; append-only grant; `npm run audit:verify` | Implemented | No external write-once copy; DB admin can rewrite | Logging and monitoring topics |
-| Secure file intake | `src/server/security/file-guard.ts`, `upload.ts`, `logo-guard.ts` | Partial | Heuristic checks only; no antivirus engine; no sandboxed parsing | Malware protection topics |
+| Secure file intake | `src/server/security/file-guard.ts`, `upload.ts`, `logo-guard.ts` | Partial | Built-in checks plus ClamAV when `MALWARE_SCANNER=clamd`; no sandboxed parsing | Malware protection topics |
 | Deterministic commercial calculation | `src/server/services/estimator.ts`; unit tests | Implemented | Tax profile values need finance sign-off | Not a security framework item; financial control |
 | Approval workflow and separation of duties | `approvals` route; export gate; tests | Implemented | Stages are fixed at four | Change approval / segregation of duties topics |
 | Grounded drafting | `src/server/services/grounding.ts`; tests | Implemented | Does not verify that evidence supports the claim | AI governance (internal policy) |
