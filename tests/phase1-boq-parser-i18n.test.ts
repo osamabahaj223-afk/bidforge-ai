@@ -118,7 +118,7 @@ describe('Phase 1: Structural Document Intelligence, Normalized BOQ, XLSX Export
       customerName: 'Saudi Telecom Co',
       opportunityCode: 'OPP-2026-01',
       currency: 'SAR',
-      vatPct: 15,
+      vatPct: '15',
       includeInternalCosting: false,
       items: [
         {

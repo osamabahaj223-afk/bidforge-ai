@@ -8,8 +8,6 @@
   or one that changed after their last review, and the collaboration workspace says which proposal needs
   another review. Resource detection no longer treats "storage" or "switch" as items to price, and
   requirements a person marked compliant, an exception or not applicable no longer count as unanswered.
-
-### Changed
 - Investor pitch deck: the hiring plan now shows each hire's full employer cost, with medical insurance,
   family insurance (spouse SAR 5,000 and SAR 2,500 a child a year), iqama renewal and work permit fees for
   expat hires (SAR 10,350 a year), GOSI by nationality and end-of-service pay, in place of a flat 20%. An HR

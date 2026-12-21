@@ -9,6 +9,7 @@ import { AgentRiskList, ClarificationsView, ComplianceMatrixView, ReviewGapsSumm
 import { BidDetailsCard, BidIntelligencePanel } from './bid/BidIntelligencePanel';
 import { PipelinePanel } from './bid/PipelinePanel';
 import { CollaborationWorkspace } from './bid/CollaborationWorkspace';
+import { CommercialModelPanel } from './bid/CommercialModelPanel';
 import { usePipeline } from './bid/usePipeline';
 import { DraftingTab } from './bid/DraftingTab';
 import { EnvelopeOverview, EnvelopePanel } from './bid/EnvelopePanel';
@@ -136,7 +137,10 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
             </div>
           </StepPanel>
           <StepPanel ws={ws} stepKey="estimate">
-            <EstimateTab ws={ws} />
+            <div className="space-y-6">
+              <EstimateTab ws={ws} />
+              <CommercialModelPanel bidId={bid.id} canEdit={ws.can.estimate} />
+            </div>
           </StepPanel>
           <StepPanel ws={ws} stepKey="commercial">
             <div className="space-y-6">

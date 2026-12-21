@@ -4,6 +4,30 @@ import { tenantDb } from '@/server/db';
 import { recordAuditEvent } from '@/server/services/audit';
 import { getLatestNormalizedBoq } from '@/server/services/boq';
 import { generateBoqWorkbookBuffer } from '@/server/services/exporter-xlsx';
+import { buildCommercialModelView } from '@/server/services/commercial-model';
+import type { DatabaseAdapter } from '@/server/db/adapter';
+
+/**
+ * VAT for the workbook comes from the workspace tax profile, the same record the estimate uses, never
+ * a fixed number. Not confirmed until the profile version is approved; no rate at all when VAT is off
+ * or no profile exists.
+ */
+async function vatFromTaxProfile(db: DatabaseAdapter, tenantId: string): Promise<{ pct: string | null; confirmed: boolean }> {
+  const row = await db.queryOne<{ tax_profile_json: string; review_status: string }>(
+    `SELECT tax_profile_json, review_status FROM rule_versions WHERE tenant_id = ? ORDER BY version_number DESC LIMIT 1`,
+    [tenantId]
+  );
+  if (!row) return { pct: null, confirmed: false };
+  let raw: { vatEnabled?: unknown; vatRatePct?: unknown; requiresConfirmation?: unknown } = {};
+  try {
+    raw = typeof row.tax_profile_json === 'string' ? JSON.parse(row.tax_profile_json) : row.tax_profile_json;
+  } catch {
+    return { pct: null, confirmed: false };
+  }
+  const rate = String(raw.vatRatePct ?? '');
+  if (!raw.vatEnabled || !/^\d{1,3}(\.\d{1,4})?$/.test(rate)) return { pct: null, confirmed: false };
+  return { pct: rate, confirmed: row.review_status === 'approved' && !raw.requiresConfirmation };
+}
 
 export async function GET(
   request: NextRequest,
@@ -49,15 +73,21 @@ export async function GET(
   const { items } = await getLatestNormalizedBoq(db, auth.session.tenantId, bidId);
   const rtl = request.nextUrl.searchParams.get('lang') === 'ar' || bid.response_language === 'ar';
 
+  const vat = await vatFromTaxProfile(db, auth.session.tenantId);
+  // Manpower and the payment schedule carry prices, so they go only to roles that may see them.
+  const commercial = canSeeInternal ? await buildCommercialModelView(db, auth.session.tenantId, bidId) : null;
   const buffer = await generateBoqWorkbookBuffer({
     bidTitle: bid.title,
     customerName: bid.customer_name,
     opportunityCode: bid.opportunity_code,
     currency: bid.currency || 'SAR',
-    vatPct: 15,
+    vatPct: vat.pct,
+    vatConfirmed: vat.confirmed,
     items,
     includeInternalCosting: wantsInternal && canSeeInternal,
     rtl,
+    manpower: commercial?.manpower ?? null,
+    schedule: commercial?.schedule ?? null,
   });
 
   await recordAuditEvent(db, {
