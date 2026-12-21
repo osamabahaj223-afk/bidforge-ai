@@ -2,6 +2,9 @@
 
 Date: 2026-12-21. Code audited: `master` at `4a0ccb1` (PRs 1 to 25 merged).
 Asked for by the owner's master development prompt (Part 1 and Part 20, deliverables A to J).
+The owner's additional instructions of the same day (configuration, contract types, company roles,
+collaborative agents, languages) are planned in `2026-12-21-configuration-and-collaboration-plan.md`,
+which updates phases 3 and 4 below.
 
 How this was done: every source module under `src/`, the 17 migrations and the 36 test files were read.
 The SQLite suite and the type check were run on this commit:
