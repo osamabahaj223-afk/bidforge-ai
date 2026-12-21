@@ -8,7 +8,7 @@ import { randomId, sha256Hex } from '@/server/security/crypto';
 import { inspectUploadedFile } from '@/server/security/file-guard';
 import { readCappedFormData } from '@/server/security/upload';
 import { recordAuditEvent } from '@/server/services/audit';
-import { dwgConverterBinary } from '@/server/services/cad-dwg';
+import { dwgReaderAvailable } from '@/server/services/cad-dwg';
 
 export async function POST(
   request: NextRequest,
@@ -68,7 +68,7 @@ export async function POST(
 
   // DWG is read only where the server has the optional converter; otherwise say so up front
   // instead of storing a file that cannot be read.
-  if (guard.extension === '.dwg' && !(await dwgConverterBinary())) {
+  if (guard.extension === '.dwg' && !(await dwgReaderAvailable())) {
     await recordAuditEvent(db, {
       tenantId: auth.session.tenantId,
       actorId: auth.session.userId,
@@ -79,7 +79,7 @@ export async function POST(
     });
     return NextResponse.json(
       {
-        error: 'This server cannot read DWG files yet. In AutoCAD, save the drawing as DXF or plot it to PDF, then upload that copy.',
+        error: 'This server cannot read DWG files right now. In AutoCAD, save the drawing as DXF or plot it to PDF, then upload that copy.',
         code: 'dwg_reader_unavailable',
         scanStatus: 'clean',
       },

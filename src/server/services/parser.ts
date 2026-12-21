@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import ExcelJS from 'exceljs';
 import { getConfig } from '../config';
 import { readDxf, type DxfSummary } from './cad-dxf';
-import { convertDwgWithLibreDwg, type DwgConverter } from './cad-dwg';
+import { convertDwg, type DwgConverter } from './cad-dwg';
 import { createConfiguredOcrAdapter, type OcrAdapter, type OcrPageResult } from './ocr';
 import {
   assessTextQuality,
@@ -95,7 +95,7 @@ export type ParseExtension =
   | '.dwg';
 
 export interface ParseOptions {
-  /** Converts DWG to DXF. Defaults to LibreDWG when the server has it switched on. */
+  /** Converts DWG to DXF. Defaults to the LibreDWG reader the server has switched on (DWG_READER). */
   dwgConverter?: DwgConverter;
 }
 
@@ -268,7 +268,7 @@ export async function parseDocumentBuffer(
   if (extension === '.dxf') return cadResult(buffer, 'dxf');
 
   if (extension === '.dwg') {
-    const convert = options.dwgConverter ?? convertDwgWithLibreDwg;
+    const convert = options.dwgConverter ?? convertDwg;
     return cadResult(await convert(buffer), 'dwg');
   }
 

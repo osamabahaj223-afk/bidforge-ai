@@ -73,10 +73,32 @@ services:
       AI_ENDPOINT_URL: ${AI_ENDPOINT_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_API_KEY: ${AI_API_KEY:-}
+      # DWG uploads: DWG_READER=spool docker compose --profile dwg up --build
+      DWG_READER: ${DWG_READER:-off}
+      DWG_SPOOL_DIR: /data/dwg-spool
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
       - storage:/data/storage
+      - dwgspool:/data/dwg-spool
+
+  # Optional DWG converter (LibreDWG, GPL-3.0), no network. See deploy/docker-compose.yml.
+  dwg-converter:
+    profiles: ["dwg"]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: dwg-converter
+    network_mode: none
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    pids_limit: 64
+    tmpfs:
+      - /tmp
+    volumes:
+      - dwgspool:/spool
 
   # Throwaway PostgreSQL used only by the test suite (data lives in RAM).
   testdb:
@@ -115,5 +137,6 @@ services:
 volumes:
   pgdata:
   storage:
+  dwgspool:
   tools_node_modules:
   tools_next:
