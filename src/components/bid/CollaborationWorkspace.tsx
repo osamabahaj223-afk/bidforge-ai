@@ -58,6 +58,7 @@ interface View {
   agents: Record<AgentKey, { status: Status; open: number }>;
   openCritical: number;
   lastReviewAt: string | null;
+  reviewCurrent: { technical: boolean; commercial: boolean };
 }
 
 const OPEN: ReadonlySet<Status> = new Set(['reviewing', 'discussion_required', 'awaiting_agent', 'user_input_required', 'revision_required', 'validating', 'blocked']);
@@ -330,6 +331,26 @@ export function CollaborationWorkspace({ bidId, canRun, canTalk }: { bidId: stri
             </div>
           ))}
         </div>
+      )}
+
+      {view && (
+        <p
+          className={
+            view.reviewCurrent.technical && view.reviewCurrent.commercial
+              ? 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-950'
+              : 'rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-950'
+          }
+        >
+          {!view.lastReviewAt
+            ? tr('Final export needs the agents’ review. Run it once the proposal content is ready.')
+            : view.reviewCurrent.technical && view.reviewCurrent.commercial
+              ? tr('The agents reviewed both proposals as they are now.')
+              : !view.reviewCurrent.technical && !view.reviewCurrent.commercial
+                ? tr('Both proposals changed after the last review. Run it again before final export.')
+                : !view.reviewCurrent.technical
+                  ? tr('The technical proposal changed after the last review. Run it again before final export.')
+                  : tr('The commercial proposal changed after the last review. Run it again before final export.')}
+        </p>
       )}
 
       {view && view.lastReviewAt && (

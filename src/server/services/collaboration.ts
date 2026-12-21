@@ -5,6 +5,7 @@ import { inspectTechnicalPriceLeakage } from './leakage-guard';
 import { listParties } from './project-configuration';
 import { loadBidFrameworks } from './regulatory-frameworks';
 import { sourceById } from '@/lib/regulatory/registry';
+import { computeBidContentHash } from './versioning';
 import {
   DECISION_TRIGGERS,
   OPEN_STATUSES,
@@ -100,6 +101,8 @@ export interface CollaborationView {
   agents: Record<AgentKey, { status: AgentStatus; open: number }>;
   openCritical: number;
   lastReviewAt: string | null;
+  /** Whether the latest review saw each document as it is now. */
+  reviewCurrent: { technical: boolean; commercial: boolean };
 }
 
 function parse<T>(raw: string | null | undefined, fallback: T): T {
@@ -131,8 +134,9 @@ export async function loadCollaborationSnapshot(db: DatabaseAdapter, tenantId: s
     text: string;
     response_text: string | null;
     stale: unknown;
+    review_status: string | null;
   }>(
-    `SELECT stable_code, trace_code, requirement_type, responsible_agent, mandatory, text, response_text, stale
+    `SELECT stable_code, trace_code, requirement_type, responsible_agent, mandatory, text, response_text, stale, review_status
      FROM extracted_requirements WHERE tenant_id = ? AND bid_id = ? ORDER BY stable_code`,
     [tenantId, bidId]
   );
@@ -172,6 +176,7 @@ export async function loadCollaborationSnapshot(db: DatabaseAdapter, tenantId: s
       mandatory: isTrue(r.mandatory),
       text: r.text,
       response: r.response_text ?? '',
+      status: r.review_status ?? undefined,
     })),
     technicalSections: sections.map((s) => ({ title: s.title, text: s.content ?? '' })),
     estimate: estimate
@@ -293,6 +298,16 @@ export async function runCollaborationReview(params: {
       summary.closed += 1;
     }
   }, tenantId);
+
+  // The export gate needs a review of the content as it is now (owner's decision, 2026-12-21).
+  const [technicalHash, commercialHash] = await Promise.all([
+    computeBidContentHash(db, tenantId, bidId, 'technical'),
+    computeBidContentHash(db, tenantId, bidId, 'commercial'),
+  ]);
+  await db.execute(
+    `INSERT INTO bid_collab_reviews (id, tenant_id, bid_id, technical_hash, commercial_hash, summary_json, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [randomId('crev'), tenantId, bidId, technicalHash, commercialHash, JSON.stringify(summary), actorId, now]
+  );
 
   await recordAuditEvent(db, {
     tenantId,
@@ -451,16 +466,43 @@ export async function loadCollaborationView(db: DatabaseAdapter, tenantId: strin
     const status = AGENT_PRIORITY.find((s) => owned.some((v) => v.status === s)) ?? (mine.length > 0 ? 'awaiting_agent' : 'agreed');
     agents[k] = { status: status as AgentStatus, open: mine.length };
   }
-  const last = await db.queryOne<{ created_at: string }>(
-    `SELECT created_at FROM audit_events WHERE tenant_id = ? AND resource_id = ? AND event_type = 'bid.collaboration_reviewed' ORDER BY created_at DESC LIMIT 1`,
-    [tenantId, bidId]
-  );
+  const last = await latestReview(db, tenantId, bidId);
+  const reviewCurrent = last
+    ? {
+        technical: last.technical_hash === (await computeBidContentHash(db, tenantId, bidId, 'technical')),
+        commercial: last.commercial_hash === (await computeBidContentHash(db, tenantId, bidId, 'commercial')),
+      }
+    : { technical: false, commercial: false };
   return {
     topics: views,
     agents,
     openCritical: views.filter((v) => v.severity === 'critical' && OPEN_STATUSES.has(v.status)).length,
     lastReviewAt: last ? String(last.created_at) : null,
+    reviewCurrent,
   };
+}
+
+async function latestReview(db: DatabaseAdapter, tenantId: string, bidId: string) {
+  return db.queryOne<{ technical_hash: string; commercial_hash: string; created_at: string }>(
+    `SELECT technical_hash, commercial_hash, created_at FROM bid_collab_reviews WHERE tenant_id = ? AND bid_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [tenantId, bidId]
+  );
+}
+
+/**
+ * Whether the agents reviewed this document's live content. The caller passes the live hash it already
+ * computed, so the gate and the review compare the same thing.
+ */
+export async function agentReviewState(
+  db: DatabaseAdapter,
+  tenantId: string,
+  bidId: string,
+  documentType: 'technical' | 'commercial',
+  liveHash: string
+): Promise<'never' | 'outdated' | 'current'> {
+  const last = await latestReview(db, tenantId, bidId);
+  if (!last) return 'never';
+  return (documentType === 'commercial' ? last.commercial_hash : last.technical_hash) === liveHash ? 'current' : 'outdated';
 }
 
 /** Open critical topics, for the export and approval gate. */

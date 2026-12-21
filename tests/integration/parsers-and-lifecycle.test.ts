@@ -14,7 +14,7 @@ import { GET as getBidDetail } from '@/app/api/bids/[id]/route';
 import { inspectUploadedFile } from '@/server/security/file-guard';
 import { parseDocumentBuffer } from '@/server/services/parser';
 import { retrievePermittedKnowledge } from '@/server/services/orchestrator';
-import { buildAuthedRequest, confirmAllDraftMarkers, setupIsolatedTestEnv } from '../helpers/test-harness';
+import { buildAuthedRequest, confirmAllDraftMarkers, setupIsolatedTestEnv, runAgentReview } from '../helpers/test-harness';
 
 describe('Integration: Multi-Format Parsers, Re-upload Stale Marking, Knowledge ACLs & Margin Exception Gate', () => {
   let ctx: Awaited<ReturnType<typeof setupIsolatedTestEnv>>;
@@ -298,6 +298,8 @@ describe('Integration: Multi-Format Parsers, Re-upload Stale Marking, Knowledge 
     );
     expect(excRes.status).toBe(201);
 
+    // Final export needs the agents' review of the current content (owner's decision, 2026-12-21).
+    expect(await runAgentReview(ctx.db, 'bid_demo_riyadh_01')).toEqual([]);
     // Now final Commercial export succeeds
     const unlockedExport = await postExport(
       buildAuthedRequest({

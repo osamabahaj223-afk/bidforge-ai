@@ -309,4 +309,9 @@ export const AR_PLATFORM: Record<string, string> = {
   'No review yet': 'لم تُجرَ مراجعة بعد',
   'No condition needs the agents to talk right now.': 'لا توجد حالة تستدعي نقاش الوكلاء حاليًا.',
   'Run the review once the tender files, requirements and parties are in.': 'شغّل المراجعة بعد إضافة ملفات المنافسة والمتطلبات والأطراف.',
+  'Final export needs the agents’ review. Run it once the proposal content is ready.': 'يتطلب التصدير النهائي مراجعة الوكلاء. شغّلها عندما يكتمل محتوى العرض.',
+  'The agents reviewed both proposals as they are now.': 'راجع الوكلاء العرضين بصيغتهما الحالية.',
+  'Both proposals changed after the last review. Run it again before final export.': 'تغيّر العرضان بعد آخر مراجعة. شغّلها مجددًا قبل التصدير النهائي.',
+  'The technical proposal changed after the last review. Run it again before final export.': 'تغيّر العرض الفني بعد آخر مراجعة. شغّلها مجددًا قبل التصدير النهائي.',
+  'The commercial proposal changed after the last review. Run it again before final export.': 'تغيّر العرض المالي بعد آخر مراجعة. شغّلها مجددًا قبل التصدير النهائي.',
 };

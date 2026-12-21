@@ -29,6 +29,7 @@ import {
   confirmAllDraftMarkers,
   DEMO_PASSWORD,
   setupIsolatedTestEnv,
+  runAgentReview,
 } from '../helpers/test-harness';
 
 const TENANT = 'ten_demo_riyadh';
@@ -196,6 +197,8 @@ describe('Security hardening: auth, approvals, pricing integrity, grounding, pri
     let ver = await currentVersion('technical');
     for (const s of STAGES) expect((await approve(s.userId, s.stage, 'technical', ver)).status).toBe(201);
     const db = (await ensureDbReady()).forTenant(TENANT);
+    // The agents flag the architect named in the draft with no estimate yet; the owner decides it.
+    expect(await runAgentReview(ctx.db, BID, { overrideReason: 'Priced separately in the commercial envelope.' })).toEqual([]);
     expect((await evaluateExportGate({ db, tenantId: TENANT, bidId: BID, documentType: 'technical' })).canExportFinal).toBe(true);
 
     // 1. Content drifts with NO snapshot taken (simulates any path that forgets to snapshot):
@@ -212,7 +215,8 @@ describe('Security hardening: auth, approvals, pricing integrity, grounding, pri
     expect((await approve('usr_owner_a', 'bid_owner', 'technical', ver)).status).toBe(409);
     ver = await currentVersion('technical');
     for (const s of STAGES) expect((await approve(s.userId, s.stage, 'technical', ver)).status).toBe(201);
-    expect((await evaluateExportGate({ db, tenantId: TENANT, bidId: BID, documentType: 'technical' })).canExportFinal).toBe(true);
+    await runAgentReview(ctx.db, BID);
+    { const g = await evaluateExportGate({ db, tenantId: TENANT, bidId: BID, documentType: 'technical' }); expect(g.canExportFinal, g.reasons.join(' | ')).toBe(true); }
 
     // 2. Publishing a new version of the bid's template changes the exported layout.
     const tpl = await ctx.db.queryOne<{ layout_config_json: string }>(
