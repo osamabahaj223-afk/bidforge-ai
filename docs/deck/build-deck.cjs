@@ -420,25 +420,33 @@ pres.addSection({ title: 'Market and model' });
 // ------------------------------------------------------------------ 14b. Pricing (proposed yearly subscription)
 {
   const s = content('Market and model', 'Pricing', 'Yearly subscription, priced below global tools',
-    'Proposed prices (20 December 2026), not yet tested with customers. Benchmarks are what buyers pay for global RFP tools: Vendr buyer data for Loopio (median $22,786 a year, 231 purchases) and Responsive (median $14,750 a year, 133 purchases, updated February 2026); published plans for AutoRFP.ai ($899 to $1,299 a month) and Inventive AI (from $830 a month, billed yearly), as reported by Inventive AI. BidForge is priced under them to win Saudi mid-market teams, with Arabic, Etimad and Gulf rules as the difference. About 56 Professional customers would cover the planned monthly spend of about $56,000. Prices exclude 15% VAT.');
+    'Proposed prices (20 December 2026), not yet tested with customers. Benchmarks are what buyers pay for global RFP tools: Vendr buyer data for Loopio (median $22,786 a year, 231 purchases) and Responsive (median $14,750 a year, 133 purchases, updated February 2026); published plans for AutoRFP.ai ($899 to $1,299 a month) and Inventive AI (from $830 a month, billed yearly), as reported by Inventive AI. BidForge is priced under them to win Saudi mid-market teams, with Arabic, Etimad and Gulf rules as the difference. About 56 Professional customers would cover the planned monthly spend of about $56,000. Prices exclude 15% VAT. Founding customer offer for the first 10 customers: a free 30 to 60 day pilot, then about 40% off the first year, and Starter can be paid monthly at SAR 1,500. It lowers the risk of buying from a new company and produces the case studies investors will ask for.');
   const tiers = [
-    ['Starter', 'SAR 18,000', 'USD 4,800 a year', 'Small contractors and SMEs', ['3 users', 'Up to 5 bids a month', 'Saudi rules and pre-submission checklist', 'Arabic and English exports']],
+    ['Starter', 'SAR 18,000', 'USD 4,800 a year, or SAR 1,500 a month', 'Small contractors and SMEs', ['3 users', 'Up to 5 bids a month', 'Saudi rules and pre-submission checklist', 'Arabic and English exports']],
     ['Professional', 'SAR 45,000', 'USD 12,000 a year', 'Mid-size IT and engineering firms', ['10 users, unlimited bids', 'Six-step AI bid agent', 'All 7 Gulf buyers', 'Knowledge library and approvals']],
     ['Enterprise', 'From SAR 120,000', 'From USD 32,000 a year', 'Large bid teams and groups', ['Unlimited users', 'Single sign-on and audit exports', 'Saudi-hosted or private deployment', 'Dedicated support']],
   ];
   tiers.forEach(([name_, sar, usd, who, inc], i) => {
     const x = M + i * 4.1, hi = i === 1;
-    card(s, x, 1.85, 3.9, 3.75, hi ? TINT : CARD, hi ? HEX.accent1 : EDGE);
-    text(s, name_.toUpperCase(), { x: x + 0.3, y: 2.05, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: hi ? CYAN : BLUE, charSpacing: 3 });
-    text(s, sar, { x: x + 0.3, y: 2.4, w: 3.4, h: 0.55, fontSize: 26, bold: true });
-    text(s, usd, { x: x + 0.3, y: 2.98, w: 3.4, h: 0.3, fontSize: 13, color: MUTED });
-    text(s, who, { x: x + 0.3, y: 3.35, w: 3.4, h: 0.3, fontSize: 13, bold: true, color: hi ? CYAN : TXT });
-    bullets(s, inc, { x: x + 0.3, y: 3.8, w: 3.4, h: 1.7, fontSize: 13, color: TXT, paraSpaceAfter: 5 });
+    card(s, x, 1.75, 3.9, 3.2, hi ? TINT : CARD, hi ? HEX.accent1 : EDGE);
+    text(s, name_.toUpperCase(), { x: x + 0.3, y: 1.92, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: hi ? CYAN : BLUE, charSpacing: 3 });
+    text(s, sar, { x: x + 0.3, y: 2.22, w: 3.4, h: 0.5, fontSize: 25, bold: true });
+    text(s, usd, { x: x + 0.3, y: 2.74, w: 3.5, h: 0.3, fontSize: 12.5, color: MUTED });
+    text(s, who, { x: x + 0.3, y: 3.08, w: 3.4, h: 0.3, fontSize: 13, bold: true, color: hi ? CYAN : TXT });
+    bullets(s, inc, { x: x + 0.3, y: 3.48, w: 3.4, h: 1.4, fontSize: 12.5, color: TXT, paraSpaceAfter: 3 });
   });
-  card(s, M, 5.78, W - 2 * M, 0.62);
+  card(s, M, 5.08, W - 2 * M, 0.6, TINT, HEX.accent2);
+  text(s, 'FOUNDING CUSTOMER OFFER', { x: M + 0.3, y: 5.16, w: 2.9, h: 0.25, fontSize: 10.5, bold: true, color: CYAN, charSpacing: 2 });
+  text(s, 'First 10 customers', { x: M + 0.3, y: 5.39, w: 2.9, h: 0.25, fontSize: 11, color: MUTED });
+  [['Free pilot', '30 to 60 days'], ['40% off', 'the first year'], ['Pay monthly', 'Starter at SAR 1,500']].forEach(([h, b], i) => {
+    const x = 4.0 + i * 3.0;
+    text(s, h, { x, y: 5.15, w: 2.9, h: 0.28, fontSize: 14, bold: true, color: BLUE });
+    text(s, b, { x, y: 5.4, w: 2.9, h: 0.25, fontSize: 11.5, color: TXT });
+  });
+  card(s, M, 5.82, W - 2 * M, 0.55);
   text(s, 'WHAT BUYERS PAY TODAY', { x: M + 0.3, y: 5.97, w: 2.6, h: 0.3, fontSize: 10.5, bold: true, color: CYAN, charSpacing: 2 });
   text(s, 'Loopio about $22,800  ·  Responsive about $14,800  ·  AutoRFP.ai from about $10,800  ·  Inventive AI from about $10,000 (a year)', { x: 3.25, y: 5.97, w: 9.45, h: 0.3, fontSize: 12, color: TXT });
-  source(s, 'Proposed prices, excluding 15% VAT; to be tested with design partners. Benchmarks: Vendr buyer medians for Loopio and Responsive (2026); AutoRFP.ai and Inventive AI plans as reported by Inventive AI.', 6.55);
+  source(s, 'Proposed prices excluding 15% VAT, to test with design partners. Benchmarks: Vendr buyer medians (Loopio, Responsive, 2026); AutoRFP.ai and Inventive AI plans via Inventive AI.', 6.5);
 }
 
 // ------------------------------------------------------------------ 15. Go to market
@@ -506,38 +514,63 @@ pres.addSection({ title: 'Plan' });
 
 // ------------------------------------------------------------------ 18. The ask, 19. Team, 20. Hiring plan
 // Figures are the owner's chosen pre-seed estimate (20 December 2026): salaries from Levels.fyi and Payscale
-// Saudi medians, 20% employer on-costs, other costs estimated. Kept in one place so the three slides agree.
+// Saudi medians; employer costs worked out per hire below. Kept in one place so the three slides agree.
 const RAISE = {
-  amount: 'USD 1.1M', instrument: 'Pre-seed', runway: '18 months',
+  amount: 'USD 1.2M', instrument: 'Pre-seed', runway: '18 months',
   split: [
-    ['34%', 'Product and upgrades', 'Developers, designer, user testing, tools', '$377k'],
-    ['22%', 'Sales and pilots', 'Sales lead, bid specialist, travel, demos', '$249k'],
-    ['15%', 'Marketing', 'Marketing manager, ads, content, events', '$165k'],
-    ['11%', 'Saudi hosting and security', 'KSA hosting, PDPL review, advisor', '$117k'],
-    ['9%', 'Founder and running costs', 'Founder salary, setup, legal', '$102k'],
-    ['9%', 'Buffer', 'For delays and surprises', '$101k'],
+    ['31%', 'Product and upgrades', 'Developers, designer, user testing, tools', '$369k'],
+    ['21%', 'Sales and pilots', 'Sales lead, bid specialist, travel, demos', '$252k'],
+    ['14%', 'Marketing', 'Marketing manager, ads, content, events', '$168k'],
+    ['10%', 'Saudi hosting and security', 'KSA hosting, PDPL review, advisor', '$117k'],
+    ['15%', 'Founder, HR and fees', 'Founder, HR officer, visas, licences, audit', '$179k'],
+    ['9%', 'Buffer', 'For delays and surprises', '$108k'],
   ],
 };
-// [role, focus, monthly package SAR, on-cost factor]
+// Employer costs (estimates, 20 December 2026). Package = basic + housing (25% of basic) + transport (10%).
+// GOSI on basic + housing: Saudi new joiners 12.75% from July 2026, expats 2%. End of service: half a month a year.
+// Medical insurance per employee a year; spouse SAR 5,000 (owner's figure) and SAR 2,500 a child a year. Expats: iqama
+// SAR 650 a year, work permit licence SAR 100 a year and levy SAR 800 a month, SAR 10,350 a year in all
+// (dependents' levy not included).
+const COST = { housing: 0.25, transport: 0.10, gosiSaudi: 0.1275, gosiExpat: 0.02, gosiCap: 45000, medical: 3000, spouse: 5000, child: 2500, iqama: 650, permitLicence: 100, levy: 800 };
+// [role, focus, monthly package SAR, nationality (assumed), [spouse covered 1/0, children], full-time]
 const HIRES = [
-  ['Senior full-stack engineer', 'Etimad intake, SSO, OCR, the AI agent', 25000, 1.2],
-  ['Full-stack developer', 'Upgrades, Arabic screens, integrations', 17000, 1.2],
-  ['UX/UI designer', 'An easier, Arabic-first bid workspace', 12000, 1.2],
-  ['Marketing manager', 'Brand, content, events, leads', 13000, 1.2],
-  ['Sales and partnerships lead', 'Design partners, pilots to paid plans', 20000, 1.2],
-  ['Saudi bid and procurement specialist', 'Gulf rules, onboarding pilot users', 18000, 1.2],
-  ['Security and PDPL advisor (part-time)', 'PDPL and NCA review', 8000, 1.0],
+  ['Senior full-stack engineer', 'Etimad intake, SSO, OCR, the AI agent', 25000, 'Expat', [1, 2], true],
+  ['Full-stack developer', 'Upgrades, Arabic screens, integrations', 17000, 'Expat', [1, 2], true],
+  ['UX/UI designer', 'An easier, Arabic-first bid workspace', 12000, 'Expat', [1, 2], true],
+  ['Marketing manager', 'Brand, content, events, leads', 13000, 'Saudi', [1, 2], true],
+  ['Sales and partnerships lead', 'Design partners, pilots to paid plans', 20000, 'Saudi', [1, 2], true],
+  ['Saudi bid and procurement specialist', 'Gulf rules, onboarding pilot users', 18000, 'Saudi', [1, 2], true],
+  ['HR and people operations officer', 'Hiring, GOSI, Qiwa, payroll, onboarding', 11000, 'Saudi', [1, 2], true],
+  ['Security and PDPL advisor (part-time)', 'PDPL and NCA review', 8000, 'Contract', [0, 0], false],
 ];
-const FOUNDER = ['Founder', 'Product, raise and design partners', 15000, 1.2];
+const FOUNDER = ['Founder', 'Product, raise and design partners', 15000, 'Not set', [1, 2], true];
 const SAR_PER_USD = 3.75;
 const MONTHS = 18;
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
-const usdMonth = (h) => (h[2] * h[3]) / SAR_PER_USD;
+// Monthly employer cost in SAR, split into its parts.
+function costSAR(h) {
+  const [, , pkg, nat, [spouse, kids], ft] = h;
+  if (!ft) return { pkg, gosi: 0, eos: 0, insurance: 0, iqama: 0, total: pkg };
+  const basic = pkg / (1 + COST.housing + COST.transport);
+  const wage = Math.min(basic * (1 + COST.housing), COST.gosiCap);
+  const gosi = wage * (nat === 'Saudi' ? COST.gosiSaudi : nat === 'Expat' ? COST.gosiExpat : 0);
+  const eos = pkg / 24;
+  const insurance = (COST.medical + spouse * COST.spouse + kids * COST.child) / 12;
+  const iqama = nat === 'Expat' ? (COST.iqama + COST.permitLicence) / 12 + COST.levy : 0;
+  return { pkg, gosi, eos, insurance, iqama, total: pkg + gosi + eos + insurance + iqama };
+}
+const usdMonth = (h) => costSAR(h).total / SAR_PER_USD;
+// Other costs over the runway in USD (estimates): hosting 54k, PDPL and NCA review 25k, upgrades 30k, tools 36k,
+// marketing spend 90k, pilots 30k, company formation and legal 16k; plus fees: visas and recruitment for the 3 expat
+// hires (SAR 8,000 each, 6.4k), government fees such as CR confirmation, Qiwa, Muqeem and Balady (SAR 6,000 a year,
+// 2.4k) and audit, bookkeeping and Zakat filing (SAR 18,000 a year, 7.2k). Plus a 10% buffer on everything.
+const OTHER_USD = 297000;
+const BUFFER = 0.10;
 
 pres.addSection({ title: 'The ask' });
 {
   const s = content('The ask', 'The ask', `${RAISE.instrument}: ${RAISE.amount} for ${RAISE.runway}`,
-    'Pre-seed estimate built on 20 December 2026 from Saudi salary medians (Levels.fyi, Payscale) with 20% employer on-costs (GOSI, medical insurance, end-of-service). Hosting, marketing spend, legal and upgrade budgets are estimates. Recent Saudi pre-seed rounds were mostly about USD 1M to 1.4M. Tie each amount to the milestones on the right; these are targets, not commitments.');
+    'Pre-seed estimate built on 20 December 2026 from Saudi salary medians (Levels.fyi, Payscale) plus each hire\'s full employer cost: GOSI, end-of-service pay, medical and family insurance, and iqama and work permit fees for expat hires. Company fees (visas, CR, Qiwa, Muqeem, Balady, audit), hosting, marketing spend, legal and upgrade budgets are estimates. Before rounding the total is about USD 1.19M. Possible savings from the levy waiver, Estrdad refunds and HRDF wage support are not counted. Recent Saudi pre-seed rounds were mostly about USD 1M to 1.4M. Tie each amount to the milestones on the right; these are targets, not commitments.');
   card(s, M, 1.95, 4.0, 4.5, TINT, HEX.accent1);
   text(s, 'RAISING', { x: M + 0.3, y: 2.2, w: 3.4, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
   text(s, RAISE.amount, { x: M + 0.3, y: 2.55, w: 3.5, h: 0.8, fontSize: 40, bold: true });
@@ -564,8 +597,8 @@ pres.addSection({ title: 'The ask' });
   });
 }
 {
-  const s = content('The ask', 'Team', 'Founder-led, building a team of eight',
-    'The founder built the product. The pre-seed funds seven planned hires; they are plans, not people on payroll. Owner to add the founder line: name, one line of background, why this problem.');
+  const s = content('The ask', 'Team', 'Founder-led, building a team of nine',
+    'The founder built the product. The pre-seed funds eight planned hires; they are plans, not people on payroll. Owner to add the founder line: name, one line of background, why this problem.');
   card(s, M, 1.95, 3.6, 4.65, TINT, HEX.accent1);
   text(s, 'TODAY', { x: M + 0.3, y: 2.2, w: 3.0, h: 0.3, fontSize: 11, bold: true, color: CYAN, charSpacing: 3 });
   text(s, 'Founder', { x: M + 0.3, y: 2.6, w: 3.0, h: 0.5, fontSize: 24, bold: true });
@@ -582,21 +615,21 @@ pres.addSection({ title: 'The ask' });
   });
 }
 {
-  const s = content('The ask', 'Hiring plan', 'Packages and cost over 18 months',
-    'Monthly package is the total Saudi package (basic, housing and transport). Cost adds 20% employer on-costs for GOSI, medical insurance and end-of-service pay; the part-time advisor is a flat fee. USD at the fixed rate of 3.75 SAR. Salaries from Levels.fyi and Payscale Saudi medians read on 20 December 2026; adjust to real offers.');
-  const head = ['Role', 'Focus', 'Package / month (SAR)', 'Cost / month (USD)', `${MONTHS} months (USD)`];
-  const rows = [...HIRES, FOUNDER].map((h) => [h[0], h[1], fmt(h[2]), fmt(usdMonth(h)), fmt(usdMonth(h) * MONTHS)]);
+  const s = content('The ask', 'Hiring plan', 'Packages and full cost over 18 months',
+    'Package is the full monthly Saudi package (basic, housing and transport). Insurance is medical cover for the employee (SAR 3,000 a year, Category B estimate) plus family cover for a spouse (SAR 5,000 a year) and two children (SAR 2,500 each). Iqama is for expat hires: iqama SAR 650 a year, work permit licence SAR 100 a year and work permit levy SAR 800 a month, SAR 10,350 a year in all; the SAR 400 a month dependents levy is left to the employee and not included. Cost also adds GOSI (Saudi new joiners 12.75%, expats 2%, on basic plus housing) and end-of-service pay (half a month a year). Nationalities are planning assumptions; the founder line has no GOSI or iqama until set. USD at the fixed rate of 3.75 SAR. Estimates read on 20 December 2026; adjust to real offers and insurer quotes. Possible savings not counted: the HRSD expat levy waiver for firms of 9 or fewer with a Saudi owner working in the business (2 to 4 expats, extended in February 2024 for 3 years), Monsha\'at Estrdad refunds of government fees and up to 80% of expat levies for firms started in 2024 to 2026 (register by the end of 2026), and HRDF support of about 30% of a Saudi hire\'s wage between SAR 4,000 and 15,000 for up to 24 months.');
+  const head = ['Role', 'Hire', 'Package (SAR)', 'Insurance + family (SAR)', 'Iqama + permit (SAR)', 'Cost / month (USD)', `${MONTHS} months (USD)`];
   const all = [...HIRES, FOUNDER];
+  const rows = all.map((h) => { const c = costSAR(h); return [h[0], h[3], fmt(c.pkg), c.insurance ? fmt(c.insurance) : '-', c.iqama ? fmt(c.iqama) : '-', fmt(usdMonth(h)), fmt(usdMonth(h) * MONTHS)]; });
+  const sum = (f) => all.reduce((a, h) => a + f(costSAR(h)), 0);
   const totM = all.reduce((a, h) => a + usdMonth(h), 0);
-  const totS = all.reduce((a, h) => a + h[2], 0);
-  rows.push(['Total team', `${all.length} people`, fmt(totS), fmt(totM), fmt(totM * MONTHS)]);
+  rows.push(['Total team', `${all.length} people`, fmt(sum((c) => c.pkg)), fmt(sum((c) => c.insurance)), fmt(sum((c) => c.iqama)), fmt(totM), fmt(totM * MONTHS)]);
   const last = rows.length - 1;
-  const tbl = [head.map((h, i) => ({ text: h, options: { bold: true, color: HEX.lt1, fill: { color: HEX.accent1 }, fontSize: 12, align: i > 1 ? 'right' : 'left' } }))].concat(
-    rows.map((r, k) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || k === last, color: i === 0 || k === last ? HEX.dk1 : HEX.dk2, fill: { color: k === last ? HEX.accent6 : HEX.lt2 }, fontSize: 12, align: i > 1 ? 'right' : 'left' } })))
+  const tbl = [head.map((h, i) => ({ text: h, options: { bold: true, color: HEX.lt1, fill: { color: HEX.accent1 }, fontSize: 11.5, align: i > 1 ? 'right' : 'left' } }))].concat(
+    rows.map((r, k) => r.map((c, i) => ({ text: c, options: { bold: i === 0 || k === last, color: i === 0 || k === last ? HEX.dk1 : HEX.dk2, fill: { color: k === last ? HEX.accent6 : HEX.lt2 }, fontSize: 11.5, align: i > 1 ? 'right' : 'left' } })))
   );
-  s.addTable(tbl, { objectName: name('HiringPlan'), x: M, y: 1.85, w: W - 2 * M, colW: [3.4, 3.4, 2.15, 1.6, 1.58], rowH: 0.39, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.03, 0.12, 0.03, 0.12], valign: 'middle', fontFace: THEME.bodyFontFace });
-  text(s, 'Package is the full monthly Saudi package. Cost adds 20% for GOSI, medical insurance and end-of-service pay. The other USD 0.38M covers hosting, marketing spend, pilots, tools, legal and a buffer.', { x: M, y: 6.0, w: W - 2 * M, h: 0.45, fontSize: 12.5, color: MUTED });
-  source(s, 'Estimates, 20 December 2026. Salaries: Levels.fyi and Payscale Saudi Arabia medians. GOSI: PwC GCC social security update 2026. Not offers or commitments.', 6.6);
+  s.addTable(tbl, { objectName: name('HiringPlan'), x: M, y: 1.8, w: W - 2 * M, colW: [3.35, 0.95, 1.45, 1.75, 1.6, 1.5, 1.53], rowH: 0.35, border: { type: 'solid', color: HEX.accent3, pt: 0.75 }, margin: [0.02, 0.1, 0.03, 0.1], valign: 'middle', fontFace: THEME.bodyFontFace });
+  text(s, `Cost also adds GOSI and end-of-service pay. Insurance covers each hire, a spouse and two children; iqama (SAR 10,350 a year) applies to expat hires. The other USD ${(((totM * MONTHS + OTHER_USD) * (1 + BUFFER) - totM * MONTHS) / 1e6).toFixed(2)}M covers hosting, marketing, pilots, tools, visas, company fees, legal and a buffer. Possible savings not counted: small-firm levy waiver, Monsha\'at Estrdad refunds, HRDF wage support.`, { x: M, y: 5.92, w: W - 2 * M, h: 0.55, fontSize: 11.5, color: MUTED });
+  source(s, 'Estimates, 20 December 2026. Salaries: Levels.fyi, Payscale. GOSI: Social Insurance Law rates per PaySpace and AAP Tax Law. Insurance: market ranges for Category B cover. Iqama and levy: published 2026 fee guides.', 6.55);
 }
 
 // ------------------------------------------------------------------ 21. Close
