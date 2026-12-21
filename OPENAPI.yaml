@@ -931,6 +931,49 @@ paths:
         '201': { description: '`{ report }`' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/collaboration:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Agent collaboration workspace
+      description: Topics with their status, severity, agents, evidence and exchange; each agent's status; open critical topics; last review time.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ topics, agents, openCritical, lastReviewAt }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Drafting]
+      summary: Run the Master Bid Controller's review
+      description: |
+        Opens topics for new conditions, refreshes topics whose evidence changed, closes topics whose condition is
+        gone, and counts one exchange on unchanged open topics (after three, the topic goes to the person; critical
+        ones become Blocked). No model is used. Audited as `bid.collaboration_reviewed`.
+      x-permission: bid:write
+      responses:
+        '200': { description: '`{ summary: { opened, updated, closed, escalated, unchanged }, topics, agents, openCritical, lastReviewAt }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/collaboration/topics/{topicId}:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+      - { name: topicId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Drafting]
+      summary: Take part in a topic
+      description: |
+        Body is one of `{ action: 'answer' | 'instruct', text }`, `{ action: 'accept_position', agent, reason? }`,
+        `{ action: 'override' | 'accept_deviation', reason }` (reason at least 3 characters) or `{ action: 'reopen' }`.
+        Answer and instruct need bid, drafting or estimate rights; the others need bid:write. Answers are validated on
+        the next review. Audited as `bid.collaboration_decision`.
+      x-permission: bid:read plus the rights above
+      responses:
+        '200': { description: 'The updated workspace' }
+        '400': { description: 'Invalid action, or the agent is not part of the topic' }
+        '403': { description: 'Not allowed for this role' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`topic_closed` or `topic_open`' }
   /api/bids/{id}/frameworks:
     parameters:
       - $ref: '#/components/parameters/BidId'
