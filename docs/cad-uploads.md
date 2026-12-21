@@ -52,27 +52,73 @@ manual review.
 
 ## AutoCAD DWG
 
-DWG is a closed, complex binary format. It is read only when the server operator installs
-[LibreDWG](https://www.gnu.org/software/libredwg/) and sets `DWG_READER=libredwg` (and, if needed,
-`DWG2DXF_BIN`). BidForge AI then converts the DWG to DXF with `dwg2dxf` in a private temp folder
-(no shell, fixed arguments, two-minute limit) and reads the DXF as above.
+DWG is a closed, complex binary format. BidForge AI reads it by converting it to DXF with
+[LibreDWG](https://www.gnu.org/software/libredwg/)'s `dwg2dxf` and then reading the DXF as above.
+The owner chose on 2026-12-21 to switch this on (Q-024).
 
-It is **off by default** and not in the production image, for two reasons the owner decides on
-(`docs/open-questions.md` Q-024):
+### How it runs
 
-- **Licence.** LibreDWG is GPL-3.0. It runs as a separate program and is not linked into
-  BidForge AI, but shipping it inside a product image brings GPL duties for that program (offer
-  its source, keep its licence).
-- **Safety.** LibreDWG parses untrusted binary files in C, and its support for the newest DWG
-  versions is not complete. If it is switched on, it should run in a separate, locked-down
-  container.
+LibreDWG runs in its own container, `dwg-converter` (target `dwg-converter` in
+`deploy/Dockerfile`), never inside the web app:
+
+- **No network.** The container has `network_mode: none`: no interface but loopback, so a bug in
+  the converter cannot reach the internet, the database or the app.
+- **Locked down.** Read-only file system, all Linux capabilities dropped, `no-new-privileges`,
+  non-root user 1001, 2 GB memory and 64 processes for the container.
+- **Per-file limits** (`deploy/dwg-converter/convert-loop.sh`): 120 seconds, 1.5 GB of memory,
+  200 MB of output, 64 open files and no core dumps for each drawing. A drawing that breaks a limit
+  is reported as unreadable and the upload shows a message asking for a DXF or PDF export.
+- **One shared folder.** The app and the converter share only the `dwgspool` volume. The app writes
+  `in/<id>.dwg`, the converter writes `out/<id>.dxf` or `out/<id>.err`, and both delete the files
+  as soon as the result is read (anything left over is removed after 10 minutes). Drawing content
+  is never written to logs.
+- The app accepts DWG uploads only while the converter's heartbeat is fresh, so a stopped
+  converter gives a clear message instead of a stuck upload.
+
+### Switching it on or off
+
+```
+DWG_READER=spool docker compose -f deploy/docker-compose.yml --profile dwg up -d --build
+```
+
+For local use, the same with `compose.yaml`. `DWG_READER=off` (the default) switches DWG uploads
+off again; nothing else changes. `DWG_READER=libredwg` runs `dwg2dxf` inside the app container and
+is for development only (no network or memory isolation).
+
+### What the GPL means here
+
+LibreDWG is licensed under the GNU General Public License version 3 or later.
+
+- **BidForge AI's own code stays yours.** The converter is a separate program in a separate
+  container. BidForge AI only writes a file and reads the converted file back; it does not link
+  LibreDWG, import it or share memory with it. Under the FSF's own reading of the GPL, programs
+  that communicate through files and run as separate processes are separate works, so the GPL
+  does not extend to BidForge AI. This is our reading, not legal advice: get it confirmed by a
+  lawyer before selling the product (`docs/open-questions.md` Q-025).
+- **Running it as a hosted service** (customers use BidForge AI in a browser) is not
+  "conveying" LibreDWG under GPL-3.0, so no source-sharing duty arises from that alone. (The GPL,
+  unlike the AGPL, has no network-use clause.)
+- **Giving the `dwg-converter` image to anyone else** (a customer who self-hosts, an on-premises
+  install, a published image) is conveying it. Then you must: keep LibreDWG's licence with it
+  (`/opt/libredwg/COPYING`, already in the image), provide its exact source code (the release
+  archive is in the image at `/opt/libredwg/source/`), and not add restrictions on the recipient's
+  GPL rights. Changes you make to LibreDWG itself would also have to be shared under the GPL.
+- **Never** copy LibreDWG code into BidForge AI or load it as a library in the app process; that
+  would make the combined program subject to the GPL.
+
+### Limits
+
+LibreDWG reads most DWG versions up to the AutoCAD 2018 format (AC1032); its support for the newest
+versions is not complete, so some drawings may convert with missing items or fail. Proxy objects
+from add-ons (Civil 3D, Plant 3D) are not read. When a drawing fails, export it to DXF or PDF from
+AutoCAD.
 
 The Open Design Alliance's free File Converter was not used: it is closed-source freeware under
 its own licence terms, which would need a separate review before use in a hosted product.
 
-When DWG reading is off, a DWG upload is refused with `dwg_reader_unavailable` and a message in
-English or Arabic. **Workaround:** in AutoCAD use Save As and pick DXF (any version), or plot the
-sheets to PDF, and upload that.
+The LibreDWG release archive is pinned by its SHA-256 in `deploy/Dockerfile` (`LIBREDWG_SHA256`).
+The value was recorded from the first download over HTTPS from ftp.gnu.org; it can be checked
+against the GNU signature file (`libredwg-<version>.tar.xz.sig`) with the GNU keyring.
 
 ## Images
 
