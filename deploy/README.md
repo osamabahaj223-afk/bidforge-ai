@@ -23,6 +23,11 @@ level depends on it. With a managed PostgreSQL service, create the same two role
 does this); `0005_security_hardening.sql` grants the runtime role its rights and must run after
 `bidforge_app` exists.
 
+With `DB_AUTO_MIGRATE=false` (the reference stack) the web process checks its own connection before it
+serves anything. It refuses to start, with the reason in the log, if its role is a superuser, has
+`BYPASSRLS`, owns any table with tenant data, or if Row-Level Security is off on such a table. There is no
+switch to turn this off. Admin → System health shows the same check.
+
 ## 2. Start the reference stack
 
 Provide the six required values from your secret store (the stack refuses to start without them):
@@ -55,11 +60,20 @@ Role passwords are set only when the data volume is first created. To change the
 - **Storage.** The `storage` volume holds uploads, logos and exports in plain files. Put it and `pgdata`
   on encrypted storage. There is no object-storage adapter.
 - **Backups.** None are configured. See `../RUNBOOKS/backup-restore.md`.
-- **More than one app instance.** Rate limits and login throttling are in memory per instance, and the
-  storage volume must be shared. Use a single instance, or add a rate-limiting gateway and shared storage.
+- **More than one app instance.** Rate limits and login throttling are kept in the database (migration
+  0024), so every instance shares them and a restart does not clear them. The storage volume must still
+  be shared between instances.
 - **Scheduling.** Run the retention purge on a schedule if you want retention enforced
   (`../DATA_RETENTION_AND_DELETION.md`).
-- **Monitoring.** Scrape `/api/health`; collect container stdout. Nothing else is built in.
+- **Monitoring.** Scrape `/api/health` (anonymous, says only ok or unavailable). Collect container stdout:
+  unhandled request errors are written as one JSON line each (`"event":"request.unhandled_error"`, with the
+  path, method, route and error digest; no bodies, headers, cookies or query strings, and email addresses
+  masked), so a log collector can alert on `"level":"error"`. Admins see the database, schema, runtime
+  role, storage, audit chain, file scanning and AI status in Admin → System health
+  (`/api/admin/system-health`).
+- **File scanning.** Uploads are checked by built-in rules (type, size, archive limits, active content).
+  No antivirus engine is connected: `MALWARE_SCANNER=clamav_icap` is read but not used yet, and System
+  health says so.
 - **First workspace and admin.** With demo mode off the database starts empty and there is no sign-up
   screen. Create the first workspace with the migration image (schema-owner role):
   `docker compose -f deploy/docker-compose.yml run --rm migrate npx tsx scripts/create-tenant.ts --name "Acme Systems" --slug acme --admin-email admin@acme.example --admin-name "A. Admin" --margin-floor 20`.

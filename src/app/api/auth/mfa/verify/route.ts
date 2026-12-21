@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: csrf.reason }, { status: 403 });
   }
 
-  const byAddress = checkRateLimit(`mfa:addr:${clientAddress(request)}`, 20, 60_000);
+  const byAddress = await checkRateLimit(`mfa:addr:${clientAddress(request)}`, 20, 60_000);
   if (!byAddress.allowed) {
     return NextResponse.json({ error: 'Too many verification attempts. Try again shortly.' }, { status: 429 });
   }

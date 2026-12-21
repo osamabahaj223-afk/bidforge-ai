@@ -323,6 +323,21 @@ paths:
         '503':
           description: Database unreachable or migrations pending
 
+  /api/admin/system-health:
+    get:
+      tags: [System]
+      summary: System health for administrators
+      description: |
+        Database reachability, pending migrations, whether the web process's database role is subject to
+        Row-Level Security, storage writability, the workspace's audit chain, what file scanning actually runs,
+        the AI provider type and demo mode. Each check is ok, warning or error with a plain-English detail; no
+        secret, URL or password is returned.
+      x-permission: admin:manage
+      responses:
+        '200': { description: '`{ status, checkedAt, checks: [{ key, status, detail }] }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/auth/login:
     post:
       tags: [Auth]
