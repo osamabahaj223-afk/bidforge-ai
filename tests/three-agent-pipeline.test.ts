@@ -384,7 +384,9 @@ describe('Pipeline with a connected model', () => {
   async function runReviewer() {
     const list = await (await pipelineGet(req(undefined, `${BASE}/pipeline`), params)).json();
     const model = list.models.find((m: { id: string }) => m.id !== 'rules');
-    expect(model).toEqual({ id: 'model:test-model', label: 'test-model (on your server)' });
+    expect(model).toEqual({ id: 'ai-keys', label: 'test-model (Your server)' });
+    // With no workspace key, every agent uses the model this server is set up with.
+    expect(list.agentModels.every((i: { source: string; providerLabel: string; model: string }) => i.source === 'server' && i.providerLabel === 'Your server' && i.model === 'test-model')).toBe(true);
     const run = (await (await pipelineStart(req({}, `${BASE}/pipeline`), params)).json()).run as PipelineRunView;
     const url = `${BASE}/pipeline/${run.id}/agents/compliance_reviewer`;
     const res = await agentPost(req({ action: 'run', model: model.id }, url), { params: Promise.resolve({ id: BID, runId: run.id, agent: 'compliance_reviewer' }) });
