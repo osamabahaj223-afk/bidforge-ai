@@ -12,7 +12,7 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 ARG DEBIAN_IMAGE=debian:bookworm-slim
 # LibreDWG release from the GNU project. The checksum pins the exact source archive.
 ARG LIBREDWG_VERSION=0.13.3
-ARG LIBREDWG_SHA256=0000000000000000000000000000000000000000000000000000000000000000
+ARG LIBREDWG_SHA256=83f1f6e78a744777a481ff4520e4cef3f8ac4b2c1c25671077ca12fe81e8816e
 
 # ---- dependencies (full set, needed to build) ----
 FROM ${NODE_IMAGE} AS deps

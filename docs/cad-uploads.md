@@ -117,7 +117,7 @@ The Open Design Alliance's free File Converter was not used: it is closed-source
 its own licence terms, which would need a separate review before use in a hosted product.
 
 The LibreDWG release archive is pinned by its SHA-256 in `deploy/Dockerfile` (`LIBREDWG_SHA256`).
-The value was recorded from the first download over HTTPS from ftp.gnu.org; it can be checked
+The value (LibreDWG 0.13.3) was recorded from the first download over HTTPS from ftp.gnu.org; it can be checked
 against the GNU signature file (`libredwg-<version>.tar.xz.sig`) with the GNU keyring.
 
 ## Images
