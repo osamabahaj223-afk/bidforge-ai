@@ -33,6 +33,7 @@ import { cx, formatDate } from '../ui/cx';
 import type { DocType, SectionRow } from './types';
 import { DOC_LABEL } from './types';
 import { GulfSectionsPanel } from './GulfSectionsPanel';
+import { ProposalStructurePanel } from './ProposalStructurePanel';
 import { BidContentsDialog } from './BidContentsDialog';
 import { ProposalBuilderPanel } from './ProposalBuilderPanel';
 import type { BidWorkspace } from './useBidWorkspace';
@@ -168,6 +169,7 @@ function SectionNav({
         </form>
       )}
       <GulfSectionsPanel ws={ws} sectionCount={ws.docSections.length} />
+      <ProposalStructurePanel ws={ws} sectionCount={ws.docSections.length} />
       <div className="mt-3">
         <BidContentsDialog bidId={ws.bidId} />
       </div>
