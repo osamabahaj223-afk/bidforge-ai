@@ -16,6 +16,7 @@ import type { BidWorkspace } from './useBidWorkspace';
 import { BidNoBidPanel } from './BidNoBidPanel';
 import { TenderIntelligenceReportCard } from './TenderIntelligenceReportCard';
 import { ProjectSetupPanel } from './ProjectSetupPanel';
+import { ApplicableRulesCard } from './ApplicableRulesCard';
 import { useI18n, type TrFunction } from '@/lib/i18n';
 
 const ACCEPT = ['.pdf', '.docx', '.xlsx', '.pptx', '.csv', '.txt', '.zip', '.png', '.jpg', '.jpeg', '.webp', '.dxf', '.dwg'];
@@ -413,6 +414,7 @@ export function IntakeTab({
           />
         </div>
         <ProjectSetupPanel bidId={ws.bid.id} canEdit={ws.can.editBid} />
+        <ApplicableRulesCard bidId={ws.bid.id} />
       </div>
     );
   }

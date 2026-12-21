@@ -931,6 +931,23 @@ paths:
         '201': { description: '`{ report }`' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/frameworks:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Legal frameworks and source versions that apply to the bid
+      description: |
+        Picks the framework (Saudi, international, or both kept apart) from the project setup, the
+        procurement law version from the tender's announcement date, and standards or client rules only
+        where the current tender files cite them (with file, page and excerpt). Each source says how far
+        it was checked. Warnings cover a tender across a law change, secondary-only sources, missing dates
+        and a missing jurisdiction. Reads only; nothing is stored.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ frameworks, dates, buyerIsGovernment, saudi, international, warnings }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/bids/{id}/configuration:
     parameters:
       - $ref: '#/components/parameters/BidId'
