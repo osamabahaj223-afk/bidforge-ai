@@ -62,7 +62,8 @@ export async function GET(
       [bidId, auth.session.tenantId]
     ),
     db.query<BoqSourceFileInput>(
-      `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, parse_error, ocr_used, source_type, classification, allowed_reuse, version_number, superseded_by, extracted_pages_json, created_at
+      `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, parse_error, ocr_used, source_type, classification, allowed_reuse, version_number, superseded_by, extracted_pages_json, created_at,
+              doc_class, doc_class_confidence, duplicate_of
        FROM source_files WHERE bid_id = ? AND tenant_id = ? ORDER BY created_at DESC`,
       [bidId, auth.session.tenantId]
     ),

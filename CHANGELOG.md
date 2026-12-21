@@ -7,6 +7,19 @@
   matrix, target architecture, data model plan, three-agent design, regulatory knowledge design, template and
   commercial engine plans, milestones and a prioritised backlog, with the new procurement law's dates checked
   against Umm Al-Qura.
+- Tender intelligence (phase 2 of the platform plan). Requirements now get a typed trace code (TR technical,
+  CR commercial, LG legal, AD administrative), the clause number the tender gives, the agent that owns the
+  answer, and fields for the interpretation and the bidder's evidence. Uploaded files get a suggested
+  document class (tender booklet, BOQ, specification, contract, addendum, clarification, drawing, forms,
+  company document) with its confidence. A new Tender intelligence report on the Documents step reads the
+  current files and shows 19 fields (title, reference, client, jurisdiction, industry, procurement type,
+  duration, scope, dates, platform, language, currency, evaluation method, envelopes, bonds, validity),
+  each with the file and page it came from, plus mandatory documents, eligibility, contract conditions,
+  risks and what is missing. Reports are kept as numbered versions. PowerPoint, CSV and tender ZIP files
+  can now be uploaded; every file inside a ZIP passes the same checks as a single upload. An identical file
+  re-uploaded under the same name is refused; a copy under another name is kept but its requirements are
+  not added twice. Tables read from Word, Excel, PowerPoint and CSV files are now kept with the file.
+  Migration 0019.
 - Several AI keys per workspace (up to 10), each with its own name, provider and model, on the AI dashboard.
   An admin chooses one key for all three agents, or a different key for each agent (or the built-in rules for
   one of them). The main key is also used for tender reading, drafting and the assistant. The dashboard shows
@@ -15,6 +28,10 @@
   model, provider and key name each agent used in a run. Keys stay encrypted and show only their last four
   characters. The AI dashboard icon now also shows in the header on phones. Migration 0017 moves an existing
   key over as the main key; `/api/ai/key` is replaced by `/api/ai/keys` and `/api/ai/agent-keys`.
+
+### Fixed
+- The BOQ reader no longer turns a negative value (credit or deduction) into a positive one; the cell is
+  left blank for a person to check. Arabic-Indic digits are read.
 
 ### Changed
 - Multi-agent mode: the three agents now work on the task at the same time and discuss it instead of taking

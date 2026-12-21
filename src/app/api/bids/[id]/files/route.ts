@@ -93,8 +93,30 @@ export async function POST(
   const removed = guard.removedActiveContent ?? [];
   const scanNote = removed.length > 0 ? JSON.stringify({ removed, originalSha256 }) : null;
 
-  const fileId = randomId('sf');
   const sha256Hash = sha256Hex(stored);
+
+  // The same content already in this bid (current versions only). Re-uploading an identical file
+  // under the same name changes nothing, so it is refused instead of creating a version whose
+  // requirements would replace identical ones. Under another name it is kept, linked to the first
+  // copy and not mined for requirements a second time.
+  const sameContent = await db.queryOne<{ id: string; original_name: string; version_number: number }>(
+    `SELECT id, original_name, version_number FROM source_files
+     WHERE tenant_id = ? AND bid_id = ? AND sha256_hash = ? AND superseded_by IS NULL AND duplicate_of IS NULL
+     ORDER BY created_at ASC LIMIT 1`,
+    [auth.session.tenantId, bidId, sha256Hash]
+  );
+  if (sameContent && sameContent.original_name === file.name) {
+    return NextResponse.json(
+      {
+        error: `This file is identical to version ${sameContent.version_number} of ${sameContent.original_name}, which is already uploaded.`,
+        code: 'duplicate_file',
+        duplicateOf: { id: sameContent.id, name: sameContent.original_name },
+      },
+      { status: 409 }
+    );
+  }
+
+  const fileId = randomId('sf');
   const cfg = getConfig();
   const storageKey = `${auth.session.tenantId}/sources/${fileId}${guard.extension}`;
   const fullPath = path.join(cfg.storageRoot, storageKey);
@@ -116,8 +138,8 @@ export async function POST(
   await db.transaction(async (tx) => {
     await tx.execute(
       `INSERT INTO source_files
-       (id, tenant_id, bid_id, original_name, storage_key, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, source_type, classification, allowed_reuse, uploader_id, version_number, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, tenant_id, bid_id, original_name, storage_key, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, source_type, classification, allowed_reuse, uploader_id, version_number, created_at, duplicate_of)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         fileId,
         auth.session.tenantId,
@@ -137,6 +159,7 @@ export async function POST(
         auth.session.userId,
         versionNumber,
         now,
+        sameContent?.id ?? null,
       ]
     );
 
@@ -166,18 +189,23 @@ export async function POST(
         ...(removed.length > 0 ? { removedActiveContent: removed, originalSha256 } : {}),
         versionNumber,
         supersededFileId: prior?.id ?? null,
+        duplicateOf: sameContent?.id ?? null,
       },
     });
   }, auth.session.tenantId);
 
   const created = await db.queryOne(
-    `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, version_number, created_at
+    `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, version_number, created_at, duplicate_of
      FROM source_files WHERE id = ? AND tenant_id = ?`,
     [fileId, auth.session.tenantId]
   );
 
   return NextResponse.json(
-    { file: created, sanitized: removed.length > 0 ? { removed } : null },
+    {
+      file: created,
+      sanitized: removed.length > 0 ? { removed } : null,
+      duplicateOf: sameContent ? { id: sameContent.id, name: sameContent.original_name } : null,
+    },
     { status: 201 }
   );
 }
