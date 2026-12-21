@@ -931,6 +931,29 @@ paths:
         '201': { description: '`{ report }`' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/commercial-model:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Commercial]
+      summary: Manpower costing and payment schedule
+      description: |
+        The latest saved model with its computed lines, totals, contract value and schedule, and payment terms read from
+        the tender's payment clauses for confirmation. Roles that may not see prices get roles, headcount, months and
+        milestone percentages only.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ currency, canSeePrices, version, model, manpower, contractValue, schedule, detected }`' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Commercial]
+      summary: Save a new commercial model version
+      description: Body `{ model: { manpower, paymentTerms, contractValueSource, manualContractValue }, changeNote }`. A save that changes nothing keeps the version. Withdraws commercial approvals. Audited as `bid.commercial_model_saved` without figures.
+      x-permission: estimate:write
+      responses:
+        '200': { description: 'The saved model and its computed view' }
+        '400': { description: 'Invalid model or duplicate role id' }
+        '403': { description: 'Role may not edit estimates' }
   /api/bids/{id}/collaboration:
     parameters:
       - $ref: '#/components/parameters/BidId'
@@ -1249,7 +1272,7 @@ paths:
 
   /api/bids/{id}/boq:
     post:
-      tags: [Estimates]
+      tags: [Commercial]
       summary: Extract BOQ line items from uploaded bid documents and mandatory requirements
       parameters: [{ $ref: '#/components/parameters/BidId' }]
       responses:
