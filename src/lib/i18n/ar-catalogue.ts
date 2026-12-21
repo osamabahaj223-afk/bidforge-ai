@@ -8,6 +8,8 @@
  * Generated layout, hand-editable: one entry per line, sorted by English key.
  */
 
+import { AR_PLATFORM } from './ar-catalogue-platform';
+
 export const ARABIC_REVIEW_STATUS: 'machine' | 'reviewed' = 'machine';
 
 /** Exact screen texts. */
@@ -1991,3 +1993,8 @@ export const AR_PATTERNS: Record<string, string> = {
   "{0}% of the offer value": "{0}٪ من قيمة العرض",
   "{0}: {1}": "{0}: {1}",
 };
+
+// Platform build-out entries live in their own file; existing entries here win on a clash.
+for (const [key, value] of Object.entries(AR_PLATFORM)) {
+  if (!(key in AR_CATALOGUE)) AR_CATALOGUE[key] = value;
+}

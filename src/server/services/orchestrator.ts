@@ -17,6 +17,13 @@ import {
   templateExplicitlyRequiresPricing,
   templateExplicitlyRequiresTechnical,
 } from './template-analyzer';
+import {
+  extractClauseRef,
+  formatTraceCode,
+  nextTraceSequences,
+  requirementTypeFor,
+  responsibleAgentFor,
+} from '@/lib/tender-intelligence/requirement-trace';
 
 const MAX_REQUIREMENT_TEXT = 1000;
 const MAX_REQUIREMENTS_PER_FILE = 200;
@@ -244,10 +251,20 @@ export async function runRequirementExtractionStage(params: {
     const n = Number(/(\d+)$/.exec(r.stable_code)?.[1] ?? 0);
     return Number.isFinite(n) && n > max ? n : max;
   }, 0);
+  // Typed trace codes (TR-, CR-, LG-, AD-) continue per prefix, like the REQ- codes above.
+  const existingTrace = await db.query<{ trace_code: string | null }>(
+    `SELECT trace_code FROM extracted_requirements WHERE tenant_id = ? AND bid_id = ? AND trace_code IS NOT NULL`,
+    [tenantId, bidId]
+  );
+  const traceSeq = nextTraceSequences(existingTrace.map((r) => r.trace_code));
 
   for (const item of validated.requirements) {
     seq += 1;
     const stableCode = `REQ-${String(seq).padStart(3, '0')}`;
+    const requirementType = requirementTypeFor(item.category, item.citationQuote ?? item.text);
+    traceSeq[requirementType] += 1;
+    const traceCode = formatTraceCode(requirementType, traceSeq[requirementType]);
+    const clauseRef = extractClauseRef(item.citationQuote ?? item.text, item.locationSection);
     const reqId = randomId('req');
     const [mapping] = computeRequirementSectionMappings(
       [{ id: reqId, text: item.text, category: item.category }],
@@ -256,8 +273,8 @@ export async function runRequirementExtractionStage(params: {
 
     await db.execute(
       `INSERT INTO extracted_requirements
-       (id, tenant_id, bid_id, source_file_id, stable_code, text, category, mandatory, mandatory_confidence, deadline, location_page, location_section, citation_quote, confidence, origin_type, review_status, owner_id, response_text, risk_level, stale, mapped_section_key, mapped_document_type, suggested_section_title, unmapped_review_required, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, tenant_id, bid_id, source_file_id, stable_code, text, category, mandatory, mandatory_confidence, deadline, location_page, location_section, citation_quote, confidence, origin_type, review_status, owner_id, response_text, risk_level, stale, mapped_section_key, mapped_document_type, suggested_section_title, unmapped_review_required, created_at, updated_at, requirement_type, trace_code, clause_ref, responsible_agent)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         reqId,
         tenantId,
@@ -285,6 +302,10 @@ export async function runRequirementExtractionStage(params: {
         mapping?.unmappedReviewRequired ? 1 : 0,
         now,
         now,
+        requirementType,
+        traceCode,
+        clauseRef,
+        responsibleAgentFor(requirementType),
       ]
     );
   }

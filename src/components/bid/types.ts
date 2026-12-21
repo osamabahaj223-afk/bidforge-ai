@@ -69,6 +69,11 @@ export interface SourceFileRow {
   version_number: number;
   superseded_by: string | null;
   created_at: string;
+  /** Suggested document class (rfp, boq, contract, addendum...) and how sure the reader was. */
+  doc_class?: string | null;
+  doc_class_confidence?: string | null;
+  /** Set when the same content was already uploaded under another name. */
+  duplicate_of?: string | null;
 }
 
 export interface RequirementRow {
@@ -89,6 +94,13 @@ export interface RequirementRow {
   mapped_document_type?: DocType | 'both' | null;
   suggested_section_title: string | null;
   unmapped_review_required: Flag;
+  /** Typed trace code (TR-, CR-, LG-, AD-); null on requirements made before migration 0019. */
+  trace_code?: string | null;
+  requirement_type?: 'technical' | 'commercial' | 'legal' | 'administrative' | null;
+  clause_ref?: string | null;
+  responsible_agent?: 'technical' | 'commercial' | 'compliance' | null;
+  interpretation?: string | null;
+  evidence_text?: string | null;
 }
 
 export interface SectionRow {

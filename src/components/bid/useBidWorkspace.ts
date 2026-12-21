@@ -33,6 +33,10 @@ function uploadRejectionText(code: unknown, name: string, tr: TrFunction): strin
       return tr('“{0}” is named .dwg but isn’t an AutoCAD DWG drawing.', name);
     case 'dwg_reader_unavailable':
       return tr('“{0}” is an AutoCAD DWG file, and this server can’t read DWG right now. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
+    case 'duplicate_file':
+      return tr('“{0}” is identical to a file already uploaded under the same name, so nothing changed.', name);
+    case 'zip_member_needs_cleaning':
+      return tr('A PDF inside “{0}” has built-in scripts. Upload that PDF on its own so it can be cleaned.', name);
     case 'dwg_convert_failed':
       return tr('“{0}” couldn’t be converted on this server. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
     default:
@@ -337,8 +341,12 @@ export function useBidWorkspace({
       }
       const pages = Number(out.pages ?? 0);
       const inserted = Number(out.insertedCount ?? 0);
+      const duplicateOf = upData.duplicateOf as { name?: string } | null | undefined;
       const dropped = Number(out.droppedCount ?? 0);
       const notes: string[] = [];
+      if (duplicateOf?.name) {
+        notes.push(tr('“{0}” has the same content as “{1}”. It was kept, but its requirements were not added again.', file.name, duplicateOf.name));
+      }
       if (sanitized?.removed?.length) {
         notes.push(tr('Built-in scripts were removed from “{0}” before it was read. Only the cleaned copy is stored.', file.name));
       }
@@ -426,6 +434,10 @@ export function useBidWorkspace({
       responseText?: string;
       mappedSectionKey?: string | null;
       mappedDocumentType?: DocType | 'both';
+      interpretation?: string | null;
+      evidenceText?: string | null;
+      clauseRef?: string | null;
+      responsibleAgent?: 'technical' | 'commercial' | 'compliance';
     },
     code?: string
   ) =>

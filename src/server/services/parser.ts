@@ -2,6 +2,7 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import ExcelJS from 'exceljs';
 import { getConfig } from '../config';
+import { isArchiveJunk } from '../security/file-guard';
 import { readDxf, type DxfSummary } from './cad-dxf';
 import { convertDwg, type DwgConverter } from './cad-dwg';
 import { createConfiguredOcrAdapter, type OcrAdapter, type OcrPageResult } from './ocr';
@@ -85,6 +86,8 @@ export type ParseExtension =
   | '.docx'
   | '.xlsx'
   | '.txt'
+  | '.csv'
+  | '.pptx'
   | '.zip'
   | '.png'
   | '.jpg'
@@ -100,6 +103,74 @@ export interface ParseOptions {
 }
 
 const MAX_ZIP_ENTRIES = 50;
+const MAX_STORED_TABLES = 200;
+const MAX_STORED_TABLE_ROWS = 2000;
+
+/**
+ * Tables kept with a source file (`source_files.tables_json`). Large workbooks are capped by
+ * table and row count; the cap is recorded so nothing is cut without saying so.
+ */
+export function serializeTables(tables: ParsedTable[] | undefined): string | null {
+  if (!tables || tables.length === 0) return null;
+  let truncated = tables.length > MAX_STORED_TABLES;
+  const kept = tables.slice(0, MAX_STORED_TABLES).map((t) => {
+    if (t.rows.length > MAX_STORED_TABLE_ROWS) truncated = true;
+    return { source: t.source, headers: t.headers, rows: t.rows.slice(0, MAX_STORED_TABLE_ROWS) };
+  });
+  return JSON.stringify({ tables: kept, truncated });
+}
+
+/**
+ * RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes. A semicolon
+ * file (common in Arabic and European Excel exports) is read with ';' when it has more of them
+ * than commas on the first line.
+ */
+export function parseCsv(text: string): string[][] {
+  const clean = text.replace(/^\uFEFF/, '');
+  const firstLine = clean.slice(0, clean.indexOf('\n') === -1 ? clean.length : clean.indexOf('\n'));
+  const delimiter = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ';' : ',';
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"' && field.length === 0) {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && clean[i + 1] === '\n') i++;
+      row.push(field);
+      field = '';
+      if (row.some((c) => c.trim().length > 0)) rows.push(row.map((c) => c.trim()));
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+  row.push(field);
+  if (row.some((c) => c.trim().length > 0)) rows.push(row.map((c) => c.trim()));
+  return rows;
+}
+
+function slideNumber(name: string): number {
+  return Number(/slide(\d+)\.xml$/.exec(name)?.[1] ?? 0);
+}
 const MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 
 /**
@@ -280,6 +351,52 @@ export async function parseDocumentBuffer(
     };
   }
 
+  if (extension === '.csv') {
+    const rows = parseCsv(buffer.toString('utf8'));
+    const lines = ['Sheet: CSV', ...rows.map((r, i) => `Row ${i + 1}: ${r.join(' | ')}`)];
+    return {
+      pages: [{ page: 1, text: rows.length > 0 ? lines.join('\n') : '[Empty CSV file]', source: 'text-layer', quality: 'good' }],
+      ocrUsed: false,
+      tables: rows.length > 0 ? [{ source: 'csv', headers: rows[0] ?? [], rows: rows.slice(1) }] : [],
+    };
+  }
+
+  if (extension === '.pptx') {
+    const zip = await JSZip.loadAsync(buffer);
+    const slideNames = Object.keys(zip.files)
+      .filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+      .sort((a, b) => slideNumber(a) - slideNumber(b));
+    const pages: ParsedPage[] = [];
+    const tables: ParsedTable[] = [];
+    for (const name of slideNames) {
+      const xml = (await zip.file(name)?.async('string')) ?? '';
+      const n = slideNumber(name);
+      // Each paragraph <a:p> is one line; its runs <a:t> are joined.
+      const paragraphs = (xml.match(/<a:p\b[\s\S]*?<\/a:p>/g) ?? [])
+        .map((p) => decodeXmlEntities((p.match(/<a:t>([\s\S]*?)<\/a:t>/g) ?? []).map((t) => t.replace(/<\/?a:t>/g, '')).join('')).trim())
+        .filter(Boolean);
+      for (const [ti, tbl] of (xml.match(/<a:tbl\b[\s\S]*?<\/a:tbl>/g) ?? []).entries()) {
+        const rows = (tbl.match(/<a:tr\b[\s\S]*?<\/a:tr>/g) ?? []).map((tr) =>
+          (tr.match(/<a:tc\b[\s\S]*?<\/a:tc>/g) ?? []).map((tc) =>
+            decodeXmlEntities((tc.match(/<a:t>([\s\S]*?)<\/a:t>/g) ?? []).map((t) => t.replace(/<\/?a:t>/g, '')).join(' ')).trim()
+          )
+        );
+        if (rows.length > 0) tables.push({ source: `pptx:slide-${n}-table-${ti + 1}`, headers: rows[0] ?? [], rows: rows.slice(1) });
+      }
+      pages.push({
+        page: n || pages.length + 1,
+        text: paragraphs.length > 0 ? `[Slide ${n}]\n${paragraphs.join('\n')}` : `[Slide ${n}: no text]`,
+        source: 'text-layer',
+        quality: paragraphs.length > 0 ? 'good' : 'unreadable',
+      });
+    }
+    return {
+      pages: pages.length > 0 ? pages : [{ page: 1, text: '[Empty PPTX presentation]' }],
+      ocrUsed: false,
+      tables,
+    };
+  }
+
   if (extension === '.png' || extension === '.jpg' || extension === '.jpeg' || extension === '.webp' || extension === '.tiff') {
     const mimeMap: Record<string, string> = {
       '.png': 'image/png',
@@ -307,7 +424,7 @@ export async function parseDocumentBuffer(
     }
 
     // DWG inside an archive is skipped: it needs the optional converter and is uploaded on its own.
-    const supportedExts = new Set(['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg', '.webp', '.tiff', '.dxf']);
+    const supportedExts = new Set(['.pdf', '.docx', '.xlsx', '.txt', '.csv', '.pptx', '.png', '.jpg', '.jpeg', '.webp', '.tiff', '.dxf']);
     const archiveEntries: Array<{ name: string; result: DocumentParseResult }> = [];
     const combinedPages: ParsedPage[] = [];
     const combinedTables: ParsedTable[] = [];
@@ -324,6 +441,7 @@ export async function parseDocumentBuffer(
       if (rawName.includes('..') || rawName.startsWith('/') || normalized.startsWith('../') || path.posix.isAbsolute(normalized)) {
         continue;
       }
+      if (isArchiveJunk(normalized)) continue;
       const ext = path.posix.extname(normalized).toLowerCase();
       if (!supportedExts.has(ext)) continue;
 

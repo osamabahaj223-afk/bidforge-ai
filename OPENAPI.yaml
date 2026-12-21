@@ -906,6 +906,31 @@ paths:
         '200': { description: '`{ intelligence }`' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/intelligence/report:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Latest tender intelligence report
+      description: |
+        The newest stored report version, or `null` when none was built. Every field carries its status
+        (found, from_bid, not_found), the value read, and the file and page it came from.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ report: { id, version, createdAt, report } | null }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Drafting]
+      summary: Build a new tender intelligence report version
+      description: |
+        Reads the bid's current tender files (not superseded, not duplicates) with rules only, no model,
+        and stores the result as the next version. Audited as `bid.intelligence_report_generated`.
+      x-permission: bid:write
+      responses:
+        '201': { description: '`{ report }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/bids/{id}/sections:
     parameters:
       - $ref: '#/components/parameters/BidId'

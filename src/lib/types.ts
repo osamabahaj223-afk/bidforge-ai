@@ -85,6 +85,12 @@ export const UpdateRequirementSchema = z.object({
   mandatory: z.boolean().optional(),
   mappedSectionKey: z.string().max(100).nullable().optional(),
   mappedDocumentType: z.enum(['technical', 'commercial', 'both']).optional(),
+  // Tracing fields (migration 0019). The trace code itself never changes once given.
+  requirementType: z.enum(['technical', 'commercial', 'legal', 'administrative']).optional(),
+  responsibleAgent: z.enum(['technical', 'commercial', 'compliance']).optional(),
+  clauseRef: z.string().trim().max(40).nullable().optional(),
+  interpretation: z.string().max(4000).nullable().optional(),
+  evidenceText: z.string().max(4000).nullable().optional(),
 });
 
 export const TemplateSectionDefSchema = z.object({

@@ -14,9 +14,10 @@ import type { DocType, TemplateOption } from './types';
 import { DOC_LABEL, docTypeOf } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
 import { BidNoBidPanel } from './BidNoBidPanel';
+import { TenderIntelligenceReportCard } from './TenderIntelligenceReportCard';
 import { useI18n, type TrFunction } from '@/lib/i18n';
 
-const ACCEPT = ['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg', '.webp', '.dxf', '.dwg'];
+const ACCEPT = ['.pdf', '.docx', '.xlsx', '.pptx', '.csv', '.txt', '.zip', '.png', '.jpg', '.jpeg', '.webp', '.dxf', '.dwg'];
 const MAX_BYTES = 10 * 1024 * 1024;
 
 /** True when the upload check removed scripts from this file (see scan_note on the server). */
@@ -30,6 +31,18 @@ function scriptsRemoved(scanNote: string | null | undefined): boolean {
   }
 }
 
+const DOC_CLASS_LABEL: Record<string, string> = {
+  rfp: 'Tender booklet',
+  boq: 'Bill of quantities',
+  technical_specification: 'Technical specification',
+  contract: 'Contract conditions',
+  addendum: 'Addendum',
+  clarification: 'Clarifications',
+  drawing: 'Drawing',
+  forms: 'Forms',
+  company_document: 'Company document',
+};
+
 function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return '—';
   if (n < 1024) return `${n} B`;
@@ -39,7 +52,7 @@ function formatBytes(n: number): string {
 
 function validateFile(file: File, tr: TrFunction): string | null {
   const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
-  if (!ACCEPT.includes(ext)) return tr('“{0}” is not a supported type. Upload a PDF, DOCX, XLSX, TXT, PNG, JPG or WEBP file, or an AutoCAD DXF or DWG drawing.', file.name);
+  if (!ACCEPT.includes(ext)) return tr('“{0}” is not a supported type. Upload a PDF, DOCX, XLSX, PPTX, CSV, TXT, ZIP, PNG, JPG or WEBP file, or an AutoCAD DXF or DWG drawing.', file.name);
   if (file.size === 0) return tr('“{0}” is empty.', file.name);
   if (file.size > MAX_BYTES) return tr('“{0}” is {1}. The limit is 10 MB.', file.name, formatBytes(file.size));
   return null;
@@ -186,6 +199,12 @@ function FilesCard({ ws }: { ws: BidWorkspace }) {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {sf.doc_class && sf.doc_class !== 'other' && (
+                      <Badge title={tr('Suggested from the file name and first pages ({0} confidence)', tr(sf.doc_class_confidence ?? 'low'))}>
+                        {tr(DOC_CLASS_LABEL[sf.doc_class] ?? sf.doc_class)}
+                      </Badge>
+                    )}
+                    {sf.duplicate_of && <Badge tone="warning">{tr('Same content as another file')}</Badge>}
                     {sf.superseded_by && <Badge tone="warning">{tr('Replaced by a newer upload')}</Badge>}
                     {scriptsRemoved(sf.scan_note) && <Badge tone="brand">{tr('Scripts removed')}</Badge>}
                     {sf.scan_status !== 'clean' && <StatusPill status={sf.scan_status} />}
@@ -395,9 +414,12 @@ export function IntakeTab({
   }
   if (mode === 'documents') {
     return (
-      <div className="grid lg:grid-cols-2 gap-6 items-start">
-        <UploadCard ws={ws} />
-        <FilesCard ws={ws} />
+      <div className="space-y-6">
+        <div className="grid lg:grid-cols-2 gap-6 items-start">
+          <UploadCard ws={ws} />
+          <FilesCard ws={ws} />
+        </div>
+        <TenderIntelligenceReportCard bidId={ws.bid.id} canGenerate={ws.can.editBid} />
       </div>
     );
   }
