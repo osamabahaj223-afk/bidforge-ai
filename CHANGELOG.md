@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- Platform audit and build plan (`docs/audit/2026-12-21-platform-audit.md`): architecture report, feature gap
+  matrix, target architecture, data model plan, three-agent design, regulatory knowledge design, template and
+  commercial engine plans, milestones and a prioritised backlog, with the new procurement law's dates checked
+  against Umm Al-Qura.
 - Several AI keys per workspace (up to 10), each with its own name, provider and model, on the AI dashboard.
   An admin chooses one key for all three agents, or a different key for each agent (or the built-in rules for
   one of them). The main key is also used for tender reading, drafting and the assistant. The dashboard shows
