@@ -7,6 +7,7 @@ import type { DatabaseAdapter } from '../db/adapter';
 import { PostgresAdapter } from '../db/postgres';
 import { inspectRuntimeRole } from '../db/role-guard';
 import { verifyAuditChain } from './audit';
+import { clamdStatus } from '../security/antivirus';
 
 export type HealthStatus = 'ok' | 'warning' | 'error';
 
@@ -84,12 +85,24 @@ export async function buildSystemHealth(tenantDbHandle: DatabaseAdapter, tenantI
     checks.push({ key: 'audit_chain', status: 'warning', detail: 'The audit log could not be checked.' });
   }
 
-  // File scanning: say what actually runs. The ClamAV setting is read but nothing calls ClamAV yet.
-  checks.push(
-    cfg.malwareScanner === 'clamav_icap'
-      ? { key: 'malware_scanning', status: 'warning', detail: 'MALWARE_SCANNER is set to ClamAV, but ClamAV is not connected yet. Uploads are checked by the built-in rules only.' }
-      : { key: 'malware_scanning', status: 'warning', detail: 'Uploads are checked by the built-in rules (file type, size, archive limits, active content), not by an antivirus engine.' }
-  );
+  // File scanning: say what actually runs, and whether ClamAV answers.
+  if (cfg.malwareScanner === 'clamd') {
+    const clam = await clamdStatus();
+    if (!clam.reachable) {
+      checks.push({ key: 'malware_scanning', status: 'error', detail: `ClamAV is switched on but does not answer (${clam.error ?? 'no reply'}). Uploads are refused until it does.` });
+    } else {
+      const age = clam.signatureDate ? Date.now() - Date.parse(clam.signatureDate) : NaN;
+      const days = Number.isFinite(age) ? Math.floor(age / 86_400_000) : null;
+      const stale = days !== null && days > 3;
+      checks.push({
+        key: 'malware_scanning',
+        status: stale || days === null ? 'warning' : 'ok',
+        detail: `${clam.engine ?? 'ClamAV'} scans every upload after the built-in rules. Signatures ${clam.signatureVersion ?? '?'} from ${clam.signatureDate ?? 'an unknown date'}${stale ? `, ${days} days old: check that freshclam can update them` : ''}.`,
+      });
+    }
+  } else {
+    checks.push({ key: 'malware_scanning', status: 'warning', detail: 'Uploads are checked by the built-in rules (file type, size, archive limits, active content) only. Set MALWARE_SCANNER=clamd to scan with ClamAV.' });
+  }
 
   checks.push(
     cfg.aiProvider === 'demo_deterministic' && !cfg.aiApiKey

@@ -71,9 +71,14 @@ Role passwords are set only when the data volume is first created. To change the
   masked), so a log collector can alert on `"level":"error"`. Admins see the database, schema, runtime
   role, storage, audit chain, file scanning and AI status in Admin → System health
   (`/api/admin/system-health`).
-- **File scanning.** Uploads are checked by built-in rules (type, size, archive limits, active content).
-  No antivirus engine is connected: `MALWARE_SCANNER=clamav_icap` is read but not used yet, and System
-  health says so.
+- **File scanning.** The `clamav` service (official ClamAV image) scans every upload after the built-in
+  checks (`MALWARE_SCANNER=clamd`, the default here). An infected file is quarantined; a file ClamAV
+  cannot scan is refused, so uploads stop if ClamAV is down. It needs about 2 GB of memory (briefly
+  double during signature reloads; `CLAMAV_MEM_LIMIT`, default 4g) and outbound HTTPS to
+  `database.clamav.net` for signature updates. The first start downloads signatures for several minutes
+  before the app starts. Admin → System health shows the ClamAV version and signature date. To run
+  without it, set `MALWARE_SCANNER=builtin_heuristic` and start the stack without the `clamav` service
+  (`docker compose ... up -d postgres migrate app`).
 - **First workspace and admin.** With demo mode off the database starts empty and there is no sign-up
   screen. Create the first workspace with the migration image (schema-owner role):
   `docker compose -f deploy/docker-compose.yml run --rm migrate npx tsx scripts/create-tenant.ts --name "Acme Systems" --slug acme --admin-email admin@acme.example --admin-name "A. Admin" --margin-floor 20`.

@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import { getConfig } from '../config';
 import { isBinaryDxf, looksLikeAsciiDxf } from '../services/cad-dxf';
 import { isDwg } from '../services/cad-dwg';
+import { scanBuffer } from './antivirus';
 import { readImageInfo } from './image-info';
 import { sanitizePdf, type PdfActiveContentKind } from './pdf-sanitizer';
 
@@ -50,7 +51,9 @@ export type FileGuardCode =
   | 'dwg_invalid'
   | 'dwg_reader_unavailable'
   | 'zip_member_rejected'
-  | 'zip_member_needs_cleaning';
+  | 'zip_member_needs_cleaning'
+  | 'antivirus_infected'
+  | 'antivirus_unavailable';
 
 export interface FileGuardResult {
   ok: boolean;
@@ -143,7 +146,25 @@ function inflatedSizeWithin(entry: JSZip.JSZipObject, budget: number): Promise<n
   });
 }
 
-export async function inspectUploadedFile(
+/**
+ * The upload check: the built-in rules first, then ClamAV when MALWARE_SCANNER=clamd. With ClamAV on,
+ * an infected file is quarantined and a file ClamAV could not scan is refused (fail closed). The bytes
+ * that came in are scanned, before any cleaning.
+ */
+export async function inspectUploadedFile(originalName: string, buffer: Buffer): Promise<FileGuardResult> {
+  const builtin = await inspectUploadedFileBuiltin(originalName, buffer);
+  if (!builtin.ok) return builtin;
+  const scan = await scanBuffer(buffer);
+  if (scan.status === 'infected') {
+    return { ok: false, scanStatus: 'quarantined', code: 'antivirus_infected', reason: `The virus scanner found ${scan.signature} and quarantined the file` };
+  }
+  if (scan.status === 'error') {
+    return { ok: false, scanStatus: 'failed', code: 'antivirus_unavailable', reason: `The virus scanner could not check this file (${scan.reason}), so it was not accepted` };
+  }
+  return builtin;
+}
+
+async function inspectUploadedFileBuiltin(
   originalName: string,
   buffer: Buffer
 ): Promise<FileGuardResult> {
@@ -386,7 +407,7 @@ export async function inspectUploadedFile(
         const memberExt = path.posix.extname(member.name).toLowerCase();
         if (!ARCHIVE_MEMBER_EXTENSIONS.has(memberExt)) continue;
         const memberBuf = await member.async('nodebuffer');
-        const memberCheck = await inspectUploadedFile(path.posix.basename(member.name), memberBuf);
+        const memberCheck = await inspectUploadedFileBuiltin(path.posix.basename(member.name), memberBuf);
         if (!memberCheck.ok) {
           return {
             ok: false,

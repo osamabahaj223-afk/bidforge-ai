@@ -8,7 +8,7 @@ The launch-check skill reads this file.
 | P-001 | Hosting: provider, KSA region, domain, HTTPS, staging separate from production (Q-001) | infra | UAT | Founder | open |
 | P-002 | Terms and Conditions and Privacy Policy pages, with real contacts (Q-009) | legal | production | Founder, legal | open |
 | P-003 | Saudi legal and privacy review (PDPL, NCA) and data residency sign-off (Q-005) | legal | production | Legal | open |
-| P-004 | Real malware scanner (ClamAV ICAP) wired for uploads (Q-004) | security | production | Engineering, ops | open |
+| P-004 | Real malware scanner (ClamAV) wired for uploads (Q-004) | security | production | Engineering, ops | built (clamd over TCP, deploy stack); verify on the production server |
 | P-005 | Encrypted object storage for uploads and exports, secrets in a vault | security | production | Ops | open |
 | P-006 | Shared store (for example Redis) for rate limits and lockout counters before running more than one instance | security | production | Engineering | open |
 | P-007 | Automated, encrypted backups and a rehearsed restore | ops | production | Ops | open |

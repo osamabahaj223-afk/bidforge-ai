@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- Virus scanning with ClamAV. With `MALWARE_SCANNER=clamd`, every upload (tender files, templates, logos)
+  is scanned by ClamAV's clamd daemon after the built-in checks; an infected file is quarantined and a file
+  ClamAV cannot scan is refused. Archives are scanned once as a whole (ClamAV looks inside). The production
+  stack runs the official ClamAV container with signature updates and uses it by default. Admin → System
+  health shows the ClamAV version and signature date, and an error while ClamAV does not answer.
 - Production hardening (phase 8). The web process refuses to start on a database connection that
   Row-Level Security would not apply to (a superuser, a role with BYPASSRLS, a table owner, or a tenant
   table without RLS), with the reason in the log. Login, MFA and API rate limits are kept in the database
