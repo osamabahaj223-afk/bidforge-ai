@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+- Proposal documents (phase 6a). Word exports open with a document control table (document, client,
+  reference, version, content fingerprint, deadline, classification, status) and the revision history of
+  that document; the table of contents is now a Word field over the section headings with links, which
+  Word fills with page numbers when it opens the file; every page has a header with the classification and
+  a "Page X of Y" footer. Right-to-left text marks each run and table as right-to-left, not only the
+  paragraph. Commercial documents (Word and PDF) include the client-facing manpower rates and payment
+  schedule from the commercial model. Each document uses its own output language from the project setup.
+
+### Fixed
+- The commercial PDF printed the internal gross margin ("Internal Gross Margin Snapshot") in a client
+  document. It no longer does.
+
 ### Changed
 - Final export now needs the agents' review (owner's decision, 2026-12-21). Each review stores the content
   hash of both proposals (migration 0023); the export gate refuses a document the agents have not reviewed,

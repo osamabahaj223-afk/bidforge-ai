@@ -19,6 +19,8 @@ import {
   ShadingType,
   AlignmentType,
   PageBreak,
+  PageNumber,
+  TableOfContents,
   convertInchesToTwip,
 } from 'docx';
 import {
@@ -43,6 +45,7 @@ import { inspectCommercialConfidentiality, inspectTechnicalPriceLeakage } from '
 import { templateExplicitlyRequiresPricing } from './template-analyzer';
 import { agentReviewState, openCriticalTopics } from './collaboration';
 import { fillCollabText } from '@/lib/collaboration/triggers';
+import { buildCommercialModelView } from './commercial-model';
 
 export interface ExportGateEvaluation {
   documentType: ProposalDocumentType;
@@ -349,6 +352,19 @@ interface ExportRenderPayload {
   sourceLookup: Map<string, string>;
   /** Language the offer is written in. A bilingual offer shows every heading in English and Arabic. */
   language?: OfferLanguage;
+  /** Confidentiality marking of the bid, shown in the header and the document control table. */
+  classification?: string;
+  /** Earlier snapshots of this document, newest first, for the revision history. */
+  revisions?: Array<{ version: number; date: string; note: string; hash: string }>;
+  /** Client-facing manpower rates and payment schedule (commercial document only; no cost figures). */
+  commercialModel?: {
+    manpower: Array<{ title: string; headcount: number; months: string; monthlyRate: string; total: string }>;
+    manpowerTotal: string | null;
+    schedule: Array<{ label: string; pct: string; amount: string; trigger: string }>;
+    advancePct: string | null;
+    retentionPct: string | null;
+    paymentDays: number | null;
+  } | null;
   sections: Array<{
     title: string;
     /** Arabic heading of the section. */
@@ -1068,13 +1084,7 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
         doc.y,
         { width: usableWidth }
       );
-      doc.moveDown(0.2);
-      doc.font('Helvetica').fillColor('#334155').text(
-        `Internal Gross Margin Snapshot: ${params.estimate.grossMarginPct}%`,
-        leftX,
-        doc.y,
-        { width: usableWidth }
-      );
+      // The internal margin is never printed in a client document (master prompt: no internal finance figures).
       doc.moveDown(0.5);
       doc.text(breakLongTokens(`Assumptions: ${params.estimate.assumptions || 'None specified'}`), leftX, doc.y, {
         width: usableWidth,
@@ -1085,6 +1095,37 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
         width: usableWidth,
         lineGap: 3,
       });
+    }
+    const cm = params.documentType === 'commercial' ? params.commercialModel : null;
+    if (cm && (cm.manpower.length > 0 || cm.schedule.length > 0)) {
+      const line = (text: string, bold = false) => {
+        const t = breakLongTokens(text);
+        if (doc.y + doc.heightOfString(t, { width: usableWidth }) > bottomLimit()) doc.addPage();
+        doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fillColor(bold ? accent : '#334155').fontSize(bold ? 13 : 10);
+        doc.text(t, leftX, doc.y, { width: usableWidth, lineGap: 3 });
+        doc.moveDown(0.2);
+      };
+      doc.moveDown(0.8);
+      if (cm.manpower.length > 0) {
+        line('Manpower Rates', true);
+        for (const m of cm.manpower) {
+          line(`${m.title}: ${m.headcount} × ${m.months} months at ${formatLocalCurrency(m.monthlyRate, params.currency, currStyle)} a month = ${formatLocalCurrency(m.total, params.currency, currStyle)}`);
+        }
+        if (cm.manpowerTotal) line(`Manpower total: ${formatLocalCurrency(cm.manpowerTotal, params.currency, currStyle)}`);
+      }
+      if (cm.schedule.length > 0) {
+        doc.moveDown(0.4);
+        line('Payment Schedule', true);
+        for (const m of cm.schedule) {
+          line(`${m.label} (${m.pct}%)${m.trigger ? `, ${m.trigger}` : ''}: ${formatLocalCurrency(m.amount, params.currency, currStyle)}`);
+        }
+        const terms = [
+          cm.advancePct ? `Advance payment: ${cm.advancePct}%` : null,
+          cm.retentionPct ? `Retention: ${cm.retentionPct}%` : null,
+          cm.paymentDays !== null ? `Payment period: ${cm.paymentDays} days` : null,
+        ].filter(Boolean);
+        if (terms.length) line(terms.join(' · '));
+      }
     }
 
     // Clean Deduplicated Endnotes / Source References
@@ -1162,22 +1203,54 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
   });
 }
 
-function toDocxRuns(runs: InlineRun[], fontFamily: string): TextRun[] {
+/**
+ * Inline runs for Word. In a right-to-left paragraph every run is marked right-to-left too, so Word lays
+ * out Arabic words, numbers and Latin terms in the right order (paragraph direction alone is not enough).
+ */
+function toDocxRuns(runs: InlineRun[], fontFamily: string, rtl = false): TextRun[] {
+  const rightToLeft = rtl || undefined;
   return runs.map((r) => {
     switch (r.type) {
       case 'bold':
-        return new TextRun({ text: r.text, bold: true, font: fontFamily });
+        return new TextRun({ text: r.text, bold: true, font: fontFamily, rightToLeft });
       case 'italic':
-        return new TextRun({ text: r.text, italics: true, font: fontFamily });
+        return new TextRun({ text: r.text, italics: true, font: fontFamily, rightToLeft });
       case 'code':
         return new TextRun({ text: r.text, font: 'Courier New' });
       case 'citation':
-        return new TextRun({ text: ` ${r.label}`, bold: true, superScript: true, color: '0369A1', font: fontFamily });
+        return new TextRun({ text: ` ${r.label}`, bold: true, superScript: true, color: '0369A1', font: fontFamily, rightToLeft });
       case 'needsConfirmation':
-        return new TextRun({ text: '[Requires Confirmation]', bold: true, color: 'B45309', font: fontFamily });
+        return new TextRun({ text: rtl ? '[يتطلب تأكيدًا]' : '[Requires Confirmation]', bold: true, color: 'B45309', font: fontFamily, rightToLeft });
       default:
-        return new TextRun({ text: r.text, font: fontFamily });
+        return new TextRun({ text: r.text, font: fontFamily, rightToLeft });
     }
+  });
+}
+
+/** A plain two-or-more column table for document control, revisions and commercial schedules. */
+function simpleDocxTable(headers: string[], rows: string[][], fontFamily: string, accentHex: string, rtl = false): Table {
+  const margins = { top: 60, bottom: 60, left: 100, right: 100 };
+  const cell = (text: string, header: boolean) =>
+    new TableCell({
+      margins,
+      shading: header ? { type: ShadingType.CLEAR, fill: accentHex } : undefined,
+      children: [
+        new Paragraph({
+          bidirectional: rtl,
+          alignment: rtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          children: [new TextRun({ text, bold: header, color: header ? 'FFFFFF' : undefined, font: fontFamily, rightToLeft: rtl || undefined })],
+        }),
+      ],
+    });
+  const border = { style: BorderStyle.SINGLE, size: 1, color: 'CBD5E1' };
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    visuallyRightToLeft: rtl,
+    borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
+    rows: [
+      new TableRow({ tableHeader: true, cantSplit: true, children: headers.map((h) => cell(h, true)) }),
+      ...rows.map((r) => new TableRow({ cantSplit: true, children: r.map((c) => cell(c, false)) })),
+    ],
   });
 }
 
@@ -1192,7 +1265,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
   const margins = tpl?.marginsMm ?? { top: 20, right: 20, bottom: 20, left: 20 };
   const mmToTwip = (mm: number) => Math.round((mm / 25.4) * 1440);
 
-  const children: Array<Paragraph | Table> = [];
+  const children: Array<Paragraph | Table | TableOfContents> = [];
 
   if (params.watermark) {
     children.push(
@@ -1274,55 +1347,87 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
 
   children.push(new Paragraph({ children: [new PageBreak()] }));
 
-  // Automatic Table of Contents
   const language = params.language ?? 'en';
+  const docRtl = language === 'ar';
+
+  // Document control and revision history, so a reader knows which version this is and who it is for.
+  const dc = (en: string, ar: string) => (docRtl ? ar : language === 'bilingual' ? `${en} / ${ar}` : en);
+  const classification = (params.classification || 'confidential').replace(/_/g, ' ');
   children.push(
     new Paragraph({
-      text: language === 'ar' ? TOC_TITLE_AR : 'Table of Contents',
-      heading: HeadingLevel.HEADING_1,
+      heading: HeadingLevel.HEADING_2,
       keepNext: true,
-      bidirectional: language === 'ar',
-      alignment: language === 'ar' ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      bidirectional: docRtl,
+      alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      children: [new TextRun({ text: dc('Document control', 'ضبط الوثيقة'), bold: true, color: accentHex, font: fontFamily, rightToLeft: docRtl || undefined })],
+    })
+  );
+  children.push(
+    simpleDocxTable(
+      [dc('Item', 'البند'), dc('Value', 'القيمة')],
+      [
+        [dc('Document', 'الوثيقة'), `${params.title} — ${docLabel}`],
+        [dc('Prepared for', 'مقدمة إلى'), params.customerName],
+        [dc('Reference', 'المرجع'), params.opportunityCode],
+        [dc('Version', 'الإصدار'), `v${params.versionNumber}`],
+        [dc('Content fingerprint', 'بصمة المحتوى'), params.versionHash.slice(0, 16)],
+        [dc('Submission deadline', 'الموعد النهائي للتقديم'), formattedDeadline],
+        [dc('Classification', 'التصنيف'), classification],
+        [dc('Status', 'الحالة'), params.watermark ? dc('Draft, not approved for submission', 'مسودة غير معتمدة للتقديم') : dc('Approved for submission', 'معتمدة للتقديم')],
+      ],
+      fontFamily,
+      accentHex,
+      docRtl
+    )
+  );
+  const revisions = params.revisions ?? [];
+  if (revisions.length > 0) {
+    children.push(
+      new Paragraph({
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 240 },
+        bidirectional: docRtl,
+        alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        children: [new TextRun({ text: dc('Revision history', 'سجل المراجعات'), bold: true, color: accentHex, font: fontFamily, rightToLeft: docRtl || undefined })],
+      })
+    );
+    children.push(
+      simpleDocxTable(
+        [dc('Version', 'الإصدار'), dc('Date', 'التاريخ'), dc('Change', 'التغيير'), dc('Fingerprint', 'البصمة')],
+        revisions.slice(0, 20).map((r) => [`v${r.version}`, formatLocalDate(r.date, dateFmt, docRtl ? 'ar' : 'en'), r.note || '—', r.hash.slice(0, 12)]),
+        fontFamily,
+        accentHex,
+        docRtl
+      )
+    );
+  }
+  children.push(new Paragraph({ children: [new PageBreak()] }));
+
+  // Table of contents as a Word field: it lists every heading with a link, and Word fills in the page
+  // numbers when it opens the file (it asks to update the table). Bilingual offers list the Arabic
+  // heading under each English one, since those are level-2 headings.
+  children.push(
+    new Paragraph({
+      keepNext: true,
+      bidirectional: docRtl,
+      alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
       spacing: { after: language === 'bilingual' ? 40 : 140 },
+      children: [new TextRun({ text: docRtl ? TOC_TITLE_AR : 'Table of Contents', bold: true, size: 32, color: accentHex, font: fontFamily, rightToLeft: docRtl || undefined })],
     })
   );
   if (language === 'bilingual') {
     children.push(
       new Paragraph({
-        heading: HeadingLevel.HEADING_2,
         keepNext: true,
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
         spacing: { after: 140 },
-        children: [new TextRun({ text: TOC_TITLE_AR, bold: true, font: fontFamily, rightToLeft: true })],
+        children: [new TextRun({ text: TOC_TITLE_AR, bold: true, size: 28, font: fontFamily, rightToLeft: true })],
       })
     );
   }
-  for (let sIdx = 0; sIdx < params.sections.length; sIdx++) {
-    const sec = params.sections[sIdx]!;
-    const numLabel = sec.sectionNumber || `${sIdx + 1}.`;
-    const tocEntry = sec.title.startsWith(numLabel) ? sec.title : `${numLabel} ${sec.title}`;
-    const entryRtl = language === 'ar' || sec.rtlDirection === 'rtl';
-    children.push(
-      new Paragraph({
-        spacing: { after: 70 },
-        bidirectional: entryRtl,
-        alignment: entryRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        children: [new TextRun({ text: tocEntry, font: fontFamily, rightToLeft: entryRtl })],
-      })
-    );
-    const arabicLine = bilingualArabicHeading(language, sec, numLabel);
-    if (arabicLine) {
-      children.push(
-        new Paragraph({
-          spacing: { after: 90 },
-          bidirectional: true,
-          alignment: AlignmentType.RIGHT,
-          children: [new TextRun({ text: arabicLine, font: fontFamily, color: '475569', rightToLeft: true })],
-        })
-      );
-    }
-  }
+  children.push(new TableOfContents(docRtl ? TOC_TITLE_AR : 'Table of Contents', { hyperlink: true, headingStyleRange: '1-2' }));
   children.push(new Paragraph({ children: [new PageBreak()] }));
 
   const registry = new CitationRegistry(params.sourceLookup);
@@ -1340,7 +1445,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 240, after: 140 },
-        children: [new TextRun({ text: headingTitle, bold: true, color: accentHex, font: fontFamily })],
+        children: [new TextRun({ text: headingTitle, bold: true, color: accentHex, font: fontFamily, rightToLeft: isRtl || undefined })],
       })
     );
     const arabicHeading = bilingualArabicHeading(params.language ?? 'en', sec, numLabel);
@@ -1371,7 +1476,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
             bidirectional: isRtl,
             alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
             spacing: { before: 180, after: 100 },
-            children: toDocxRuns(block.runs, fontFamily),
+            children: toDocxRuns(block.runs, fontFamily, isRtl),
           })
         );
       } else if (block.type === 'paragraph' || block.type === 'callout') {
@@ -1381,14 +1486,14 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
             alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
             keepLines: block.type === 'callout',
             spacing: { after: 140 },
-            children: toDocxRuns(block.runs, fontFamily),
+            children: toDocxRuns(block.runs, fontFamily, isRtl),
           })
         );
       } else if (block.type === 'list') {
         block.items.forEach((item, idx) => {
           const runs = block.ordered
-            ? [new TextRun({ text: `${idx + 1}. `, bold: true, font: fontFamily }), ...toDocxRuns(item.runs, fontFamily)]
-            : toDocxRuns(item.runs, fontFamily);
+            ? [new TextRun({ text: `${idx + 1}. `, bold: true, font: fontFamily, rightToLeft: isRtl || undefined }), ...toDocxRuns(item.runs, fontFamily, isRtl)]
+            : toDocxRuns(item.runs, fontFamily, isRtl);
           children.push(
             new Paragraph({
               bidirectional: isRtl,
@@ -1414,7 +1519,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
                   new Paragraph({
                     bidirectional: isRtl,
                     alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                    children: [new TextRun({ text: runsToPlainString(hRuns), bold: true, color: 'FFFFFF', font: fontFamily })],
+                    children: [new TextRun({ text: runsToPlainString(hRuns), bold: true, color: 'FFFFFF', font: fontFamily, rightToLeft: isRtl || undefined })],
                   }),
                 ],
               })
@@ -1432,7 +1537,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
                       new Paragraph({
                         bidirectional: isRtl,
                         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                        children: toDocxRuns(cRuns, fontFamily),
+                        children: toDocxRuns(cRuns, fontFamily, isRtl),
                       }),
                     ],
                   })
@@ -1442,6 +1547,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
         children.push(
           new Table({
             width: { size: 100, type: WidthType.PERCENTAGE },
+            visuallyRightToLeft: isRtl,
             borders: {
               top: { style: BorderStyle.SINGLE, size: 1, color: 'CBD5E1' },
               bottom: { style: BorderStyle.SINGLE, size: 1, color: 'CBD5E1' },
@@ -1481,6 +1587,40 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
     children.push(new Paragraph({ text: `Assumptions: ${params.estimate.assumptions || 'None'}` }));
     children.push(new Paragraph({ text: `Exclusions: ${params.estimate.exclusions || 'None'}` }));
   }
+  const cmDocx = params.documentType === 'commercial' ? params.commercialModel : null;
+  if (cmDocx && cmDocx.manpower.length > 0) {
+    children.push(new Paragraph({ text: dc('Manpower rates', 'أسعار القوى العاملة'), heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 240, after: 120 } }));
+    children.push(
+      simpleDocxTable(
+        [dc('Role', 'الوظيفة'), dc('Headcount', 'العدد'), dc('Months', 'الأشهر'), dc('Monthly rate', 'السعر الشهري'), dc('Total', 'الإجمالي')],
+        [
+          ...cmDocx.manpower.map((m) => [m.title, String(m.headcount), m.months, formatLocalCurrency(m.monthlyRate, params.currency, currStyle), formatLocalCurrency(m.total, params.currency, currStyle)]),
+          ...(cmDocx.manpowerTotal ? [[dc('Total', 'الإجمالي'), '', '', '', formatLocalCurrency(cmDocx.manpowerTotal, params.currency, currStyle)]] : []),
+        ],
+        fontFamily,
+        accentHex,
+        docRtl
+      )
+    );
+  }
+  if (cmDocx && cmDocx.schedule.length > 0) {
+    children.push(new Paragraph({ text: dc('Payment schedule', 'جدول الدفعات'), heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 240, after: 120 } }));
+    children.push(
+      simpleDocxTable(
+        [dc('Milestone', 'الدفعة'), '%', dc('When', 'موعد الاستحقاق'), dc('Amount', 'المبلغ')],
+        cmDocx.schedule.map((m) => [m.label, m.pct, m.trigger || '—', formatLocalCurrency(m.amount, params.currency, currStyle)]),
+        fontFamily,
+        accentHex,
+        docRtl
+      )
+    );
+    const terms = [
+      cmDocx.advancePct ? `${dc('Advance payment', 'الدفعة المقدمة')}: ${cmDocx.advancePct}%` : null,
+      cmDocx.retentionPct ? `${dc('Retention', 'المحتجز')}: ${cmDocx.retentionPct}%` : null,
+      cmDocx.paymentDays !== null ? `${dc('Payment period', 'مدة السداد')}: ${cmDocx.paymentDays}` : null,
+    ].filter(Boolean);
+    if (terms.length) children.push(new Paragraph({ spacing: { before: 120 }, text: terms.join(' · ') }));
+  }
 
   const allCitations = registry.getEntries();
   if (allCitations.length > 0) {
@@ -1506,6 +1646,8 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
   }
 
   const doc = new Document({
+    // Word refreshes the table of contents and page fields when it opens the file.
+    features: { updateFields: true },
     sections: [
       {
         properties: {
@@ -1522,12 +1664,37 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
             },
           },
         },
-        headers: b?.headerText
-          ? { default: new Header({ children: [new Paragraph({ text: b.headerText })] }) }
-          : undefined,
-        footers: b?.footerText
-          ? { default: new Footer({ children: [new Paragraph({ text: b.footerText })] }) }
-          : undefined,
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+                bidirectional: docRtl,
+                children: [
+                  new TextRun({
+                    text: [b?.headerText || params.title, docLabel, classification.toUpperCase()].join(' · '),
+                    size: 16,
+                    color: '64748B',
+                    font: fontFamily,
+                  }),
+                ],
+              }),
+            ],
+          }),
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new TextRun({ text: b?.footerText ? `${b.footerText} · ` : '', size: 16, color: '64748B', font: fontFamily }),
+                  new TextRun({ children: [docRtl ? 'الصفحة ' : 'Page ', PageNumber.CURRENT, docRtl ? ' من ' : ' of ', PageNumber.TOTAL_PAGES], size: 16, color: '64748B', font: fontFamily }),
+                ],
+              }),
+            ],
+          }),
+        },
         children,
       },
     ],
@@ -1634,8 +1801,13 @@ export async function generateBidExport(params: {
     technical_template_id: string | null;
     commercial_template_id: string | null;
     response_language: string | null;
+    confidentiality: string | null;
+    technical_output_language: string | null;
+    commercial_output_language: string | null;
   }>(
-    `SELECT id, title, customer_name, opportunity_code, deadline, currency, current_version_id, technical_version_id, commercial_version_id, company_profile_id, template_id, technical_template_id, commercial_template_id, response_language FROM bids WHERE id = ? AND tenant_id = ?`,
+    `SELECT id, title, customer_name, opportunity_code, deadline, currency, current_version_id, technical_version_id, commercial_version_id, company_profile_id, template_id, technical_template_id, commercial_template_id, response_language,
+            confidentiality, technical_output_language, commercial_output_language
+     FROM bids WHERE id = ? AND tenant_id = ?`,
     [bidId, tenantId]
   );
   if (!bid) {
@@ -1711,6 +1883,25 @@ export async function generateBidExport(params: {
     ? `DRAFT ${documentType.toUpperCase()} — NOT APPROVED FOR SUBMISSION (INTERNAL REVIEW ONLY)`
     : null;
 
+  const revisions = await db.query<{ version_number: number; created_at: string; summary_note: string; content_hash: string }>(
+    `SELECT version_number, created_at, summary_note, content_hash FROM bid_versions
+     WHERE tenant_id = ? AND bid_id = ? AND document_type = ? ORDER BY version_number DESC LIMIT 20`,
+    [tenantId, bidId, documentType]
+  );
+  // Only the client-facing side of the commercial model: sell rates, totals and the schedule.
+  let commercialModel: ExportRenderPayload['commercialModel'] = null;
+  if (documentType === 'commercial') {
+    const view = await buildCommercialModelView(db, tenantId, bidId);
+    commercialModel = {
+      manpower: view.manpower.lines.map((l) => ({ title: l.title, headcount: l.headcount, months: l.months, monthlyRate: l.monthlySellRate, total: l.totalSell })),
+      manpowerTotal: view.manpower.lines.length ? view.manpower.totalSell : null,
+      schedule: (view.schedule?.milestones ?? []).map((m) => ({ label: m.label, pct: m.pct, amount: m.gross, trigger: m.trigger })),
+      advancePct: view.model.paymentTerms.advancePct,
+      retentionPct: view.model.paymentTerms.retentionPct,
+      paymentDays: view.model.paymentTerms.paymentDays,
+    };
+  }
+
   const renderPayload: ExportRenderPayload = {
     documentType,
     title: bid.title,
@@ -1724,7 +1915,14 @@ export async function generateBidExport(params: {
     branding: brandingSnap?.payload ?? null,
     templateConfig,
     sourceLookup,
-    language: offerLanguage(bid.response_language),
+    // Each document's own output language from the project setup wins over the bid's response language
+    // (instructions section 6: a technical proposal in Arabic and a commercial one in English).
+    language: offerLanguage(
+      (documentType === 'commercial' ? bid.commercial_output_language : bid.technical_output_language) ?? bid.response_language
+    ),
+    classification: bid.confidentiality ?? 'confidential',
+    revisions: revisions.map((r) => ({ version: Number(r.version_number), date: String(r.created_at), note: r.summary_note, hash: r.content_hash })),
+    commercialModel,
     sections: sections.map((s) => ({
       title: cleanSectionTitle(s.title),
       titleAr: arabicSectionTitle(s),
