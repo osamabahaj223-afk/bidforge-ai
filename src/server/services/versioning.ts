@@ -68,8 +68,11 @@ export async function computeBidContentHash(
     template_id: string | null;
     technical_template_id: string | null;
     commercial_template_id: string | null;
+    technical_output_language: string | null;
+    commercial_output_language: string | null;
   }>(
-    `SELECT title, customer_name, opportunity_code, deadline, currency, company_profile_id, template_id, technical_template_id, commercial_template_id
+    `SELECT title, customer_name, opportunity_code, deadline, currency, company_profile_id, template_id, technical_template_id, commercial_template_id,
+            technical_output_language, commercial_output_language
      FROM bids WHERE id = ? AND tenant_id = ?`,
     [bidId, tenantId]
   );
@@ -88,6 +91,9 @@ export async function computeBidContentHash(
       )
     : null;
 
+  const outputLanguage =
+    documentType === 'commercial' ? bidMeta?.commercial_output_language ?? null : bidMeta?.technical_output_language ?? null;
+
   return sha256Hex(
     JSON.stringify({
       hashSchema: 2,
@@ -104,6 +110,9 @@ export async function computeBidContentHash(
       companyProfileId: bidMeta?.company_profile_id ?? null,
       templateId,
       templateVersionId: template?.current_version_id ?? null,
+      // The document's output language, once set in project setup (migration 0020). Left out while
+      // unset so bids without a configuration keep the hashes their approvals were given on.
+      ...(outputLanguage ? { outputLanguage } : {}),
       reqs,
       sections,
       estimate: estimate

@@ -50,6 +50,11 @@ export interface ChecklistItemState {
   expiryDate: string | null;
   notes: string;
   updatedAt?: string | null;
+  /**
+   * Where the state came from: the bid itself, the company documents saved once in the company
+   * profile, or the language the offer is written in. Missing means the bid.
+   */
+  source?: 'bid' | 'company_profile' | 'bid_language';
 }
 
 export interface TenderMention {
@@ -187,12 +192,21 @@ function effectiveExpiryFor(rule: ValidityRule | undefined, state: ChecklistItem
   return stated;
 }
 
+export interface EvaluationOptions {
+  /**
+   * When false (the default for now), document expiry and issue dates are optional: a missing or
+   * past date raises nothing. Guarantee validity is always checked, because it is set per tender.
+   */
+  checkDocumentExpiry: boolean;
+}
+
 function evaluateItem(
   req: SaudiRequirement,
   state: ChecklistItemState,
   profile: SubmissionProfile,
   today: string,
-  mentions: TenderMention[]
+  mentions: TenderMention[],
+  options: EvaluationOptions
 ): EvaluatedItem {
   const applicability = req.applies(profile);
   const issues: ReadinessIssue[] = [];
@@ -226,7 +240,8 @@ function evaluateItem(
     });
   }
 
-  if (state.status === 'ready' && req.validity) {
+  const datesChecked = options.checkDocumentExpiry || req.category === 'guarantees';
+  if (state.status === 'ready' && req.validity && datesChecked) {
     const rule = req.validity;
     if (req.key !== 'initial_guarantee' && applicability !== 'not_applicable') {
       if (rule.kind === 'days_from_issue' && !state.issueDate && !state.expiryDate) {
@@ -291,19 +306,44 @@ function evaluateItem(
   };
 }
 
+/** Keys of items that an offer written in Arabic, or in Arabic and English, already satisfies. */
+const MET_BY_ARABIC_OFFER = new Set(['arabic_documents']);
+
 export function evaluateSubmissionReadiness(params: {
   profile: SubmissionProfile;
   items: ChecklistItemState[];
   today: string;
   mentions?: Record<string, TenderMention[]>;
+  /** Defaults to true so callers that predate the option keep the full date checks. */
+  checkDocumentExpiry?: boolean;
+  /** Language the offer is written in ('en', 'ar' or 'bilingual'). */
+  offerLanguage?: string | null;
 }): ReadinessResult {
   const { profile, today } = params;
+  const options: EvaluationOptions = { checkDocumentExpiry: params.checkDocumentExpiry ?? true };
   const byKey = new Map(params.items.map((i) => [i.itemKey, i]));
   const mentions = params.mentions ?? {};
   const isGovernment = profile.sector === 'government';
+  const writtenInArabic = params.offerLanguage === 'ar' || params.offerLanguage === 'bilingual';
+
+  const stateFor = (key: string): ChecklistItemState => {
+    const own = byKey.get(key);
+    if (writtenInArabic && MET_BY_ARABIC_OFFER.has(key) && (!own || own.status === 'pending')) {
+      return {
+        ...emptyState(key),
+        status: 'ready',
+        notes:
+          params.offerLanguage === 'ar'
+            ? 'This offer is written in Arabic.'
+            : 'This offer is written in Arabic and English; the Arabic text governs.',
+        source: 'bid_language',
+      };
+    }
+    return own ?? emptyState(key);
+  };
 
   const items = SAUDI_REQUIREMENTS.map((req) =>
-    evaluateItem(req, byKey.get(req.key) ?? emptyState(req.key), profile, today, mentions[req.key] ?? [])
+    evaluateItem(req, stateFor(req.key), profile, today, mentions[req.key] ?? [], options)
   );
 
   const issues: ReadinessIssue[] = [];

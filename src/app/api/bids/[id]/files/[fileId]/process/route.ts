@@ -6,7 +6,9 @@ import { getConfig } from '@/server/config';
 import { tenantDb } from '@/server/db';
 import { recordAuditEvent } from '@/server/services/audit';
 import { runRequirementExtractionStage } from '@/server/services/orchestrator';
-import { parseDocumentBuffer } from '@/server/services/parser';
+import { DwgConversionError } from '@/server/services/cad-dwg';
+import { parseDocumentBuffer, serializeTables, type ParseExtension } from '@/server/services/parser';
+import { classifyTenderDocument } from '@/lib/tender-intelligence/classify-document';
 import { snapshotAllDocumentsOnSharedChange } from '@/server/services/versioning';
 
 export async function POST(
@@ -28,8 +30,9 @@ export async function POST(
     original_name: string;
     storage_key: string;
     scan_status: string;
+    duplicate_of: string | null;
   }>(
-    `SELECT id, original_name, storage_key, scan_status FROM source_files WHERE id = ? AND bid_id = ? AND tenant_id = ?`,
+    `SELECT id, original_name, storage_key, scan_status, duplicate_of FROM source_files WHERE id = ? AND bid_id = ? AND tenant_id = ?`,
     [fileId, bidId, auth.session.tenantId]
   );
 
@@ -46,7 +49,7 @@ export async function POST(
     return NextResponse.json({ error: 'Stored file missing from private storage' }, { status: 404 });
   }
 
-  const ext = path.extname(fileRow.original_name).toLowerCase() as '.pdf' | '.docx' | '.xlsx' | '.txt' | '.png' | '.jpg' | '.jpeg';
+  const ext = path.extname(fileRow.original_name).toLowerCase() as ParseExtension;
   const buffer = fs.readFileSync(fullPath);
 
   try {
@@ -56,22 +59,47 @@ export async function POST(
     );
 
     const parsed = await parseDocumentBuffer(ext, buffer);
+    const classification = classifyTenderDocument(
+      fileRow.original_name,
+      parsed.pages
+        .slice(0, 5)
+        .map((p) => p.text)
+        .join('\n')
+    );
+    // Tables read from Word, Excel and CSV are kept with the file, so the BOQ and the report can
+    // use them instead of re-splitting page text. Capped so one huge workbook cannot bloat the row.
+    const tablesJson = serializeTables(parsed.tables);
 
     await db.execute(
-      `UPDATE source_files SET parse_status = 'parsed', page_count = ?, extracted_pages_json = ?, ocr_used = ?
+      `UPDATE source_files SET parse_status = 'parsed', page_count = ?, extracted_pages_json = ?, ocr_used = ?,
+         doc_class = ?, doc_class_confidence = ?, doc_class_signals_json = ?, tables_json = ?
        WHERE id = ? AND tenant_id = ?`,
-      [parsed.pages.length, JSON.stringify(parsed.pages), parsed.ocrUsed ? 1 : 0, fileId, auth.session.tenantId]
+      [
+        parsed.pages.length,
+        JSON.stringify(parsed.pages),
+        parsed.ocrUsed ? 1 : 0,
+        classification.docClass,
+        classification.confidence,
+        JSON.stringify(classification.signals),
+        tablesJson,
+        fileId,
+        auth.session.tenantId,
+      ]
     );
 
-    const extraction = await runRequirementExtractionStage({
-      db,
-      tenantId: auth.session.tenantId,
-      bidId,
-      sourceFileId: fileId,
-      fileName: fileRow.original_name,
-      pages: parsed.pages,
-      actorId: auth.session.userId,
-    });
+    // A copy of a file already in the bid is read and kept, but its requirements are not added a
+    // second time; the first copy's requirements already cover it.
+    const extraction = fileRow.duplicate_of
+      ? { runId: null, insertedCount: 0, injectionFlags: [] as string[], droppedCount: 0, alreadyProcessed: true }
+      : await runRequirementExtractionStage({
+          db,
+          tenantId: auth.session.tenantId,
+          bidId,
+          sourceFileId: fileId,
+          fileName: fileRow.original_name,
+          pages: parsed.pages,
+          actorId: auth.session.userId,
+        });
 
     await recordAuditEvent(db, {
       tenantId: auth.session.tenantId,
@@ -85,10 +113,15 @@ export async function POST(
         ocrUsed: parsed.ocrUsed,
         ocrProvider: parsed.ocr?.provider ?? null,
         ocrUnreadablePages: parsed.ocr?.unreadablePages.length ?? 0,
+        cad: parsed.cad ?? null,
         extractedRequirements: extraction.insertedCount,
         droppedRequirementCandidates: extraction.droppedCount,
         alreadyProcessed: extraction.alreadyProcessed,
         injectionFlags: extraction.injectionFlags,
+        docClass: classification.docClass,
+        docClassConfidence: classification.confidence,
+        duplicateOf: fileRow.duplicate_of,
+        tables: parsed.tables?.length ?? 0,
       },
     });
 
@@ -115,7 +148,10 @@ export async function POST(
       ocrUsed: parsed.ocrUsed,
       ocrNote: parsed.ocrNote ?? null,
       ocr: parsed.ocr ?? null,
+      cad: parsed.cad ?? null,
       ...extraction,
+      docClass: classification,
+      duplicateOf: fileRow.duplicate_of,
       snapshots,
     });
   } catch (err) {
@@ -124,6 +160,9 @@ export async function POST(
       `UPDATE source_files SET parse_status = 'failed', parse_error = ? WHERE id = ? AND tenant_id = ?`,
       [message, fileId, auth.session.tenantId]
     );
-    return NextResponse.json({ error: message }, { status: 422 });
+    return NextResponse.json(
+      { error: message, code: err instanceof DwgConversionError ? 'dwg_convert_failed' : null },
+      { status: 422 }
+    );
   }
 }

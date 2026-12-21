@@ -93,6 +93,21 @@ export async function PATCH(
       }
     }
 
+    const tracing: Array<[keyof typeof d, string]> = [
+      ['requirementType', 'requirement_type'],
+      ['responsibleAgent', 'responsible_agent'],
+      ['clauseRef', 'clause_ref'],
+      ['interpretation', 'interpretation'],
+      ['evidenceText', 'evidence_text'],
+    ];
+    for (const [key, column] of tracing) {
+      if (d[key] !== undefined) {
+        sets.push(`${column} = ?`);
+        const v = d[key];
+        vals.push(typeof v === 'string' && v.trim() === '' ? null : v);
+      }
+    }
+
     vals.push(requirementId, bidId, auth.session.tenantId);
 
     await tx.execute(

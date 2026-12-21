@@ -316,6 +316,9 @@ describe('Submission readiness API', () => {
     expect(saved.profile.isLocalSme).toBe(false);
     expect(saved.readiness.guarantees.initialAmountSar).toBe('25000.00');
 
+    // Expiry dates are optional until the company turns the check on in its profile.
+    await ctx.db.execute(`UPDATE company_profiles SET check_document_expiry = ? WHERE tenant_id = ?`, [true, 'ten_demo_riyadh']);
+
     const patchRes = await PATCH(
       buildAuthedRequest({
         url,

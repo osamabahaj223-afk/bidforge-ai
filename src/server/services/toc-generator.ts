@@ -1,4 +1,5 @@
 import type { DatabaseAdapter } from '../db/adapter';
+import { masterTitleAr } from '@/lib/proposal-templates/master-library-ar';
 import { randomId } from '../security/crypto';
 import { recordAuditEvent } from './audit';
 import { snapshotBidAndInvalidateApprovals } from './versioning';
@@ -451,6 +452,7 @@ export async function generateTenderToc(params: {
     [bidId, tenantId]
   );
   const rtlDir = bidRow?.response_language === 'ar' ? 'rtl' : 'ltr';
+  const writtenInArabic = bidRow?.response_language === 'ar';
   const now = new Date().toISOString();
   const docTypes: ProposalDocumentType[] =
     documentType === 'both' ? ['technical', 'commercial'] : [documentType];
@@ -489,16 +491,19 @@ export async function generateTenderToc(params: {
         const secNum = `${sortOrder}.`;
         const isLocked = item.classification === 'mandatory';
         const isOptional = item.classification === 'optional';
+        const titleAr = masterTitleAr(item.def.key);
+        const title = writtenInArabic && titleAr ? titleAr : item.def.title;
 
         if (prev) {
           await tx.execute(
             `UPDATE draft_sections
-             SET title = ?, section_number = ?, sort_order = ?, is_optional = ?,
+             SET title = ?, title_ar = ?, section_number = ?, sort_order = ?, is_optional = ?,
                  description = ?, classification = ?, is_locked = ?, evidence_required = ?,
                  requirement_source = ?, source_doc_name = ?, source_ref = ?, updated_at = ?
              WHERE id = ? AND tenant_id = ?`,
             [
-              item.def.title,
+              title,
+              titleAr,
               secNum,
               sortOrder,
               isOptional,
@@ -517,18 +522,19 @@ export async function generateTenderToc(params: {
         } else {
           await tx.execute(
             `INSERT INTO draft_sections (
-               id, tenant_id, bid_id, document_type, section_key, title, section_number, sort_order,
+               id, tenant_id, bid_id, document_type, section_key, title, title_ar, section_number, sort_order,
                current_version_id, is_controlled, is_optional, rtl_direction,
                description, classification, is_locked, owner_user_id, evidence_required,
                requirement_source, source_doc_name, source_ref, generation_status, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               randomId('sec'),
               tenantId,
               bidId,
               dt,
               item.def.key,
-              item.def.title,
+              title,
+              titleAr,
               secNum,
               sortOrder,
               null,

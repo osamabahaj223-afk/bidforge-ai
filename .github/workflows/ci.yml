@@ -93,6 +93,57 @@ jobs:
         # --redact keeps any finding's value out of the log; the job fails if anything is found.
         run: "$(go env GOPATH)/bin/gitleaks git --redact --no-banner --log-opts=\"--all\" ."
 
+  dwg-converter:
+    name: DWG converter image (LibreDWG, no network)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build DWG converter image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: dwg-converter
+          push: false
+          load: true
+          tags: bidforge-dwg-converter:ci
+      - name: Verify non-root, licence and source are in the image
+        run: |
+          docker run --rm --network none --entrypoint sh bidforge-dwg-converter:ci -c '
+            set -e
+            test "$(id -u)" = "1001"
+            grep -q "GNU GENERAL PUBLIC LICENSE" /opt/libredwg/COPYING
+            ls /opt/libredwg/source/libredwg-*.tar.xz
+            dwg2dxf --version
+          '
+      - name: Convert LibreDWG's sample drawings through the spool, with no network
+        run: |
+          set -e
+          docker volume create dwgspool-ci
+          docker run -d --name dwgconv --network none --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges --memory 2g --pids-limit 64 \
+            -v dwgspool-ci:/spool bidforge-dwg-converter:ci
+          test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' dwgconv)" = "none"
+          for v in 2000 2018; do
+            id="c1${v}"
+            docker run --rm --network none -v dwgspool-ci:/spool --entrypoint sh bidforge-dwg-converter:ci -c "
+              mkdir -p /spool/in && cp /opt/libredwg/samples/example_${v}.dwg /spool/in/${id}.part && mv /spool/in/${id}.part /spool/in/${id}.dwg"
+            for i in $(seq 1 90); do
+              if docker run --rm --network none -v dwgspool-ci:/spool --entrypoint sh bidforge-dwg-converter:ci -c "test -f /spool/out/${id}.dxf || test -f /spool/out/${id}.err"; then break; fi
+              sleep 2
+            done
+            docker run --rm --network none -v dwgspool-ci:/spool --entrypoint sh bidforge-dwg-converter:ci -c "
+              set -e
+              test -s /spool/out/${id}.dxf
+              head -n 4 /spool/out/${id}.dxf
+              grep -c -E '^(TEXT|MTEXT|DIMENSION|LAYER)[[:space:]]*$' /spool/out/${id}.dxf"
+          done
+          docker logs dwgconv
+          docker rm -f dwgconv
+          docker volume rm dwgspool-ci
+
   image:
     name: Container image builds
     runs-on: ubuntu-24.04

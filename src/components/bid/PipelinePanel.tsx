@@ -26,6 +26,8 @@ import { TabPanel, Tabs } from '../ui/Tabs';
 import { cx } from '../ui/cx';
 import { TenderAssistantPanel } from './TenderAssistantPanel';
 import { AgentActivityBox } from './AgentActivityBox';
+import { AgentModelLine, agentModelString, modelTextFromInfo, modelTextFromRun } from './AgentModelLine';
+import type { AgentModelInfo } from '@/lib/ai/providers';
 import type { PipelineState } from './usePipeline';
 import { useI18n } from '@/lib/i18n';
 import { ArabicTitle } from '@/components/ui/ArabicTitle';
@@ -116,6 +118,8 @@ interface CardProps {
   agent: PipelineAgentView | undefined;
   run: PipelineRunView | null;
   models: PipelineState['models'];
+  /** The key and model this agent uses when the run uses the AI keys. */
+  agentModel: AgentModelInfo | undefined;
   model: string;
   onModel: (m: string) => void;
   running: boolean;
@@ -125,7 +129,7 @@ interface CardProps {
   onDecide: (action: 'accept' | 'skip', body: { note: string; applyFacts: PipelineFactKey[]; draftSections: string[] }) => void;
 }
 
-function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy, canRun, onRun, onDecide }: CardProps) {
+function AgentCard({ agentKey, agent, run, models, agentModel, model, onModel, running, busy, canRun, onRun, onDecide }: CardProps) {
   const { tr, bi, lang } = useI18n();
   const info = PIPELINE_AGENTS[agentKey];
   const output = agent?.output ?? null;
@@ -197,7 +201,7 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
           >
             {models.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.label}
+                {m.id === RULES_MODEL_ID ? tr(m.label) : agentModelString(modelTextFromInfo(agentModel), tr)}
               </option>
             ))}
           </SelectField>
@@ -219,7 +223,7 @@ function AgentCard({ agentKey, agent, run, models, model, onModel, running, busy
       {output && (
         <div className="mt-4 space-y-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-            <span>{agent?.modelLabel}</span>
+            {modelTextFromRun(agent) && <AgentModelLine m={modelTextFromRun(agent)!} tr={tr} />}
             {output.wording === 'model' && <Badge tone="brand">{tr('Worded by the AI model')}</Badge>}
           </div>
           <p className="text-[13px] text-slate-800">{tr(output.summary)}</p>
@@ -405,7 +409,7 @@ export function PipelinePanel({
   onDrafted: () => Promise<unknown>;
 }) {
   const { tr } = useI18n();
-  const { run, models, modelNote, loaded, error, setRun, setError, reload } = pipeline;
+  const { run, models, modelNote, agentModels, loaded, error, setRun, setError, reload } = pipeline;
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState<PipelineAgentKey | null>(null);
   const [together, setTogether] = useState(false);
@@ -416,14 +420,20 @@ export function PipelinePanel({
     compliance_reviewer: RULES_MODEL_ID,
   });
 
+  // The AI keys are the natural default once an agent can use them; built-in rules otherwise. After a
+  // run, each agent's selector shows what it last ran with.
+  const aiOption = models.find((m) => m.id !== RULES_MODEL_ID)?.id ?? null;
   useEffect(() => {
-    if (!run) return;
     setModelFor((prev) => {
       const next = { ...prev };
-      for (const a of run.agents) if (a.status !== 'idle' && models.some((m) => m.id === a.model)) next[a.key] = a.model;
+      for (const k of PIPELINE_AGENT_KEYS) {
+        const a = run?.agents.find((x) => x.key === k);
+        if (a && a.status !== 'idle') next[k] = a.model !== RULES_MODEL_ID && aiOption ? aiOption : RULES_MODEL_ID;
+        else if (!models.some((m) => m.id === next[k]) || (next[k] === RULES_MODEL_ID && aiOption)) next[k] = aiOption ?? RULES_MODEL_ID;
+      }
       return next;
     });
-  }, [run, models]);
+  }, [run, models, aiOption]);
 
   // While an agent works, read the run again so its steps show in the activity box as they happen.
   // A poll answer only replaces what is on screen when it is the same run and holds more steps,
@@ -605,7 +615,7 @@ export function PipelinePanel({
       </section>
 
       {error && <Alert tone="danger">{error}</Alert>}
-      {modelNote && <p className="text-xs text-slate-500">{modelNote}</p>}
+      {modelNote && <p className="text-xs text-slate-500">{tr(modelNote)}</p>}
       {!loaded && <p className="text-sm text-slate-500">{tr('Loading…')}</p>}
       {loaded && !canRun && !run && <p className="text-sm text-slate-600">{tr('No pipeline run yet. A bid owner can start one.')}</p>}
       {run?.status === 'cancelled' && <p className="text-sm text-slate-600">{tr('This run was stopped. Start a new run to go again.')}</p>}
@@ -622,6 +632,7 @@ export function PipelinePanel({
               agent={agentOf(k)}
               run={run}
               models={models.length > 0 ? models : [{ id: RULES_MODEL_ID, label: tr('Built-in rules (no model)') }]}
+              agentModel={agentModels.find((i) => i.agent === k)}
               model={modelFor[k]}
               onModel={(m) => setModelFor((prev) => ({ ...prev, [k]: m }))}
               running={working === k}
@@ -663,6 +674,10 @@ export function PipelinePanel({
       </div>
 
       <AgentActivityBox
+        models={PIPELINE_AGENT_KEYS.map((k) => ({
+          agent: k,
+          m: modelTextFromRun(agentOf(k)) ?? (modelFor[k] === RULES_MODEL_ID ? modelTextFromInfo(null) : modelTextFromInfo(agentModels.find((i) => i.agent === k))),
+        }))}
         events={run?.activity ?? []}
         working={working}
         workingText={together ? tr('The three agents are working and discussing…') : null}

@@ -11,6 +11,8 @@ import {
   loadBidSourceLookup,
   loadBidTemplateConfig,
 } from '@/server/services/exporter';
+import { offerLanguage } from '@/lib/gulf-tender/proposal-sections';
+import { arabicSectionTitle } from '@/lib/section-titles';
 import { renderFullProposalHtml } from '@/server/services/rich-formatter';
 
 export async function GET(
@@ -39,6 +41,7 @@ export async function GET(
     template_id: string | null;
     technical_template_id: string | null;
     commercial_template_id: string | null;
+    response_language: string | null;
   }>(`SELECT * FROM bids WHERE id = ? AND tenant_id = ?`, [bidId, auth.session.tenantId]);
 
   if (!bid) {
@@ -75,13 +78,15 @@ export async function GET(
         })
       : Promise.resolve(null),
     db.query<{
+      section_key: string;
       title: string;
+      title_ar: string | null;
       section_number: string;
       is_optional: number | boolean;
       rtl_direction: 'ltr' | 'rtl';
       content: string | null;
     }>(
-      `SELECT ds.title, ds.section_number, ds.is_optional, ds.rtl_direction, dv.content
+      `SELECT ds.section_key, ds.title, ds.title_ar, ds.section_number, ds.is_optional, ds.rtl_direction, dv.content
        FROM draft_sections ds
        LEFT JOIN draft_versions dv ON dv.id = ds.current_version_id
        WHERE ds.tenant_id = ? AND ds.bid_id = ? AND ds.document_type = ?
@@ -127,8 +132,10 @@ export async function GET(
     branding: brandingSnap?.payload ?? null,
     logoDataUri,
     templateConfig,
+    language: offerLanguage(bid.response_language),
     sections: sections.map((s) => ({
       title: s.title,
+      titleAr: arabicSectionTitle(s),
       sectionNumber: s.section_number || '',
       content: s.content ?? '',
       rtlDirection: s.rtl_direction === 'rtl' ? 'rtl' : 'ltr',

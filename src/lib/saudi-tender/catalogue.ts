@@ -543,7 +543,7 @@ export const STANDARD_TERMS: Record<ProcurementRegime, readonly StandardTerm[]> 
       key: 'status',
       labelEn: 'Status of the new law',
       labelAr: 'حالة النظام الجديد',
-      value: 'Approved by Royal Decree M/76 dated 27/02/1448H and published on 22/03/1448H (4 September 2026). Tenders issued while the 1440H law is in force stay under it, though the Minister of Finance may apply some new provisions to them (decree item 3). Secondary sources say the law takes effect 120 days after publication; confirm the date and the new implementing regulations before relying on the figures below.',
+      value: 'Approved by Royal Decree M/76 dated 27/02/1448H and published on 22/03/1448H (4 September 2026). Tenders issued while the 1440H law is in force stay under it, though the Minister of Finance may apply some new provisions to them (decree item 3). Article 111 of the law says it takes effect 120 days after publication in the Official Gazette, which we count as 2 January 2027; confirm the date and the new implementing regulations before relying on the figures below.',
       verification: 'requires_authorized_review',
       source: src('gtpl1448Decree', 'Royal Decree M/76, Umm Al-Qura'),
     },
@@ -609,8 +609,9 @@ export const STANDARD_TERMS: Record<ProcurementRegime, readonly StandardTerm[]> 
 /** Publication date of the 1448H law in Umm Al-Qura (22/03/1448H). */
 export const GTPL_1448_PUBLISHED_ON = '2026-09-04';
 /**
- * 120 days after publication, by our own count. Not an official date: confirm with the Ministry of
- * Finance before relying on it.
+ * Art. 111 of the 1448H law: in force 120 days after publication in the Official Gazette (read on
+ * Umm Al-Qura, 2026-12-21). The day itself is our count from the publication date, so confirm it
+ * with the Ministry of Finance. The versioned record is in src/lib/regulatory/registry.ts.
  */
 export const GTPL_1448_ESTIMATED_EFFECTIVE_DATE = '2027-01-02';
 

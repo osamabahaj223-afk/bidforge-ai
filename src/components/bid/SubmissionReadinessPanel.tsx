@@ -5,7 +5,7 @@ import { ClipboardCheck } from 'lucide-react';
 import type { StandardTerm } from '@/lib/saudi-tender/catalogue';
 import { CATEGORY_LABELS, type RequirementCategory } from '@/lib/saudi-tender/catalogue';
 import { formatDualDate } from '@/lib/saudi-tender/dates';
-import type { EvaluatedItem, ItemStatus, ReadinessIssue, ReadinessResult, SubmissionProfile } from '@/lib/saudi-tender/readiness';
+import type { ChecklistItemState, EvaluatedItem, ItemStatus, ReadinessIssue, ReadinessResult, SubmissionProfile } from '@/lib/saudi-tender/readiness';
 import { Alert } from '../ui/Alert';
 import { Badge, type Tone } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -13,6 +13,7 @@ import { Card, CardHeader } from '../ui/Card';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../ui/FormField';
 import { useI18n } from '@/lib/i18n';
 import { ArabicTitle } from '@/components/ui/ArabicTitle';
+import { isCompanyDocument } from '@/lib/company-documents';
 
 interface ProfileView extends SubmissionProfile {
   notes: string;
@@ -25,6 +26,36 @@ interface Payload {
   readiness: ReadinessResult;
   today: string;
   pricesRedacted?: boolean;
+  companyProfile?: { id: string; name: string } | null;
+  checkDocumentExpiry?: boolean;
+}
+
+/**
+ * Says where a checklist item's state comes from. Company documents are saved once in the company
+ * profile and used by every tender; the Arabic text item is met when the offer is written in Arabic.
+ */
+export function ItemSourceBadge({ itemKey, state }: { itemKey: string; state: ChecklistItemState }) {
+  const { tr } = useI18n();
+  if (state.source === 'company_profile') return <Badge tone="brand">{tr('From company profile')}</Badge>;
+  if (state.source === 'bid_language') return <Badge tone="success">{tr('Met by the offer language')}</Badge>;
+  if (isCompanyDocument(itemKey) && state.status !== 'not_applicable') return <Badge tone="neutral">{tr('Not in company profile yet')}</Badge>;
+  return null;
+}
+
+/** Guidance under a company document: where to keep it so it is entered once. */
+export function CompanyDocumentHint({ itemKey, state }: { itemKey: string; state: ChecklistItemState }) {
+  const { tr } = useI18n();
+  if (!isCompanyDocument(itemKey)) return null;
+  return (
+    <p className="mt-2 text-xs text-slate-600">
+      {state.source === 'company_profile'
+        ? tr('Saved once in the company profile and used for every tender. Change it in Admin, Company profiles. Here you can only mark it not needed for this tender.')
+        : tr('Save this document once in the company profile (Admin, Company profiles) and every tender will use it.')}{' '}
+      <a href="/admin" className="underline underline-offset-2 hover:text-slate-900">
+        {tr('Open company profiles')}
+      </a>
+    </p>
+  );
 }
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
@@ -81,15 +112,24 @@ export function ItemEditor({
   item,
   canEdit,
   onSave,
+  statusLabels = STATUS_LABELS,
+  statuses,
 }: {
   item: Pick<EvaluatedItem, 'state'> & { category?: string; checkExpiry?: boolean; key?: string };
   canEdit: boolean;
   onSave: (next: EvaluatedItem['state']) => Promise<string | null>;
+  /** Labels for the status list; the company profile says "On file" where a bid says "Ready". */
+  statusLabels?: Record<ItemStatus, string>;
+  /** Statuses offered, in order. All of them when left out. */
+  statuses?: readonly ItemStatus[];
 }) {
   const { tr, lang } = useI18n();
-  const showDates = item.category
-    ? item.category === 'company_documents'
-    : Boolean(item.checkExpiry && item.key !== 'gulf.bid_bond');
+  const fromProfile = item.state.source === 'company_profile';
+  const showDates =
+    !fromProfile &&
+    (item.category ? item.category === 'company_documents' : Boolean(item.checkExpiry && item.key !== 'gulf.bid_bond'));
+  // A company document taken from the profile can only be switched off for this tender here.
+  const offered: readonly ItemStatus[] = fromProfile ? [item.state.status, 'not_applicable'] : (statuses ?? (Object.keys(STATUS_LABELS) as ItemStatus[]));
   const [draft, setDraft] = useState(item.state);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +146,9 @@ export function ItemEditor({
   async function save() {
     setBusy(true);
     setError(null);
-    const err = await onSave(draft);
+    // "Use the company profile" clears the bid's own status so the profile applies again.
+    const next = fromProfile && draft.status !== 'not_applicable' ? { ...item.state, status: 'pending' as const } : draft;
+    const err = await onSave(next);
     setBusy(false);
     if (err) setError(err);
   }
@@ -119,9 +161,9 @@ export function ItemEditor({
         disabled={!canEdit}
         onChange={(e) => setDraft({ ...draft, status: e.target.value as ItemStatus })}
       >
-        {(Object.keys(STATUS_LABELS) as ItemStatus[]).map((s) => (
+        {[...new Set(offered)].map((s) => (
           <option key={s} value={s}>
-            {tr(STATUS_LABELS[s])}
+            {fromProfile && s !== 'not_applicable' ? tr('Use the company profile') : fromProfile ? tr('Not needed for this tender') : tr(statusLabels[s])}
           </option>
         ))}
       </SelectField>
@@ -129,13 +171,13 @@ export function ItemEditor({
         label={tr('Reference or certificate number')}
         value={draft.referenceNo}
         maxLength={200}
-        disabled={!canEdit}
+        disabled={!canEdit || fromProfile}
         onChange={(e) => setDraft({ ...draft, referenceNo: e.target.value })}
       />
       {showDates && (
         <>
           <TextField
-            label={tr('Issue date')}
+            label={tr('Issue date (optional)')}
             type="date"
             value={draft.issueDate ?? ''}
             disabled={!canEdit}
@@ -143,7 +185,7 @@ export function ItemEditor({
             onChange={(e) => setDraft({ ...draft, issueDate: e.target.value || null })}
           />
           <TextField
-            label={tr('Expiry date')}
+            label={tr('Expiry date (optional)')}
             type="date"
             value={draft.expiryDate ?? ''}
             disabled={!canEdit}
@@ -158,7 +200,7 @@ export function ItemEditor({
         rows={2}
         maxLength={2000}
         value={draft.notes}
-        disabled={!canEdit}
+        disabled={!canEdit || fromProfile}
         onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
       />
       {error && (
@@ -203,6 +245,7 @@ function ItemRow({
             <Badge tone={STATUS_TONES[item.state.status]} dot>
               {tr(STATUS_LABELS[item.state.status])}
             </Badge>
+            <ItemSourceBadge itemKey={item.key} state={item.state} />
             {item.effectiveExpiry && <Badge tone="neutral">{tr('Valid to')} {formatDualDate(item.effectiveExpiry, lang)}</Badge>}
             {item.mentionedInTender.length > 0 && (
               <Badge tone="brand">
@@ -243,6 +286,7 @@ function ItemRow({
               </li>
             ))}
           </ul>
+          <CompanyDocumentHint itemKey={item.key} state={item.state} />
           <ItemEditor item={item} canEdit={canEdit} onSave={onSave} />
         </div>
       )}
@@ -468,6 +512,13 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
           {r.twoFilesRequired && <div className="text-xs text-slate-500">{tr('Separate technical and financial files required.')}</div>}
         </div>
       </div>
+
+      <p className="text-xs text-slate-600 text-start">
+        {data.companyProfile
+          ? tr('Company documents come from the company profile “{0}”, saved once for every tender.', data.companyProfile.name)
+          : tr('Add a company profile in Admin to save company documents once for every tender.')}{' '}
+        {data.checkDocumentExpiry === false && tr('Expiry dates are optional for now, so no expiry warnings are shown.')}
+      </p>
 
       {generalIssues.map((issue, idx) => (
         <Alert key={idx} tone={severityTone(issue.severity)}>

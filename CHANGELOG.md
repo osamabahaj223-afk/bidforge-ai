@@ -19,6 +19,62 @@
   SAR 18,000, Professional SAR 45,000, Enterprise from SAR 120,000 a year), set against what buyers pay
   for global RFP tools. The business model and investment case slides now say the product is sold yearly.
   Prices are proposals to test with design partners.
+
+### Added
+- Legal frameworks (phase 3b). A versioned registry of Saudi and international procurement sources
+  (`src/lib/regulatory/registry.ts`): each record keeps its version, reference, publication and effective
+  dates, how the date was obtained, the official link and how far it was checked (official text, issuer's
+  site, secondary source only, or not checked). The 1440H and 1448H procurement laws are separate versions
+  of one law; the 1448H start date follows its Art. 111 (120 days after publication, our count: 2 January
+  2027). Standards, client rules, World Bank, UNCITRAL, FIDIC and ISO entries carry no dates unless checked
+  and apply only when the tender cites them. `GET /api/bids/{id}/frameworks` and a "Rules that apply" card
+  on the overview pick the framework from the project setup and the law version from the tender dates,
+  keep Saudi and international lists apart, and warn when a tender falls across the law change.
+- Project setup (phase 3a of the platform plan) on the bid's overview step. Each section can be set,
+  left "not known yet" or skipped, takes several values and your own entries, and keeps the file and page
+  when a value is taken from the tender intelligence report: jurisdiction, industries, client category,
+  legal contract types (59 in five groups), pricing models, procurement methods, delivery models, payment
+  structure, proposal requirements, detail, strategy, duration and renewal, and instructions. Contract
+  type, pricing model, procurement method, delivery model, duration and payment structure are separate
+  fields; a code from one list is refused in another. Every save is a version with who, when and a note.
+  Separate language settings for agent discussion, technical proposal, commercial proposal and reports;
+  changing the language of an approved document asks first and then withdraws its approvals. A new
+  "Company and business relationship" list records each company taking part, its roles in this bid and
+  its relationship to the bidder; a related party stays unconfirmed until a person confirms it. Open
+  questions (contract type, contracting entity, bidding company, JV members, FIDIC, manpower duration,
+  unconfirmed related parties) are listed instead of guessed. The new-bid form now sends the jurisdiction
+  and currency you choose instead of always Saudi Arabia and SAR. Migration 0020.
+- Platform audit and build plan (`docs/audit/2026-12-21-platform-audit.md`): architecture report, feature gap
+  matrix, target architecture, data model plan, three-agent design, regulatory knowledge design, template and
+  commercial engine plans, milestones and a prioritised backlog, with the new procurement law's dates checked
+  against Umm Al-Qura.
+- Tender intelligence (phase 2 of the platform plan). Requirements now get a typed trace code (TR technical,
+  CR commercial, LG legal, AD administrative), the clause number the tender gives, the agent that owns the
+  answer, and fields for the interpretation and the bidder's evidence. Uploaded files get a suggested
+  document class (tender booklet, BOQ, specification, contract, addendum, clarification, drawing, forms,
+  company document) with its confidence. A new Tender intelligence report on the Documents step reads the
+  current files and shows 19 fields (title, reference, client, jurisdiction, industry, procurement type,
+  duration, scope, dates, platform, language, currency, evaluation method, envelopes, bonds, validity),
+  each with the file and page it came from, plus mandatory documents, eligibility, contract conditions,
+  risks and what is missing. Reports are kept as numbered versions. PowerPoint, CSV and tender ZIP files
+  can now be uploaded; every file inside a ZIP passes the same checks as a single upload. An identical file
+  re-uploaded under the same name is refused; a copy under another name is kept but its requirements are
+  not added twice. Tables read from Word, Excel, PowerPoint and CSV files are now kept with the file.
+  Migration 0019.
+- Several AI keys per workspace (up to 10), each with its own name, provider and model, on the AI dashboard.
+  An admin chooses one key for all three agents, or a different key for each agent (or the built-in rules for
+  one of them). The main key is also used for tender reading, drafting and the assistant. The dashboard shows
+  which key each agent uses and, under "Model each agent uses now", the provider and model each agent will
+  use, or why it uses the built-in rules. The agent cards, the bid's agent step and the activity box show the
+  model, provider and key name each agent used in a run. Keys stay encrypted and show only their last four
+  characters. The AI dashboard icon now also shows in the header on phones. Migration 0017 moves an existing
+  key over as the main key; `/api/ai/key` is replaced by `/api/ai/keys` and `/api/ai/agent-keys`.
+
+### Fixed
+- The BOQ reader no longer turns a negative value (credit or deduction) into a positive one; the cell is
+  left blank for a person to check. Arabic-Indic digits are read.
+
+### Changed
 - Multi-agent mode: the three agents now work on the task at the same time and discuss it instead of taking
   turns. Each first says what it found and what it needs from the others, then answers the points addressed
   to it (for example the Compliance Reviewer takes up the high-risk clauses the Tender Analyst found, and the

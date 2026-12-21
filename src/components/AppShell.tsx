@@ -151,14 +151,16 @@ function AppShellInner({
                 <span>{tr(humanize(session.role))}</span>
               </span>
 
-              {/* On phones the header has no room; the link is in the account menu there. */}
+              {/* On phones only the icon shows, so the AI dashboard is one tap away there too. */}
               <Link
                 href="/ai"
                 aria-current={pathname === '/ai' ? 'page' : undefined}
-                className={cx(chip.replace('inline-flex ', ''), 'hidden sm:inline-flex gap-1.5 px-2.5', pathname === '/ai' && 'border-brand-400 text-slate-900')}
+                aria-label={t.nav.ai}
+                title={t.nav.ai}
+                className={cx(chip, 'w-8 sm:w-auto sm:gap-1.5 sm:px-2.5', pathname === '/ai' && 'border-brand-400 text-slate-900')}
               >
                 <Bot className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
-                <span>{t.nav.ai}</span>
+                <span className="hidden sm:inline">{t.nav.ai}</span>
               </Link>
 
               <button

@@ -8,6 +8,7 @@ import { randomId, sha256Hex } from '@/server/security/crypto';
 import { inspectUploadedFile } from '@/server/security/file-guard';
 import { readCappedFormData } from '@/server/security/upload';
 import { recordAuditEvent } from '@/server/services/audit';
+import { dwgReaderAvailable } from '@/server/services/cad-dwg';
 
 export async function POST(
   request: NextRequest,
@@ -57,18 +58,70 @@ export async function POST(
       eventType: 'file.upload_rejected',
       resourceType: 'bid',
       resourceId: bidId,
-      metadata: { fileName: file.name, scanStatus: guard.scanStatus, reason: guard.reason },
+      metadata: { fileName: file.name, scanStatus: guard.scanStatus, reason: guard.reason, code: guard.code ?? null },
     });
-    return NextResponse.json({ error: guard.reason, scanStatus: guard.scanStatus }, { status: 400 });
+    return NextResponse.json(
+      { error: guard.reason, code: guard.code ?? null, scanStatus: guard.scanStatus },
+      { status: 400 }
+    );
+  }
+
+  // DWG is read only where the server has the optional converter; otherwise say so up front
+  // instead of storing a file that cannot be read.
+  if (guard.extension === '.dwg' && !(await dwgReaderAvailable())) {
+    await recordAuditEvent(db, {
+      tenantId: auth.session.tenantId,
+      actorId: auth.session.userId,
+      eventType: 'file.upload_rejected',
+      resourceType: 'bid',
+      resourceId: bidId,
+      metadata: { fileName: file.name, scanStatus: 'clean', code: 'dwg_reader_unavailable' },
+    });
+    return NextResponse.json(
+      {
+        error: 'This server cannot read DWG files right now. In AutoCAD, save the drawing as DXF or plot it to PDF, then upload that copy.',
+        code: 'dwg_reader_unavailable',
+        scanStatus: 'clean',
+      },
+      { status: 415 }
+    );
+  }
+
+  // When built-in scripts were removed from a PDF, only the cleaned copy is stored and read.
+  const stored = guard.sanitizedBuffer ?? buffer;
+  const originalSha256 = sha256Hex(buffer);
+  const removed = guard.removedActiveContent ?? [];
+  const scanNote = removed.length > 0 ? JSON.stringify({ removed, originalSha256 }) : null;
+
+  const sha256Hash = sha256Hex(stored);
+
+  // The same content already in this bid (current versions only). Re-uploading an identical file
+  // under the same name changes nothing, so it is refused instead of creating a version whose
+  // requirements would replace identical ones. Under another name it is kept, linked to the first
+  // copy and not mined for requirements a second time.
+  const sameContent = await db.queryOne<{ id: string; original_name: string; version_number: number }>(
+    `SELECT id, original_name, version_number FROM source_files
+     WHERE tenant_id = ? AND bid_id = ? AND sha256_hash = ? AND superseded_by IS NULL AND duplicate_of IS NULL
+     ORDER BY created_at ASC LIMIT 1`,
+    [auth.session.tenantId, bidId, sha256Hash]
+  );
+  if (sameContent && sameContent.original_name === file.name) {
+    return NextResponse.json(
+      {
+        error: `This file is identical to version ${sameContent.version_number} of ${sameContent.original_name}, which is already uploaded.`,
+        code: 'duplicate_file',
+        duplicateOf: { id: sameContent.id, name: sameContent.original_name },
+      },
+      { status: 409 }
+    );
   }
 
   const fileId = randomId('sf');
-  const sha256Hash = sha256Hex(buffer);
   const cfg = getConfig();
   const storageKey = `${auth.session.tenantId}/sources/${fileId}${guard.extension}`;
   const fullPath = path.join(cfg.storageRoot, storageKey);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(fullPath, buffer, { mode: 0o600 });
+  fs.writeFileSync(fullPath, stored, { mode: 0o600 });
 
   const now = new Date().toISOString();
 
@@ -85,8 +138,8 @@ export async function POST(
   await db.transaction(async (tx) => {
     await tx.execute(
       `INSERT INTO source_files
-       (id, tenant_id, bid_id, original_name, storage_key, sha256_hash, mime_type, size_bytes, page_count, scan_status, parse_status, source_type, classification, allowed_reuse, uploader_id, version_number, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, tenant_id, bid_id, original_name, storage_key, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, source_type, classification, allowed_reuse, uploader_id, version_number, created_at, duplicate_of)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         fileId,
         auth.session.tenantId,
@@ -95,9 +148,10 @@ export async function POST(
         storageKey,
         sha256Hash,
         guard.detectedMime ?? 'application/octet-stream',
-        buffer.length,
+        stored.length,
         1,
         guard.scanStatus,
+        scanNote,
         'uploaded',
         sourceType,
         classification,
@@ -105,6 +159,7 @@ export async function POST(
         auth.session.userId,
         versionNumber,
         now,
+        sameContent?.id ?? null,
       ]
     );
 
@@ -130,18 +185,27 @@ export async function POST(
         bidId,
         originalName: file.name,
         sha256Hash,
-        sizeBytes: buffer.length,
+        sizeBytes: stored.length,
+        ...(removed.length > 0 ? { removedActiveContent: removed, originalSha256 } : {}),
         versionNumber,
         supersededFileId: prior?.id ?? null,
+        duplicateOf: sameContent?.id ?? null,
       },
     });
   }, auth.session.tenantId);
 
   const created = await db.queryOne(
-    `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, parse_status, version_number, created_at
+    `SELECT id, original_name, sha256_hash, mime_type, size_bytes, page_count, scan_status, scan_note, parse_status, version_number, created_at, duplicate_of
      FROM source_files WHERE id = ? AND tenant_id = ?`,
     [fileId, auth.session.tenantId]
   );
 
-  return NextResponse.json({ file: created }, { status: 201 });
+  return NextResponse.json(
+    {
+      file: created,
+      sanitized: removed.length > 0 ? { removed } : null,
+      duplicateOf: sameContent ? { id: sameContent.id, name: sameContent.original_name } : null,
+    },
+    { status: 201 }
+  );
 }

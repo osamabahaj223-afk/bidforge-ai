@@ -14,10 +14,36 @@ import type { DocType, TemplateOption } from './types';
 import { DOC_LABEL, docTypeOf } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
 import { BidNoBidPanel } from './BidNoBidPanel';
+import { TenderIntelligenceReportCard } from './TenderIntelligenceReportCard';
+import { ProjectSetupPanel } from './ProjectSetupPanel';
+import { ApplicableRulesCard } from './ApplicableRulesCard';
 import { useI18n, type TrFunction } from '@/lib/i18n';
 
-const ACCEPT = ['.pdf', '.docx', '.xlsx', '.txt', '.png', '.jpg', '.jpeg'];
+const ACCEPT = ['.pdf', '.docx', '.xlsx', '.pptx', '.csv', '.txt', '.zip', '.png', '.jpg', '.jpeg', '.webp', '.dxf', '.dwg'];
 const MAX_BYTES = 10 * 1024 * 1024;
+
+/** True when the upload check removed scripts from this file (see scan_note on the server). */
+function scriptsRemoved(scanNote: string | null | undefined): boolean {
+  if (!scanNote) return false;
+  try {
+    const note = JSON.parse(scanNote) as { removed?: unknown };
+    return Array.isArray(note.removed) && note.removed.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+const DOC_CLASS_LABEL: Record<string, string> = {
+  rfp: 'Tender booklet',
+  boq: 'Bill of quantities',
+  technical_specification: 'Technical specification',
+  contract: 'Contract conditions',
+  addendum: 'Addendum',
+  clarification: 'Clarifications',
+  drawing: 'Drawing',
+  forms: 'Forms',
+  company_document: 'Company document',
+};
 
 function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return '—';
@@ -28,7 +54,7 @@ function formatBytes(n: number): string {
 
 function validateFile(file: File, tr: TrFunction): string | null {
   const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
-  if (!ACCEPT.includes(ext)) return tr('“{0}” is not a supported type. Upload a PDF, DOCX, XLSX, TXT, PNG or JPG file.', file.name);
+  if (!ACCEPT.includes(ext)) return tr('“{0}” is not a supported type. Upload a PDF, DOCX, XLSX, PPTX, CSV, TXT, ZIP, PNG, JPG or WEBP file, or an AutoCAD DXF or DWG drawing.', file.name);
   if (file.size === 0) return tr('“{0}” is empty.', file.name);
   if (file.size > MAX_BYTES) return tr('“{0}” is {1}. The limit is 10 MB.', file.name, formatBytes(file.size));
   return null;
@@ -108,7 +134,7 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
                 <span className="font-semibold text-brand-700 underline underline-offset-2">{tr('Choose a file')}</span> {tr('or drop it here')}
               </span>
             )}
-            <span className="text-xs text-slate-500">{tr('PDF, DOCX, XLSX, TXT, or a scan or screenshot (PNG, JPG), up to 10 MB. Scanned pages are read with OCR in Arabic and English.')}</span>
+            <span className="text-xs text-slate-500">{tr('PDF, DOCX, XLSX, TXT, a scan or screenshot (PNG, JPG, WEBP), or an AutoCAD drawing (DXF, DWG), up to 10 MB. Scanned pages are read with OCR in Arabic and English.')}</span>
             <input
               ref={inputRef}
               id="tender-file"
@@ -175,7 +201,14 @@ function FilesCard({ ws }: { ws: BidWorkspace }) {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {sf.doc_class && sf.doc_class !== 'other' && (
+                      <Badge title={tr('Suggested from the file name and first pages ({0} confidence)', tr(sf.doc_class_confidence ?? 'low'))}>
+                        {tr(DOC_CLASS_LABEL[sf.doc_class] ?? sf.doc_class)}
+                      </Badge>
+                    )}
+                    {sf.duplicate_of && <Badge tone="warning">{tr('Same content as another file')}</Badge>}
                     {sf.superseded_by && <Badge tone="warning">{tr('Replaced by a newer upload')}</Badge>}
+                    {scriptsRemoved(sf.scan_note) && <Badge tone="brand">{tr('Scripts removed')}</Badge>}
                     {sf.scan_status !== 'clean' && <StatusPill status={sf.scan_status} />}
                     <StatusPill status={sf.parse_status} />
                   </div>
@@ -184,6 +217,9 @@ function FilesCard({ ws }: { ws: BidWorkspace }) {
                   <p dir="auto" className="text-xs text-red-700">
                     {sf.parse_error}
                   </p>
+                )}
+                {scriptsRemoved(sf.scan_note) && (
+                  <p className="text-xs text-slate-600">{tr('Built-in scripts, auto-run actions and attached files were removed from this PDF before it was read. The cleaned copy is the one stored.')}</p>
                 )}
                 {Boolean(sf.ocr_used) && !sf.ocr_summary && (
                   <p className="text-xs text-amber-800">{tr('Read with OCR. Check extracted text against the original.')}</p>
@@ -368,21 +404,28 @@ export function IntakeTab({
 }) {
   if (mode === 'overview') {
     return (
-      <div className="grid lg:grid-cols-2 gap-6 items-start">
-        <SetupCard ws={ws} />
-        <BidNoBidPanel
-          bidId={ws.bid.id}
-          canEdit={ws.can.editBid}
-          canApprove={ws.can.signStage('bid_owner')}
-        />
+      <div className="space-y-6">
+        <div className="grid lg:grid-cols-2 gap-6 items-start">
+          <SetupCard ws={ws} />
+          <BidNoBidPanel
+            bidId={ws.bid.id}
+            canEdit={ws.can.editBid}
+            canApprove={ws.can.signStage('bid_owner')}
+          />
+        </div>
+        <ProjectSetupPanel bidId={ws.bid.id} canEdit={ws.can.editBid} />
+        <ApplicableRulesCard bidId={ws.bid.id} />
       </div>
     );
   }
   if (mode === 'documents') {
     return (
-      <div className="grid lg:grid-cols-2 gap-6 items-start">
-        <UploadCard ws={ws} />
-        <FilesCard ws={ws} />
+      <div className="space-y-6">
+        <div className="grid lg:grid-cols-2 gap-6 items-start">
+          <UploadCard ws={ws} />
+          <FilesCard ws={ws} />
+        </div>
+        <TenderIntelligenceReportCard bidId={ws.bid.id} canGenerate={ws.can.editBid} />
       </div>
     );
   }

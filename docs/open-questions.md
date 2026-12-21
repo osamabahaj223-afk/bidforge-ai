@@ -26,9 +26,11 @@ Write each open item on its own line starting with `- [ ]` (the session-start ho
 - [ ] Q-021 Which Gulf countries are in scope for MVP, and who reviews the rules marked "requires authorized review" (Qatar bid bond rate, Oman bond rate, Kuwait Law 94/2026)? | blocks: selling outside Saudi Arabia | raised: 2026-12-14
 - [ ] Q-022 Kuwait Law 94/2026 (local products 30%, local subcontracting 30%) is known only from a law firm summary. When the official text is available, should the Kuwait rules switch to it? | blocks: Kuwait tenders after 2026-12-27 | raised: 2026-12-14
 - [ ] Q-023 Should the bid agent later draft proposal sections itself (each draft still reviewed), or stay a reviewer and planner as built? AGENTS.md 3.1 allows only bounded, schema-checked stages | blocks: V1 planning | raised: 2026-12-14
+- [ ] Q-025 Confirm with a lawyer that running LibreDWG (GPL-3.0) as a separate converter container leaves BidForge AI's own code outside the GPL, and what is owed if the converter image is given to customers who self-host. See docs/cad-uploads.md | blocks: selling self-hosted installs with DWG reading | raised: 2026-12-21
 
 ## Resolved
 
+- [x] Q-024 Read AutoCAD DWG files directly by installing LibreDWG (GPL-3.0, run as a separate program) on the server, or keep asking users for a DXF or PDF export? See docs/cad-uploads.md | blocks: direct DWG uploads | raised: 2026-12-21 | answered 2026-12-21: owner chose to turn on LibreDWG, run isolated in the dwg-converter container (docs/cad-uploads.md)
 - [x] Should the project become a git repository, and where is it hosted? Answer: GitHub, `osamabahaj223-afk/bidforge-ai`, with CI on GitHub Actions. Recorded in `.claude/kickoff.md`.
 - [x] Q-006 Approve the proposed project CLAUDE.md? Answer: approved by the owner on 2026-12-14; added at the repo root. Recorded as D-009.
 - [x] Q-007 Keep, limit or remove the auto-push rule in `.agents/rules/coding-and-verification.md`? Answer: feature branches only (owner, 2026-12-14). Recorded as D-010.

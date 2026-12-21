@@ -769,24 +769,26 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The agent has not run yet, was already decided, or the run is finished }
-  /api/ai/key:
+  /api/ai/keys:
     get:
       tags: [Drafting]
-      summary: The workspace's own AI provider key (provider, model, last four characters for admins)
+      summary: The workspace's AI provider keys, which key each agent uses, and each agent's model
       description: |
-        Never returns the key. `keyHint` (last four characters) is null for roles other than admin.
-        `gate` says whether the server flag, the workspace switch and the kill switch let the key be used.
+        Never returns a key. `keys[].keyHint` (last four characters) is null for roles other than admin.
+        `assignment` holds the mode (`shared` or `per_agent`), the main key and each agent's choice.
+        `agents` says which provider, model and key each agent uses now, or why it uses the built-in rules.
+        `gate` says whether the server flag, the workspace switch and the kill switch let keys be used.
       x-permission: bid:read
       responses:
-        '200': { description: '`{ key, gate }`' }
+        '200': { description: '`{ keys, assignment, gate, agents }`' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-    put:
+    post:
       tags: [Drafting]
-      summary: Save or replace the key, or change only the model
+      summary: Add a key (up to 10 per workspace). The first key becomes the main key
       description: |
         The key is encrypted with AES-256-GCM before it is stored and is never logged or audited. It goes
         only to the fixed endpoint of its provider, and only when AI_ALLOW_EXTERNAL_INFERENCE is true and
-        the workspace allows external AI (`allowExternal`).
+        the workspace allows external AI.
       x-permission: admin:manage
       requestBody:
         required: true
@@ -794,34 +796,101 @@ paths:
           application/json:
             schema:
               type: object
-              required: [provider, model]
+              required: [name, provider, model, apiKey]
               properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
                 provider: { type: string, enum: [openai, anthropic, gemini] }
                 model: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$' }
-                apiKey: { type: string, minLength: 16, maxLength: 400, writeOnly: true, description: Leave out to keep the saved key }
-                allowExternal: { type: boolean }
+                apiKey: { type: string, minLength: 16, maxLength: 400, writeOnly: true }
       responses:
-        '200': { description: '`{ key, gate }`' }
+        '201': { description: '`{ id, keys, assignment, gate, agents }`' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: The name is taken, or the workspace already has 10 keys }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/ai/keys/{keyId}:
+    parameters:
+      - { name: keyId, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Drafting]
+      summary: Change a key's name or model, or replace the key
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, provider, model]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+                provider: { type: string, enum: [openai, anthropic, gemini] }
+                model: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$' }
+                apiKey: { type: string, minLength: 16, maxLength: 400, writeOnly: true, description: Leave out to keep the saved key (same provider only) }
+      responses:
+        '200': { description: '`{ keys, assignment, gate, agents }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The name is taken }
     delete:
       tags: [Drafting]
-      summary: Remove the saved key
+      summary: Remove a key. Agents that used it go back to the main key; removing the main key leaves no main key
       x-permission: admin:manage
       responses:
-        '200': { description: '`{ key, gate }`' }
+        '200': { description: '`{ keys, assignment, gate, agents }`' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /api/ai/key/test:
+  /api/ai/keys/{keyId}/test:
+    parameters:
+      - { name: keyId, in: path, required: true, schema: { type: string } }
     post:
       tags: [Drafting]
-      summary: Try the saved key with one short fixed prompt (no workspace data is sent)
+      summary: Try one saved key with one short fixed prompt (no workspace data is sent)
       x-permission: admin:manage
       responses:
-        '200': { description: '`{ result: { ok, note }, key }`' }
+        '200': { description: '`{ result: { ok, note }, keys, assignment, gate, agents }`' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/ai/agent-keys:
+    get:
+      tags: [Drafting]
+      summary: Same answer as GET /api/ai/keys
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ keys, assignment, gate, agents }`' }
+    put:
+      tags: [Drafting]
+      summary: Choose one key for all three agents, or a key per agent
+      description: |
+        `shared`: every agent uses the main key. `per_agent`: each agent uses `main` (same as the main key),
+        `rules` (no model) or the id of one of this workspace's keys. The main key is also used for tender
+        reading, drafting and the assistant. `allowExternal` is the workspace admin's consent to send tender
+        text to the external providers.
+      x-permission: admin:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, mainKeyId, agents]
+              properties:
+                mode: { type: string, enum: [shared, per_agent] }
+                mainKeyId: { type: string, nullable: true }
+                agents:
+                  type: object
+                  required: [tender_analyst, proposal_writer, compliance_reviewer]
+                  properties:
+                    tender_analyst: { type: string }
+                    proposal_writer: { type: string }
+                    compliance_reviewer: { type: string }
+                allowExternal: { type: boolean }
+      responses:
+        '200': { description: '`{ keys, assignment, gate, agents }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/bids/{id}/intelligence:
     parameters:
@@ -837,6 +906,106 @@ paths:
         '200': { description: '`{ intelligence }`' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/intelligence/report:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Latest tender intelligence report
+      description: |
+        The newest stored report version, or `null` when none was built. Every field carries its status
+        (found, from_bid, not_found), the value read, and the file and page it came from.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ report: { id, version, createdAt, report } | null }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Drafting]
+      summary: Build a new tender intelligence report version
+      description: |
+        Reads the bid's current tender files (not superseded, not duplicates) with rules only, no model,
+        and stores the result as the next version. Audited as `bid.intelligence_report_generated`.
+      x-permission: bid:write
+      responses:
+        '201': { description: '`{ report }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/frameworks:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Legal frameworks and source versions that apply to the bid
+      description: |
+        Picks the framework (Saudi, international, or both kept apart) from the project setup, the
+        procurement law version from the tender's announcement date, and standards or client rules only
+        where the current tender files cite them (with file, page and excerpt). Each source says how far
+        it was checked. Warnings cover a tender across a law change, secondary-only sources, missing dates
+        and a missing jurisdiction. Reads only; nothing is stored.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ frameworks, dates, buyerIsGovernment, saudi, international, warnings }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/configuration:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Project setup of the bid
+      description: Current configuration (or an empty one), its version history, parties, open questions and suggestions read from the latest tender intelligence report.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ configuration, version, history, parties, questions, suggestions }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Drafting]
+      summary: Save a new project setup version
+      description: |
+        Body `{ configuration, changeNote?, confirmLanguageChange? }`. Codes must belong to their own list
+        (400 `invalid_configuration` otherwise). Changing the output language of a document that has approvals
+        returns 409 `language_change_needs_confirmation` until `confirmLanguageChange` is true; the approvals are
+        then invalidated. A save that changes nothing keeps the current version. Audited as `bid.configuration_changed`.
+      x-permission: bid:write
+      responses:
+        '200': { description: '`{ saved, configuration, version, history, parties, questions, suggestions }`' }
+        '400': { description: 'Invalid configuration' }
+        '409': { description: 'Language change needs confirmation' }
+  /api/bids/{id}/parties:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Companies taking part in the bid
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ parties }`' }
+    post:
+      tags: [Drafting]
+      summary: Add a company with its roles and relationship to the bidder
+      description: Related-party relationships start as `unconfirmed` unless the person states them. `evidenced` needs an evidence note.
+      x-permission: bid:write
+      responses:
+        '201': { description: '`{ party, parties }`' }
+        '400': { description: 'Unknown role or relationship, missing evidence, or a company profile from another workspace' }
+  /api/bids/{id}/parties/{partyId}:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+      - { name: partyId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Drafting]
+      summary: Replace a company's details in this bid
+      x-permission: bid:write
+      responses:
+        '200': { description: '`{ party, parties }`' }
+    delete:
+      tags: [Drafting]
+      summary: Remove a company from this bid
+      x-permission: bid:write
+      responses:
+        '200': { description: '`{ parties }`' }
   /api/bids/{id}/sections:
     parameters:
       - $ref: '#/components/parameters/BidId'

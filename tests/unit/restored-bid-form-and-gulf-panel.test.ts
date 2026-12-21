@@ -34,6 +34,7 @@ describe('Drafting screen', () => {
   it('shows the Gulf standard sections panel under the section list', () => {
     const src = read('src/components/bid/DraftingTab.tsx');
     expect(src).toContain("import { GulfSectionsPanel } from './GulfSectionsPanel'");
-    expect(src).toMatch(/<GulfSectionsPanel ws=\{ws\} sectionCount=\{ws\.docSections\.length\} \/>\s*<\/Card>/);
+    expect(src).toMatch(/<GulfSectionsPanel ws=\{ws\} sectionCount=\{ws\.docSections\.length\} \/>/);
+    expect(src).toContain('<BidContentsDialog bidId={ws.bidId} />');
   });
 });

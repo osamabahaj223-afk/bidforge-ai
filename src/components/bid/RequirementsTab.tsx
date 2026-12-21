@@ -66,8 +66,11 @@ function RequirementItem({
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-canvas">
-          {req.stable_code}
+          {req.trace_code ?? req.stable_code}
         </span>
+        {req.trace_code && <span className="font-mono text-[11px] text-slate-500">{req.stable_code}</span>}
+        {req.clause_ref && <Badge>{tr('Clause {0}', req.clause_ref)}</Badge>}
+        {req.responsible_agent && <Badge tone="brand">{tr(AGENT_LABEL[req.responsible_agent])}</Badge>}
         {mandatory ? <Badge tone="danger">{tr('Mandatory')}</Badge> : <Badge>{tr('Optional')}</Badge>}
         <Badge>{req.category}</Badge>
         {req.origin_type !== 'source_extracted' && (
@@ -196,6 +199,25 @@ function RequirementItem({
         </div>
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TracingField
+          id={`interp-${req.id}`}
+          label={tr('Interpretation')}
+          placeholder={tr('What the client is asking for, in plain words')}
+          value={req.interpretation ?? ''}
+          readOnly={readOnly}
+          onSave={(v) => ws.updateRequirement(req.id, { interpretation: v }, req.stable_code)}
+        />
+        <TracingField
+          id={`evid-${req.id}`}
+          label={tr('Evidence')}
+          placeholder={tr('Certificate, reference project or document that proves it')}
+          value={req.evidence_text ?? ''}
+          readOnly={readOnly}
+          onSave={(v) => ws.updateRequirement(req.id, { evidenceText: v }, req.stable_code)}
+        />
+      </div>
+
       <div>
         <label htmlFor={`note-${req.id}`} className="block text-xs font-medium text-slate-600 mb-1">
           {tr('Response note')}
@@ -228,6 +250,53 @@ function RequirementItem({
   );
 }
 
+const AGENT_LABEL: Record<'technical' | 'commercial' | 'compliance', string> = {
+  technical: 'Technical agent',
+  commercial: 'Commercial agent',
+  compliance: 'Compliance agent',
+};
+
+function TracingField({
+  id,
+  label,
+  placeholder,
+  value,
+  readOnly,
+  onSave,
+}: {
+  id: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  readOnly: boolean;
+  onSave: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-xs font-medium text-slate-600 mb-1">
+        {label}
+      </label>
+      <input
+        id={id}
+        key={`${id}:${value}`}
+        type="text"
+        dir="auto"
+        maxLength={4000}
+        defaultValue={value}
+        disabled={readOnly}
+        placeholder={placeholder}
+        onBlur={(e) => {
+          if (e.target.value !== value) onSave(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+        className={cx(controlClass, 'h-9 text-[13px]')}
+      />
+    </div>
+  );
+}
+
 export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
   const { tr } = useI18n();
   const reqs = useMemo(() => ws.data.requirements ?? [], [ws.data.requirements]);
@@ -246,7 +315,7 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
       if (filter === 'unmapped' && !isUnmapped(r)) return false;
       if (filter === 'stale' && !Boolean(r.stale)) return false;
       if (!q) return true;
-      return [r.stable_code, r.text, r.category, r.citation_quote].some((v) => String(v ?? '').toLowerCase().includes(q));
+      return [r.stable_code, r.trace_code, r.clause_ref, r.text, r.category, r.citation_quote].some((v) => String(v ?? '').toLowerCase().includes(q));
     });
   }, [reqs, filter, query]);
 

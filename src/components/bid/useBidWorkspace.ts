@@ -15,7 +15,34 @@ import type {
 } from './types';
 import { DOC_LABEL, STAGE_LABEL, docTypeOf, parseJsonArray } from './types';
 import { gateFor, summarizeWorkflow, type PipelineSignals } from './workflow';
-import { useI18n } from '@/lib/i18n';
+import { useI18n, type TrFunction } from '@/lib/i18n';
+
+/** Upload refusals the server marks with a code, in the user's language. */
+function uploadRejectionText(code: unknown, name: string, tr: TrFunction): string | null {
+  switch (code) {
+    case 'pdf_encrypted_active_content':
+      return tr('“{0}” is password-protected and has built-in scripts, so it can’t be cleaned safely. Open it, print it to a new PDF (Microsoft Print to PDF or Save as PDF), and upload that copy.', name);
+    case 'pdf_unreadable_active_content':
+    case 'pdf_clean_failed':
+      return tr('“{0}” has built-in scripts that couldn’t be removed safely, so it wasn’t accepted. Print it to a new PDF (Microsoft Print to PDF or Save as PDF) and upload that copy.', name);
+    case 'dxf_binary':
+      return tr('“{0}” is a binary DXF. In AutoCAD, save it again as an ASCII DXF and upload that copy.', name);
+    case 'dxf_invalid':
+      return tr('“{0}” is named .dxf but isn’t an AutoCAD DXF drawing.', name);
+    case 'dwg_invalid':
+      return tr('“{0}” is named .dwg but isn’t an AutoCAD DWG drawing.', name);
+    case 'dwg_reader_unavailable':
+      return tr('“{0}” is an AutoCAD DWG file, and this server can’t read DWG right now. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
+    case 'duplicate_file':
+      return tr('“{0}” is identical to a file already uploaded under the same name, so nothing changed.', name);
+    case 'zip_member_needs_cleaning':
+      return tr('A PDF inside “{0}” has built-in scripts. Upload that PDF on its own so it can be cleaned.', name);
+    case 'dwg_convert_failed':
+      return tr('“{0}” couldn’t be converted on this server. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
+    default:
+      return null;
+  }
+}
 
 const STEP_KEYS: StepKey[] = [
   'overview',
@@ -297,21 +324,44 @@ export function useBidWorkspace({
         toast.error(
           upRes.status === 413
             ? tr('“{0}” is larger than the server accepts. Split it or upload a smaller file.', file.name)
-            : apiErrorText(upData, tr('“{0}” was rejected. Check the file type and size.', file.name))
+            : (uploadRejectionText(upData?.code, file.name, tr) ??
+                apiErrorText(upData, tr('“{0}” was rejected. Check the file type and size.', file.name)))
         );
         return;
       }
       const uploaded = upData.file as { id: string };
+      const sanitized = upData.sanitized as { removed?: string[] } | null | undefined;
       const { res, out } = await sendJson(`/api/bids/${bidId}/files/${uploaded.id}/process`, 'POST');
       if (!res.ok) {
-        toast.error(apiErrorText(out, tr('“{0}” was uploaded but could not be read.', file.name)));
+        toast.error(
+          uploadRejectionText(out?.code, file.name, tr) ?? apiErrorText(out, tr('“{0}” was uploaded but could not be read.', file.name))
+        );
         await refresh();
         return;
       }
       const pages = Number(out.pages ?? 0);
       const inserted = Number(out.insertedCount ?? 0);
+      const duplicateOf = upData.duplicateOf as { name?: string } | null | undefined;
       const dropped = Number(out.droppedCount ?? 0);
       const notes: string[] = [];
+      if (duplicateOf?.name) {
+        notes.push(tr('“{0}” has the same content as “{1}”. It was kept, but its requirements were not added again.', file.name, duplicateOf.name));
+      }
+      if (sanitized?.removed?.length) {
+        notes.push(tr('Built-in scripts were removed from “{0}” before it was read. Only the cleaned copy is stored.', file.name));
+      }
+      const cad = out.cad as { layers?: number; textItems?: number; attributes?: number; dimensions?: number; truncated?: boolean } | null | undefined;
+      if (cad) {
+        notes.push(
+          tr(
+            'Drawing read: {0, plural, one {# layer} other {# layers}}, {1, plural, one {# text label} other {# text labels}} and {2, plural, one {# dimension} other {# dimensions}}.',
+            Number(cad.layers ?? 0),
+            Number(cad.textItems ?? 0) + Number(cad.attributes ?? 0),
+            Number(cad.dimensions ?? 0)
+          )
+        );
+        if (cad.truncated) notes.push(tr('This drawing has more text than one upload reads, so some labels were left out.'));
+      }
       if (dropped > 0) {
         notes.push(
           tr('{0, plural, one {# more candidate requirement was} other {# more candidate requirements were}} left out because one file can add at most 200. Split the document to capture them.', dropped)
@@ -384,6 +434,10 @@ export function useBidWorkspace({
       responseText?: string;
       mappedSectionKey?: string | null;
       mappedDocumentType?: DocType | 'both';
+      interpretation?: string | null;
+      evidenceText?: string | null;
+      clauseRef?: string | null;
+      responsibleAgent?: 'technical' | 'commercial' | 'compliance';
     },
     code?: string
   ) =>

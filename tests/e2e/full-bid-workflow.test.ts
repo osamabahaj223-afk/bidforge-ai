@@ -125,7 +125,9 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
     );
     expect(draftRes.status).toBe(201);
     const draftData = await draftRes.json();
-    expect(draftData.runs.length).toBe(19);
+    // 15 technical sections (covering letter, project management and appendices are now standard)
+    // and 7 commercial sections.
+    expect(draftData.runs.length).toBe(22);
 
     // 6. Save below-floor estimate first (10% margin < 22% floor)
     const lowMarginRes = await saveEstimate(
@@ -313,8 +315,9 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
           }),
           { params: Promise.resolve({ id: bidId }) }
         );
-        expect(expRes.status).toBe(201);
         const expData = await expRes.json();
+        // Show the gate's reasons when a final export is refused, so a CI failure says why.
+        expect(expRes.status, `${docType} ${format}: ${JSON.stringify(expData)}`).toBe(201);
         expect(expData.isDraftWatermark).toBe(false);
         expect(expData.documentType).toBe(docType);
         expect(expData.fileName).toContain(docType);

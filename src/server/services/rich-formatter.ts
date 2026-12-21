@@ -1,3 +1,4 @@
+import { cleanSectionTitle } from '@/lib/gulf-tender/proposal-sections';
 import {
   CitationRegistry,
   formatLocalCurrency,
@@ -100,8 +101,12 @@ export function renderFullProposalHtml(params: {
   branding: ResolvedBrandingPayload | null;
   logoDataUri?: string | null;
   templateConfig: TemplateConfig | null;
+  /** Language the offer is written in. A bilingual offer shows every heading in English and Arabic. */
+  language?: 'en' | 'ar' | 'bilingual';
   sections: Array<{
     title: string;
+    /** Arabic heading of the section. */
+    titleAr?: string;
     sectionNumber?: string;
     content: string;
     rtlDirection: 'ltr' | 'rtl';
@@ -148,13 +153,20 @@ export function renderFullProposalHtml(params: {
       const blocks = parseRichBlocks(cleanText);
       const bodyHtml = renderBlocksToHtml(blocks, accent, sec.rtlDirection);
       const numLabel = sec.sectionNumber || `${idx + 1}.`;
-      const headingText = sec.title.startsWith(numLabel) ? sec.title : `${numLabel} ${sec.title}`;
+      const title = cleanSectionTitle(sec.title);
+      const headingText = title.startsWith(numLabel) ? title : `${numLabel} ${title}`;
+      const titleAr = (sec.titleAr ?? '').trim();
+      const arabicHeading =
+        params.language === 'bilingual' && sec.rtlDirection !== 'rtl' && titleAr && titleAr !== title
+          ? `<span dir="rtl" lang="ar" style="display:block;text-align:right;font-size:15px;margin-top:4px;">${escapeHtml(`${numLabel} ${titleAr}`)}</span>`
+          : '';
 
       return `
 <section dir="${sec.rtlDirection}" style="padding:24px 28px;border-bottom:1px solid #e2e8f0;min-width:0;">
   <h2 dir="auto" style="color:${escapeHtml(accent)};font-size:17px;font-weight:700;margin:0 0 14px;border-bottom:2px solid ${escapeHtml(accent)};padding-bottom:8px;line-height:1.4;overflow-wrap:anywhere;break-after:avoid;page-break-after:avoid;">
     ${escapeHtml(headingText)}
     ${sec.isOptional ? '<span style="font-size:11px;font-weight:500;color:#64748b;margin-inline-start:8px;">(Optional)</span>' : ''}
+    ${arabicHeading}
   </h2>
   <div style="font-size:13px;min-width:0;">${bodyHtml}</div>
 </section>`;

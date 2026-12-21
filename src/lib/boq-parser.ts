@@ -68,9 +68,21 @@ function normalizeUnit(raw: string | undefined): EstimateLine['unit'] {
   return 'unit';
 }
 
-function parseNumericInput(raw: string | undefined): string {
+/**
+ * Reads a quantity or price cell. Arabic-Indic digits and thousands separators are accepted.
+ * A negative value (a minus sign or accounting brackets) is left blank instead of being read as
+ * positive, so the line shows as unpriced for a person to check; it used to lose its sign.
+ * Up to 4 decimals are kept as written (the estimate's limit); a value with more is left blank to
+ * check rather than rounded, so a client's rate is never changed here.
+ */
+export function parseNumericInput(raw: string | undefined): string {
   if (!raw) return '';
-  const cleaned = raw.replace(/,/g, '').replace(/[^\d.]/g, '').trim();
+  const western = raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/[,٬\s]/g, '');
+  if (/^-|^\(.*\)$|^[^\d]*-\s*\d/.test(western)) return '';
+  const cleaned = western.replace(/[^\d.]/g, '');
   return /^\d+(\.\d{1,4})?$/.test(cleaned) ? cleaned : '';
 }
 

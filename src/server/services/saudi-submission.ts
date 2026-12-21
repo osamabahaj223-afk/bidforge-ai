@@ -1,5 +1,6 @@
 import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
+import { bidItemsWithCompanyDocuments, type CompanyProfileRef } from './company-documents';
 import { requirementByKey } from '@/lib/saudi-tender/catalogue';
 import { gulfDocumentByKey } from '@/lib/gulf-tender/countries';
 import { suggestRegime } from '@/lib/saudi-tender/dates';
@@ -209,6 +210,10 @@ export interface SubmissionReadinessPayload {
   today: string;
   /** True when the offer value and guarantee amounts were removed for a role that may not see prices. */
   pricesRedacted?: boolean;
+  /** The company profile whose documents this bid uses, or null when the tenant has none. */
+  companyProfile?: Pick<CompanyProfileRef, 'id' | 'name'> | null;
+  /** False while document expiry dates are optional for the company. */
+  checkDocumentExpiry?: boolean;
 }
 
 /** Removes the offer value and guarantee amounts for roles that may not see prices. */
@@ -239,6 +244,20 @@ export async function buildSubmissionReadiness(
     [tenantId, bid.id]
   );
   const today = riyadhDate(now)!;
-  const readiness = evaluateSubmissionReadiness({ profile, items, today, mentions: findTenderMentions(files) });
-  return { profile, readiness, today };
+  const company = await bidItemsWithCompanyDocuments(db, tenantId, bid.id, items);
+  const readiness = evaluateSubmissionReadiness({
+    profile,
+    items: company.items,
+    today,
+    mentions: findTenderMentions(files),
+    checkDocumentExpiry: company.checkDocumentExpiry,
+    offerLanguage: company.offerLanguage,
+  });
+  return {
+    profile,
+    readiness,
+    today,
+    companyProfile: company.companyProfile ? { id: company.companyProfile.id, name: company.companyProfile.name } : null,
+    checkDocumentExpiry: company.checkDocumentExpiry,
+  };
 }
