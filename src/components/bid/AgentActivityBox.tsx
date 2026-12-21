@@ -20,6 +20,7 @@ import {
 import { PIPELINE_AGENTS, type ActivityEvent, type ActivityKind, type PipelineAgentKey, type Speaker } from '@/lib/bid-agent/pipeline';
 import { useI18n } from '@/lib/i18n';
 import { ArabicTitle } from '@/components/ui/ArabicTitle';
+import { AgentModelLine, type AgentModelText } from './AgentModelLine';
 import { cx } from '../ui/cx';
 
 type Filter = 'all' | 'decisions' | 'handoffs' | 'tools';
@@ -106,9 +107,12 @@ export function AgentActivityBox({
   working = null,
   workingText = null,
   live = false,
+  models,
   className,
 }: {
   events: ActivityEvent[];
+  /** The model each agent uses in this run, shown above the log. */
+  models?: Array<{ agent: PipelineAgentKey; m: AgentModelText }>;
   /** The agent working right now, shown as a line at the end while it works. */
   working?: PipelineAgentKey | null;
   /** A line to show at the end while the agents work together. */
@@ -188,6 +192,23 @@ export function AgentActivityBox({
           ))}
         </div>
       </div>
+
+      {models && models.length > 0 && (
+        <div className="border-b border-line px-3 py-2 sm:px-4">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{tr('Models in this run')}</p>
+          <ul className="mt-1 grid gap-1 md:grid-cols-3" aria-label={tr('Models in this run')}>
+            {models.map(({ agent, m }) => (
+              <li key={agent} className="min-w-0">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-900">
+                  {AGENT_ICON[agent]}
+                  {tr(PIPELINE_AGENTS[agent].titleEn)}
+                </span>
+                <AgentModelLine m={m} tr={tr} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {shown.length === 0 && !working && !workingText ? (
         <p className="px-4 py-8 text-center text-sm text-slate-500">

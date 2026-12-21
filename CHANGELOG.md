@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+- Several AI keys per workspace (up to 10), each with its own name, provider and model, on the AI dashboard.
+  An admin chooses one key for all three agents, or a different key for each agent (or the built-in rules for
+  one of them). The main key is also used for tender reading, drafting and the assistant. The dashboard shows
+  which key each agent uses and, under "Model each agent uses now", the provider and model each agent will
+  use, or why it uses the built-in rules. The agent cards, the bid's agent step and the activity box show the
+  model, provider and key name each agent used in a run. Keys stay encrypted and show only their last four
+  characters. The AI dashboard icon now also shows in the header on phones. Migration 0017 moves an existing
+  key over as the main key; `/api/ai/key` is replaced by `/api/ai/keys` and `/api/ai/agent-keys`.
+
 ### Changed
 - Multi-agent mode: the three agents now work on the task at the same time and discuss it instead of taking
   turns. Each first says what it found and what it needs from the others, then answers the points addressed

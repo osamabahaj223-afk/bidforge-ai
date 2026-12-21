@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DELETE as keyDelete, GET as keyGet, PUT as keyPut } from '@/app/api/ai/key/route';
-import { POST as keyTest } from '@/app/api/ai/key/test/route';
+import { GET as keysGet, POST as keysPost } from '@/app/api/ai/keys/route';
+import { DELETE as keyDeleteRoute, PUT as keyPutRoute } from '@/app/api/ai/keys/[keyId]/route';
+import { POST as keyTestRoute } from '@/app/api/ai/keys/[keyId]/test/route';
+import { PUT as agentKeysPut } from '@/app/api/ai/agent-keys/route';
 import { GET as pipelineGet, POST as pipelineStart } from '@/app/api/bids/[id]/pipeline/route';
 import { POST as agentPost } from '@/app/api/bids/[id]/pipeline/[runId]/agents/[agent]/route';
 import { POST as discussPost } from '@/app/api/bids/[id]/pipeline/[runId]/discuss/route';
@@ -17,7 +19,7 @@ import type { DatabaseAdapter } from '@/server/db/adapter';
 const TENANT = 'ten_demo_riyadh';
 const OTHER_TENANT = 'ten_demo_jeddah';
 const BID = 'bid_demo_riyadh_01';
-const KEY_URL = 'http://localhost:3000/api/ai/key';
+const KEY_URL = 'http://localhost:3000/api/ai/keys';
 const BASE = `http://localhost:3000/api/bids/${BID}`;
 // Built at run time so the secret scan never sees a key-shaped string in the source.
 const FAKE_KEY = ['not', 'a', 'real', 'provider', 'key', '00001234'].join('-');
@@ -26,6 +28,21 @@ const realFetch = globalThis.fetch;
 
 function keyReq(userId: string, method: string, body?: unknown, tenantId = TENANT, url = KEY_URL) {
   return buildAuthedRequest({ url, method, userId, tenantId, body });
+}
+const keyGet = (req: ReturnType<typeof keyReq>) => keysGet(req);
+const keyParams = (keyId: string) => ({ params: Promise.resolve({ keyId }) });
+
+/** Saves the workspace's first key (it becomes the main key) and, optionally, the workspace switch. */
+async function saveFirstKey(body: { provider: string; model: string; apiKey: string; allowExternal?: boolean; name?: string }, userId = 'usr_admin_a') {
+  const { allowExternal, name, ...rest } = body;
+  const res = await keysPost(keyReq(userId, 'POST', { name: name ?? 'Main key', ...rest }));
+  if (res.status === 201 && typeof allowExternal === 'boolean') {
+    const state = await res.clone().json();
+    await agentKeysPut(
+      keyReq(userId, 'PUT', { mode: 'shared', mainKeyId: state.id, agents: state.assignment.agents, allowExternal }, TENANT, 'http://localhost:3000/api/ai/agent-keys')
+    );
+  }
+  return res;
 }
 
 describe('Encrypting a workspace API key at rest', () => {
@@ -52,7 +69,7 @@ describe('Encrypting a workspace API key at rest', () => {
   });
 });
 
-describe('AI dashboard: the workspace API key', () => {
+describe('AI dashboard: the workspace API keys', () => {
   let db: DatabaseAdapter;
   let cleanup: () => Promise<void>;
 
@@ -65,23 +82,22 @@ describe('AI dashboard: the workspace API key', () => {
     await cleanup();
   });
 
-  async function save(body: unknown, userId = 'usr_admin_a') {
-    return keyPut(keyReq(userId, 'PUT', body));
-  }
-
   it('lets an admin save a key, shows only its last four characters, and never returns or logs the key', async () => {
     const before = await (await keyGet(keyReq('usr_admin_a', 'GET'))).json();
-    expect(before.key.saved).toBe(false);
+    expect(before.keys).toEqual([]);
 
-    const res = await save({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY, allowExternal: true });
-    expect(res.status).toBe(200);
+    const res = await keysPost(keyReq('usr_admin_a', 'POST', { name: 'Team key', provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY }));
+    expect(res.status).toBe(201);
     const text = await res.text();
     expect(text).not.toContain(FAKE_KEY);
     const json = JSON.parse(text);
-    expect(json.key).toMatchObject({ saved: true, provider: 'openai', providerLabel: 'OpenAI', model: 'gpt-4.1-mini', keyHint: '1234', readable: true });
-    expect(json.gate.workspaceAllowsExternal).toBe(true);
+    expect(json.keys).toHaveLength(1);
+    expect(json.keys[0]).toMatchObject({ name: 'Team key', provider: 'openai', providerLabel: 'OpenAI', model: 'gpt-4.1-mini', keyHint: '1234', readable: true });
+    // The first key becomes the main key, used by all three agents.
+    expect(json.assignment.mainKeyId).toBe(json.keys[0].id);
+    expect(json.keys[0].usedBy).toEqual(['main', 'tender_analyst', 'proposal_writer', 'compliance_reviewer']);
 
-    const row = await db.queryOne<{ key_ciphertext: string; key_hint: string }>(`SELECT key_ciphertext, key_hint FROM ai_provider_credentials WHERE tenant_id = ?`, [TENANT]);
+    const row = await db.queryOne<{ key_ciphertext: string; key_hint: string }>(`SELECT key_ciphertext, key_hint FROM ai_provider_keys WHERE tenant_id = ?`, [TENANT]);
     expect(row!.key_ciphertext).not.toContain(FAKE_KEY);
     expect(row!.key_hint).toBe('1234');
 
@@ -94,41 +110,46 @@ describe('AI dashboard: the workspace API key', () => {
 
     // Other roles see the provider and model but not even the last characters.
     const owner = await (await keyGet(keyReq('usr_owner_a', 'GET'))).json();
-    expect(owner.key).toMatchObject({ saved: true, provider: 'openai', keyHint: null });
+    expect(owner.keys[0]).toMatchObject({ provider: 'openai', keyHint: null });
     expect(JSON.stringify(owner)).not.toContain(FAKE_KEY);
 
     // Another workspace sees nothing of it.
     const other = await (await keyGet(keyReq('usr_owner_b', 'GET', undefined, OTHER_TENANT))).json();
-    expect(other.key.saved).toBe(false);
+    expect(other.keys).toEqual([]);
   });
 
   it('refuses non-admins and bad input without echoing what was sent', async () => {
-    expect((await save({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY }, 'usr_owner_a')).status).toBe(403);
-    expect((await keyDelete(keyReq('usr_owner_a', 'DELETE'))).status).toBe(403);
-    expect((await keyTest(keyReq('usr_owner_a', 'POST', {}, TENANT, `${KEY_URL}/test`))).status).toBe(403);
+    expect((await keysPost(keyReq('usr_owner_a', 'POST', { name: 'K', provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY }))).status).toBe(403);
 
     const spaced = `${FAKE_KEY} with spaces`;
-    const bad = await save({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: spaced });
+    const bad = await keysPost(keyReq('usr_admin_a', 'POST', { name: 'K', provider: 'openai', model: 'gpt-4.1-mini', apiKey: spaced }));
     expect(bad.status).toBe(400);
     expect(await bad.text()).not.toContain('with spaces');
-    expect((await save({ provider: 'openai', model: 'https://evil.example/x?y', apiKey: FAKE_KEY })).status).toBe(400);
-    expect((await save({ provider: 'mystery', model: 'm', apiKey: FAKE_KEY })).status).toBe(400);
-    // A first save needs the key; changing provider needs the new provider's key.
-    expect((await save({ provider: 'openai', model: 'gpt-4.1-mini' })).status).toBe(400);
-    expect((await save({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY })).status).toBe(200);
-    expect((await save({ provider: 'anthropic', model: 'claude-sonnet-5-5' })).status).toBe(400);
-    // Changing only the model keeps the saved key.
-    const kept = await (await save({ provider: 'openai', model: 'gpt-4.1' })).json();
-    expect(kept.key).toMatchObject({ model: 'gpt-4.1', keyHint: '1234' });
+    expect((await keysPost(keyReq('usr_admin_a', 'POST', { name: 'K', provider: 'openai', model: 'https://evil.example/x?y', apiKey: FAKE_KEY }))).status).toBe(400);
+    expect((await keysPost(keyReq('usr_admin_a', 'POST', { name: 'K', provider: 'mystery', model: 'm', apiKey: FAKE_KEY }))).status).toBe(400);
+    expect((await keysPost(keyReq('usr_admin_a', 'POST', { name: '<b>x</b>', provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY }))).status).toBe(400);
+    // A new key needs the key itself.
+    expect((await keysPost(keyReq('usr_admin_a', 'POST', { name: 'K', provider: 'openai', model: 'gpt-4.1-mini' }))).status).toBe(400);
 
-    const removed = await keyDelete(keyReq('usr_admin_a', 'DELETE'));
+    const created = await (await keysPost(keyReq('usr_admin_a', 'POST', { name: 'K', provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY }))).json();
+    const id = created.id as string;
+    const put = (body: unknown, userId = 'usr_admin_a') => keyPutRoute(keyReq(userId, 'PUT', body, TENANT, `${KEY_URL}/${id}`), keyParams(id));
+    expect((await put({ name: 'K', provider: 'openai', model: 'gpt-4.1' }, 'usr_owner_a')).status).toBe(403);
+    expect((await keyDeleteRoute(keyReq('usr_owner_a', 'DELETE', undefined, TENANT, `${KEY_URL}/${id}`), keyParams(id))).status).toBe(403);
+    expect((await keyTestRoute(keyReq('usr_owner_a', 'POST', {}, TENANT, `${KEY_URL}/${id}/test`), keyParams(id))).status).toBe(403);
+    // Changing provider needs the new provider's key; changing only the model keeps the saved key.
+    expect((await put({ name: 'K', provider: 'anthropic', model: 'claude-sonnet-5-5' })).status).toBe(400);
+    const kept = await (await put({ name: 'Renamed', provider: 'openai', model: 'gpt-4.1' })).json();
+    expect(kept.keys[0]).toMatchObject({ name: 'Renamed', model: 'gpt-4.1', keyHint: '1234' });
+
+    const removed = await keyDeleteRoute(keyReq('usr_admin_a', 'DELETE', undefined, TENANT, `${KEY_URL}/${id}`), keyParams(id));
     expect(removed.status).toBe(200);
-    expect((await removed.json()).key.saved).toBe(false);
-    expect((await keyDelete(keyReq('usr_admin_a', 'DELETE'))).status).toBe(404);
+    expect((await removed.json()).keys).toEqual([]);
+    expect((await keyDeleteRoute(keyReq('usr_admin_a', 'DELETE', undefined, TENANT, `${KEY_URL}/${id}`), keyParams(id))).status).toBe(404);
   });
 
   it('uses the key only with consent from both the server and the workspace, and only at the provider', async () => {
-    await save({ provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: FAKE_KEY, allowExternal: true });
+    await saveFirstKey({ provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: FAKE_KEY, allowExternal: true });
 
     // The server flag is off: agents keep the built-in rules and say why.
     let policy = await getTenantProviderPolicy(db, TENANT);
@@ -136,6 +157,7 @@ describe('AI dashboard: the workspace API key', () => {
     const offList = await (await pipelineGet(buildAuthedRequest({ url: `${BASE}/pipeline`, userId: 'usr_owner_a', tenantId: TENANT }), { params: Promise.resolve({ id: BID }) })).json();
     expect(offList.models).toEqual([{ id: 'rules', label: 'Built-in rules (no model)' }]);
     expect(offList.modelNote).toMatch(/API key is saved/);
+    expect(offList.agentModels[0]).toMatchObject({ source: 'rules', reason: expect.stringMatching(/AI_ALLOW_EXTERNAL_INFERENCE/) });
 
     process.env.AI_ALLOW_EXTERNAL_INFERENCE = 'true';
     policy = await getTenantProviderPolicy(db, TENANT);
@@ -144,17 +166,20 @@ describe('AI dashboard: the workspace API key', () => {
     if (target.kind !== 'none') expect(target.url.toString()).toBe('https://api.anthropic.com/v1/chat/completions');
 
     // The workspace switch off again: not used.
-    await save({ provider: 'anthropic', model: 'claude-sonnet-5-5', allowExternal: false });
+    const state = await (await keyGet(keyReq('usr_admin_a', 'GET'))).json();
+    await agentKeysPut(keyReq('usr_admin_a', 'PUT', { ...state.assignment, allowExternal: false }, TENANT, 'http://localhost:3000/api/ai/agent-keys'));
     expect(resolveLlmTarget(await getTenantProviderPolicy(db, TENANT)).kind).toBe('none');
   });
 
   it('tests the connection with one fixed prompt and no workspace data', async () => {
-    await save({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY });
-    const testUrl = `${KEY_URL}/test`;
+    const created = await (await saveFirstKey({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY })).json();
+    const id = created.id as string;
+    const testUrl = `${KEY_URL}/${id}/test`;
+    const keyTest = () => keyTestRoute(keyReq('usr_admin_a', 'POST', {}, TENANT, testUrl), keyParams(id));
 
     // Without the server flag nothing goes out.
     globalThis.fetch = vi.fn() as unknown as typeof fetch;
-    const off = await (await keyTest(keyReq('usr_admin_a', 'POST', {}, TENANT, testUrl))).json();
+    const off = await (await keyTest()).json();
     expect(off.result.ok).toBe(false);
     expect(off.result.note).toMatch(/does not allow external AI/);
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -165,9 +190,9 @@ describe('AI dashboard: the workspace API key', () => {
       calls.push({ url: String(url), init: init ?? {} });
       return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }] }), { status: 200 });
     }) as unknown as typeof fetch;
-    const ok = await (await keyTest(keyReq('usr_admin_a', 'POST', {}, TENANT, testUrl))).json();
+    const ok = await (await keyTest()).json();
     expect(ok.result).toEqual({ ok: true, note: 'Connected. The provider answered with this model.' });
-    expect(ok.key.lastTest.ok).toBe(true);
+    expect(ok.keys[0].lastTest.ok).toBe(true);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('https://api.openai.com/v1/chat/completions');
     expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe(`Bearer ${FAKE_KEY}`);
@@ -176,7 +201,7 @@ describe('AI dashboard: the workspace API key', () => {
     expect(sent).not.toMatch(/Ministry|Najd|tender/i);
 
     globalThis.fetch = vi.fn().mockResolvedValue(new Response('{}', { status: 401 })) as unknown as typeof fetch;
-    const refused = await (await keyTest(keyReq('usr_admin_a', 'POST', {}, TENANT, testUrl))).json();
+    const refused = await (await keyTest()).json();
     expect(refused.result.ok).toBe(false);
     expect(refused.result.note).toMatch(/refused the key/);
   });
@@ -253,17 +278,25 @@ describe('Agent activity log', () => {
   });
 
   it('logs the model call with the workspace key and which model was asked', async () => {
-    await keyPut(keyReq('usr_admin_a', 'PUT', { provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY, allowExternal: true }));
+    await saveFirstKey({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY, allowExternal: true });
     process.env.AI_ALLOW_EXTERNAL_INFERENCE = 'true';
     globalThis.fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ choices: [{ message: { content: 'Several mandatory requirements still have no answer yet.' }, finish_reason: 'stop' }] }), { status: 200 })
     ) as unknown as typeof fetch;
     const list = await (await pipelineGet(req('usr_owner_a', `${BASE}/pipeline`), params)).json();
-    expect(list.models.map((m: { id: string }) => m.id)).toEqual(['rules', 'model:gpt-4.1-mini']);
+    expect(list.models).toEqual([
+      { id: 'rules', label: 'Built-in rules (no model)' },
+      { id: 'ai-keys', label: 'gpt-4.1-mini (OpenAI)' },
+    ]);
     const run = (await (await pipelineStart(req('usr_owner_a', `${BASE}/pipeline`, {}), params)).json()).run as PipelineRunView;
-    const out = await act(run.id, 'compliance_reviewer', { action: 'run', model: 'model:gpt-4.1-mini' }, 'usr_owner_a');
+    const out = await act(run.id, 'compliance_reviewer', { action: 'run', model: 'ai-keys' }, 'usr_owner_a');
+    expect(out.activity.find((e) => e.actor === 'compliance_reviewer' && e.kind === 'start')).toMatchObject({
+      text: ACTIVITY_TEXT.agentStartedKey,
+      args: ['gpt-4.1-mini', 'OpenAI', 'Main key'],
+    });
     const call = out.activity.find((e) => e.kind === 'model');
     expect(call).toMatchObject({ actor: 'compliance_reviewer', text: ACTIVITY_TEXT.modelUsed, args: ['gpt-4.1-mini', 'review summary'] });
+    expect(out.agents.find((a) => a.key === 'compliance_reviewer')).toMatchObject({ modelLabel: 'gpt-4.1-mini', providerLabel: 'OpenAI', keyName: 'Main key' });
     expect(JSON.stringify(out)).not.toContain(FAKE_KEY);
   });
 
@@ -280,10 +313,9 @@ describe('Agent activity log', () => {
       'Connected. The provider answered with this model.',
       'The saved key could not be read. Save the key again.',
       'This server does not allow external AI, so the key was not tried. The operator sets AI_ALLOW_EXTERNAL_INFERENCE=true.',
-      'Check the provider, model and key.',
-      'Enter the API key.',
+      'Check the name, provider, model and key.',
       'Enter the API key for the new provider.',
-      'No key is saved.',
+      'This key was not found.',
       'clarification questions',
     ]) {
       expect(AR_CATALOGUE[text], text).toBeTruthy();
@@ -380,7 +412,7 @@ describe('The three agents working together', () => {
   });
 
   it('lets the chosen model word the replies, and keeps the server wording when the model adds a requirement', async () => {
-    await keyPut(keyReq('usr_admin_a', 'PUT', { provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY, allowExternal: true }));
+    await saveFirstKey({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: FAKE_KEY, allowExternal: true });
     process.env.AI_ALLOW_EXTERNAL_INFERENCE = 'true';
     const prompts: string[] = [];
     let reply = 'Understood, I will go through those clauses and make sure our answers push back on them.';
@@ -390,7 +422,7 @@ describe('The three agents working together', () => {
     }) as unknown as typeof fetch;
 
     const run = await startRun();
-    const out = (await (await discuss(run.id, 'model:gpt-4.1-mini')).json()).run as PipelineRunView;
+    const out = (await (await discuss(run.id, 'ai-keys')).json()).run as PipelineRunView;
     const worded = out.activity.filter((e) => e.kind === 'model' && e.args[1] === 'discussion reply');
     expect(worded.length).toBeGreaterThan(0);
     expect(worded.every((e) => e.text === ACTIVITY_TEXT.modelUsed)).toBe(true);
@@ -399,7 +431,7 @@ describe('The three agents working together', () => {
 
     reply = 'Agreed, and I will also cover REQ-999 which nobody mentioned yet in this tender.';
     const run2 = await startRun();
-    const out2 = (await (await discuss(run2.id, 'model:gpt-4.1-mini')).json()).run as PipelineRunView;
+    const out2 = (await (await discuss(run2.id, 'ai-keys')).json()).run as PipelineRunView;
     const calls = out2.activity.filter((e) => e.kind === 'model' && e.args[1] === 'discussion reply');
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every((e) => e.text === ACTIVITY_TEXT.modelNotUsed)).toBe(true);

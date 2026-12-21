@@ -4,7 +4,7 @@ import { randomId } from '../security/crypto';
 import { scanAndFrameUntrustedText } from '../security/injection';
 import { recordAuditEvent } from './audit';
 import { buildEnvelopes, loadGulfSettings, saveGulfSettings } from './gulf-envelopes';
-import { callChatCompletion, resolveLlmTarget } from './llm';
+import { callChatCompletion, resolveLlmTarget, type LlmTarget } from './llm';
 import { getTenantProviderPolicy } from './orchestrator';
 import { riyadhDate } from './saudi-submission';
 import { formatDualDate } from '@/lib/saudi-tender/dates';
@@ -242,7 +242,12 @@ export async function computeEnvelope(ctx: AgentContext, bid: AgentBid, envelope
   };
 }
 
-export async function computeClarifications(ctx: AgentContext, bid: AgentBid, options: { useModel?: boolean } = {}): Promise<{ output: AgentStepOutput; provider: string }> {
+export async function computeClarifications(
+  ctx: AgentContext,
+  bid: AgentBid,
+  /** target: the model to use, already chosen (a pipeline agent's own key). Left out, the workspace's main model is used. */
+  options: { useModel?: boolean; target?: LlmTarget | null } = {}
+): Promise<{ output: AgentStepOutput; provider: string }> {
   const rows = await ctx.db.query<{
     stable_code: string;
     text: string;
@@ -285,7 +290,7 @@ export async function computeClarifications(ctx: AgentContext, bid: AgentBid, op
   let provider = 'deterministic';
   const policy = await getTenantProviderPolicy(ctx.db, ctx.tenantId);
   if (!policy.killSwitch && options.useModel !== false) {
-    const target = resolveLlmTarget(policy);
+    const target: LlmTarget = options.target === undefined ? resolveLlmTarget(policy) : (options.target ?? { kind: 'none', reason: 'No model for this agent' });
     if (target.kind !== 'none') {
       // The model only rewords questions that were already found. Requirement text is framed as
       // untrusted data, and the answer is accepted only if it keeps every code and adds nothing.
