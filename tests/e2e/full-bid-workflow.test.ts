@@ -10,7 +10,7 @@ import { POST as postApproval } from '@/app/api/bids/[id]/approvals/route';
 import { POST as postExport } from '@/app/api/bids/[id]/exports/route';
 import { GET as downloadExport } from '@/app/api/bids/[id]/exports/[exportId]/download/route';
 import { verifyAuditChain } from '@/server/services/audit';
-import { buildAuthedRequest, confirmAllDraftMarkers, setupIsolatedTestEnv } from '../helpers/test-harness';
+import { buildAuthedRequest, confirmAllDraftMarkers, runAgentReview, setupIsolatedTestEnv } from '../helpers/test-harness';
 
 describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Estimate -> Approvals -> Gated PDF/DOCX Export', () => {
   let ctx: Awaited<ReturnType<typeof setupIsolatedTestEnv>>;
@@ -303,7 +303,9 @@ describe('E2E Proposal Lifecycle: Intake -> Extraction -> Grounded Draft -> Esti
       expect(aprRes.status).toBe(201);
     }
 
-    // 8. Final Export PDF & DOCX now succeed for BOTH Technical and Commercial Proposals
+    // 8. The agents review the approved content (required before final export), then final export
+    // PDF & DOCX succeed for BOTH Technical and Commercial Proposals.
+    expect(await runAgentReview(ctx.db, bidId)).toEqual([]);
     for (const docType of ['technical', 'commercial'] as const) {
       for (const format of ['pdf', 'docx'] as const) {
         const expRes = await postExport(

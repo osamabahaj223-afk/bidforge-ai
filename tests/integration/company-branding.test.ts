@@ -10,7 +10,7 @@ import { POST as postApproval } from '@/app/api/bids/[id]/approvals/route';
 import { POST as postExport } from '@/app/api/bids/[id]/exports/route';
 import { GET as downloadExport } from '@/app/api/bids/[id]/exports/[exportId]/download/route';
 import { inspectAndSanitizeLogo } from '@/server/security/logo-guard';
-import { buildAuthedRequest, confirmAllDraftMarkers, setupIsolatedTestEnv } from '../helpers/test-harness';
+import { buildAuthedRequest, confirmAllDraftMarkers, setupIsolatedTestEnv, runAgentReview } from '../helpers/test-harness';
 
 describe('Company Profiles, Logo Security, Branding Preview & Snapshot Immutability', () => {
   let ctx: Awaited<ReturnType<typeof setupIsolatedTestEnv>>;
@@ -274,6 +274,8 @@ describe('Company Profiles, Logo Security, Branding Preview & Snapshot Immutabil
     );
     expect(editProfRes.status).toBe(200);
 
+    // Final export needs the agents' review of the current content (owner's decision, 2026-12-21).
+    expect(await runAgentReview(ctx.db, 'bid_demo_riyadh_01')).toEqual([]);
     // Export approved DOCX and verify it uses the FROZEN snapshot, NOT the post-approval profile mutation
     const expRes = await postExport(
       buildAuthedRequest({

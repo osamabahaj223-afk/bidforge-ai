@@ -177,3 +177,30 @@ export async function confirmAllDraftMarkers(
 }
 
 export { DEMO_PASSWORD };
+
+/**
+ * Runs the Master Bid Controller's review, which the final export gate requires on the current
+ * content (owner's decision, 2026-12-21). Returns the open critical topics so a test can say why an
+ * export would still be held.
+ */
+export async function runAgentReview(
+  db: DatabaseAdapter,
+  bidId: string,
+  options: { tenantId?: string; actorId?: string; overrideReason?: string } = {}
+) {
+  const tenantId = options.tenantId ?? 'ten_demo_riyadh';
+  const actorId = options.actorId ?? 'usr_owner_a';
+  const { runCollaborationReview, openCriticalTopics, recordUserAction } = await import('@/server/services/collaboration');
+  await runCollaborationReview({ db, tenantId, bidId, actorId });
+  if (options.overrideReason) {
+    // The bid owner decides each open critical topic, as a person would in the workspace.
+    const open = await db.query<{ id: string; severity: string; status: string }>(
+      `SELECT id, severity, status FROM bid_collab_topics WHERE tenant_id = ? AND bid_id = ? AND severity = 'critical' AND status NOT IN ('agreed', 'approved')`,
+      [tenantId, bidId]
+    );
+    for (const t of open) {
+      await recordUserAction({ db, tenantId, bidId, topicId: t.id, userId: actorId, input: { action: 'override', reason: options.overrideReason } });
+    }
+  }
+  return openCriticalTopics(db, tenantId, bidId);
+}

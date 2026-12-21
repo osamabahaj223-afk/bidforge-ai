@@ -41,7 +41,7 @@ import { arabicSectionTitle } from '@/lib/section-titles';
 import { cleanSectionTitle, offerLanguage, type OfferLanguage } from '@/lib/gulf-tender/proposal-sections';
 import { inspectCommercialConfidentiality, inspectTechnicalPriceLeakage } from './leakage-guard';
 import { templateExplicitlyRequiresPricing } from './template-analyzer';
-import { openCriticalTopics } from './collaboration';
+import { agentReviewState, openCriticalTopics } from './collaboration';
 import { fillCollabText } from '@/lib/collaboration/triggers';
 
 export interface ExportGateEvaluation {
@@ -193,6 +193,14 @@ export async function evaluateExportGate(params: {
 
   // The agents' critical topics must be settled (agreed, decided or accepted as a deviation) before a
   // final document goes out: instructions section 5, "collaborate before document completion".
+  // The owner requires the agents' review before any final export (2026-12-21): a review must exist
+  // and must have seen this document's content as it is now.
+  const reviewState = await agentReviewState(db, tenantId, bidId, documentType, liveHash);
+  if (reviewState === 'never') {
+    reasons.push(`The agents have not reviewed the ${docLabel} yet. Run the review in the agent collaboration workspace.`);
+  } else if (reviewState === 'outdated') {
+    reasons.push(`The ${docLabel} changed after the agents' last review. Run the review again in the agent collaboration workspace.`);
+  }
   for (const topic of await openCriticalTopics(db, tenantId, bidId)) {
     reasons.push(`Open critical agent topic: ${fillCollabText(topic.titleKey, topic.titleArgs)}. Settle it in the agent collaboration workspace.`);
   }
