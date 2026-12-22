@@ -51,6 +51,31 @@ docker compose down        # stop, keep data
 docker compose down -v     # stop and wipe the local database and uploads
 ```
 
+### On Windows
+
+The [`windows/`](windows/README.txt) folder has double-click files for Docker Desktop: `START-BIDFORGE`,
+`STOP-BIDFORGE` and `CHECK-STATUS`; `DEMO-MODE-ON` and `DEMO-MODE-OFF` to switch the demo workspaces;
+`CREATE-WORKSPACE` for a real workspace and its first admin; and `SHARE-ON-NETWORK-ON` / `-OFF` to let
+other computers on the same network open BidForge at `https://<this PC's address>:8443` (they need only a
+browser). Settings are kept in `.env` next to `compose.yaml`.
+
+### Sharing on the local network
+
+The `lan` profile adds a Caddy container that serves BidForge over HTTPS on port 8443 to the local network,
+with a certificate from Caddy's own local authority. The app's plain-HTTP port stays on `127.0.0.1`. Set in
+`.env` (this is what `SHARE-ON-NETWORK-ON` writes):
+
+```bash
+COMPOSE_PROFILES=lan               # or antivirus,lan
+BIDFORGE_LAN_IP=192.168.1.20       # this computer's address
+APP_BASE_URL=https://192.168.1.20:8443
+TRUSTED_PROXY_HOPS=1
+```
+
+Browsers warn until Caddy's root certificate (`/data/caddy/pki/authorities/local/root.crt` in the
+`lan-proxy` container) is trusted on the other computer. This is for an office or home network; for the
+internet use the production stack with a real certificate.
+
 ### Install on a phone
 
 BidForge can be added to a phone's home screen and opens full screen like an app, with no app store. Phones
@@ -68,8 +93,10 @@ The app keeps no bid data on the phone: pages and API responses always come from
 
 ### Demo accounts
 
-The local stack sets `ENABLE_DEMO_MODE=true`, which seeds two synthetic tenants. Demo mode is **off by
-default everywhere else**; with it off, demo accounts cannot sign in.
+The local stack turns demo mode on unless `.env` has `ENABLE_DEMO_MODE=false`, and seeds two synthetic
+tenants. Demo mode is **off by default everywhere else**; with it off, demo accounts cannot sign in and
+their data stays hidden. Create a real workspace first (`CREATE-WORKSPACE`, or `scripts/create-tenant.ts`
+as in [deploy/README.md](deploy/README.md)), or nobody can sign in.
 
 | Email | Role |
 |---|---|

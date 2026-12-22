@@ -8,11 +8,12 @@
   "Install app" in the account menu; on iPhone the same item explains Share → Add to Home Screen. A service
   worker shows a bilingual offline page when the server can't be reached and caches only public build files,
   never pages, API responses or bid data. The container image now includes the `public/` folder.
-
-### Fixed
-- Phone layouts: the header subtitle no longer runs under the header buttons, the language button shows its
-  icon only on phones, the smallest phones show the logo mark alone, and the dashboard deadline list, tender
-  picker, AI page and documents step no longer spill past the screen edge at 320 to 390 pixels wide.
+- Demo mode switch and network sharing on the local stack. `ENABLE_DEMO_MODE` in `.env` now turns the demo
+  workspaces off and on (default on locally). An optional `lan` profile serves BidForge over HTTPS on port
+  8443 to other computers on the same network through Caddy with a locally issued certificate; the
+  plain-HTTP port stays on `127.0.0.1`. New `windows/` folder with double-click files for Docker Desktop:
+  start, stop, status, demo mode on/off (refuses to turn demo off before a real workspace exists, and
+  offers to create one), create a workspace, and network sharing on/off.
 - ClamAV on the local stack: `compose.yaml` has an optional `antivirus` profile. With
   `COMPOSE_PROFILES=antivirus` and `MALWARE_SCANNER=clamd` in `.env`, `docker compose up -d --build` starts
   ClamAV with the app and every upload is scanned.
@@ -55,6 +56,9 @@
   schedule from the commercial model. Each document uses its own output language from the project setup.
 
 ### Fixed
+- Phone layouts: the header subtitle no longer runs under the header buttons, the language button shows its
+  icon only on phones, the smallest phones show the logo mark alone, and the dashboard deadline list, tender
+  picker, AI page and documents step no longer spill past the screen edge at 320 to 390 pixels wide.
 - The commercial PDF printed the internal gross margin ("Internal Gross Margin Snapshot") in a client
   document. It no longer does.
 
