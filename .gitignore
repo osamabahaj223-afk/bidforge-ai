@@ -34,3 +34,4 @@ sbom.cdx.json
 # OS / editor
 .DS_Store
 Thumbs.db
+BidForge-network-certificate.crt

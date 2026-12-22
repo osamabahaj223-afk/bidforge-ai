@@ -1,0 +1,17 @@
+# HTTPS entrance for other computers on the local network (compose.yaml, profile "lan").
+# Caddy issues the certificate from its own local authority (kept in the caddy-data volume, so it stays
+# the same across restarts). Browsers send no server name when given an IP address, so default_sni
+# picks this PC's address. BidForge itself stays on plain HTTP inside Docker.
+{
+	admin off
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+	default_sni {$BIDFORGE_LAN_IP}
+}
+
+https://{$BIDFORGE_LAN_IP}:8443, https://localhost:8443 {
+	tls internal
+	encode gzip
+	reverse_proxy app:3000
+}

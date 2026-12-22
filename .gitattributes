@@ -1,0 +1,4 @@
+# Windows scripts keep Windows line endings so cmd.exe and PowerShell 5.1 read them reliably.
+windows/*.bat text eol=crlf
+windows/*.ps1 text eol=crlf
+windows/*.txt text eol=crlf

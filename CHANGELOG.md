@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- Demo mode switch and network sharing on the local stack. `ENABLE_DEMO_MODE` in `.env` now turns the demo
+  workspaces off and on (default on locally). An optional `lan` profile serves BidForge over HTTPS on port
+  8443 to other computers on the same network through Caddy with a locally issued certificate; the
+  plain-HTTP port stays on `127.0.0.1`. New `windows/` folder with double-click files for Docker Desktop:
+  start, stop, status, demo mode on/off (refuses to turn demo off before a real workspace exists, and
+  offers to create one), create a workspace, and network sharing on/off.
 - ClamAV on the local stack: `compose.yaml` has an optional `antivirus` profile. With
   `COMPOSE_PROFILES=antivirus` and `MALWARE_SCANNER=clamd` in `.env`, `docker compose up -d --build` starts
   ClamAV with the app and every upload is scanned.
