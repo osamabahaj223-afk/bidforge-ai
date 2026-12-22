@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+- Windows: `SHARE-ON-NETWORK-ON` stopped with a red NativeCommandError while saving the network certificate.
+  Windows PowerShell 5.1 treated docker's normal "Copying ..." message as an error. Every docker call in
+  `windows/bidforge.ps1` now runs through `Invoke-Native` and is judged by its exit code.
+
 ### Added
 - Install on phones. BidForge can be added to a phone's home screen and opens full screen like an app
   (web app manifest, app icons, theme-coloured status bar, iPhone home screen tags). Android Chrome offers
