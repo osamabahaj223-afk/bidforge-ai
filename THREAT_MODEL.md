@@ -34,6 +34,7 @@
 | TM-12 | Leaving demo access open | Demo mode opt-in; demo tenants cannot sign in when off; strong-secret checks at startup | Yes | An operator who sets `ENABLE_DEMO_MODE=true` in production exposes published demo credentials unless `DEMO_USER_PASSWORD` is set. |
 | TM-13 | Denial of service | Upload caps, page and archive limits, per-user rate limits, model timeout and response cap | Partly | Drafting and export run in the request; no queue or global concurrency limit. |
 | TM-14 | Data sent to an external model unintentionally | Off by default; needs deployment flag, key, allowlisted host and tenant consent; kill switch; setting changes audited | Yes | Once enabled, the provider's handling is contractual: **Requires Authorized Review**. |
+| TM-15 | Local stack shared on an office network | Off by default; HTTPS only (Caddy, local certificate), plain HTTP stays on 127.0.0.1; Secure cookies and same-origin checks follow the https address; switching demo off is refused until a real workspace exists; the start file warns while demo mode is on | Yes (configuration and origin checks) | Anyone on that network can reach the sign-in page; with demo mode on they can sign in to the synthetic demo workspaces. The certificate is trusted only after manual install, so users may learn to click through warnings |
 
 ## 4. Out of scope for this MVP
 

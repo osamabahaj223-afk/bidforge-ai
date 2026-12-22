@@ -4,8 +4,10 @@
 #   docker compose run --rm tools npm run verify     typecheck + lint + tests + build
 #   docker compose down                stop (add -v to also wipe the local database and uploads)
 #
-# This file is for LOCAL use only: it turns on the synthetic demo tenant and uses throwaway
-# credentials that never leave this machine. Production reference: deploy/docker-compose.yml.
+# This file is for LOCAL use only: it uses throwaway credentials and, unless ENABLE_DEMO_MODE=false is
+# set in .env, the synthetic demo workspaces. Production reference: deploy/docker-compose.yml.
+# On Windows, the files in windows/ start and stop this stack, switch demo mode and share it on the
+# local network (see windows/README.txt).
 name: bidforge-local
 
 services:
@@ -43,7 +45,8 @@ services:
       DATABASE_URL: postgres://bidforge_owner:local-owner-password@postgres:5432/bidforge
       SESSION_SECRET: local-only-session-secret-not-for-production-0001
       FILE_TOKEN_SECRET: local-only-file-token-secret-not-for-production-01
-      ENABLE_DEMO_MODE: "true"
+      # Demo workspaces with a published password: on unless ENABLE_DEMO_MODE=false is set in .env.
+      ENABLE_DEMO_MODE: ${ENABLE_DEMO_MODE:-true}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
       STORAGE_ROOT: /data/storage
     volumes:
@@ -67,11 +70,14 @@ services:
       # Restricted runtime role: no DDL, not table owner, Row-Level Security applies.
       DATABASE_URL: postgres://bidforge_app:local-app-password@postgres:5432/bidforge
       DB_AUTO_MIGRATE: "false"
-      APP_BASE_URL: http://localhost:3000
+      # https://<this PC's address>:8443 while the lan profile shares BidForge on the network.
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      # 1 while the lan-proxy is in front (it adds X-Forwarded-For), so rate limits see each computer.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
       SESSION_SECRET: local-only-session-secret-not-for-production-0001
       FILE_TOKEN_SECRET: local-only-file-token-secret-not-for-production-01
       STORAGE_ROOT: /data/storage
-      ENABLE_DEMO_MODE: "true"
+      ENABLE_DEMO_MODE: ${ENABLE_DEMO_MODE:-true}
       AI_PROVIDER: ${AI_PROVIDER:-demo_deterministic}
       AI_ALLOW_EXTERNAL_INFERENCE: ${AI_ALLOW_EXTERNAL_INFERENCE:-false}
       AI_ENDPOINT_URL: ${AI_ENDPOINT_URL:-}
@@ -84,6 +90,7 @@ services:
       MALWARE_SCANNER: ${MALWARE_SCANNER:-builtin_heuristic}
       CLAMD_HOST: clamav
       CLAMD_PORT: "3310"
+    # Plain HTTP for this PC only. Other computers use the HTTPS lan-proxy below.
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
@@ -129,6 +136,27 @@ services:
       retries: 3
       start_period: 600s
 
+  # Optional HTTPS entrance for other computers on the local network (Caddy). To use it, put in .env:
+  #   COMPOSE_PROFILES=lan            (add it to the list, e.g. antivirus,lan)
+  #   BIDFORGE_LAN_IP=192.168.1.20    this PC's address on the network
+  #   APP_BASE_URL=https://192.168.1.20:8443
+  # windows/SHARE-ON-NETWORK-ON.bat does this. The certificate comes from Caddy's own local authority,
+  # so browsers warn until its root certificate (exported by that file) is trusted on the other PC.
+  lan-proxy:
+    profiles: ["lan"]
+    image: caddy:${CADDY_IMAGE_TAG:-2-alpine}
+    depends_on:
+      - app
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      BIDFORGE_LAN_IP: ${BIDFORGE_LAN_IP:-127.0.0.1}
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./deploy/lan-proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
   # Throwaway PostgreSQL used only by the test suite (data lives in RAM).
   testdb:
     profiles: ["tools"]
@@ -168,5 +196,7 @@ volumes:
   storage:
   dwgspool:
   clamav-db:
+  caddy-data:
+  caddy-config:
   tools_node_modules:
   tools_next:
