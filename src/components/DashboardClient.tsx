@@ -395,7 +395,7 @@ export function DashboardClient({
               {tr('All tenders ({0})', totalTenders)}
             </button>
           </div>
-          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {recentTenders.map((b) => {
               const days = daysUntil(b.deadline);
               const done = DONE_STATUSES.has(b.status);
@@ -491,7 +491,7 @@ export function DashboardClient({
                 value={selectedTenderId}
                 onChange={(e) => setSelectedTenderId(e.target.value)}
                 aria-label={tr('Select tender for AI assistant')}
-                className="h-8 rounded-lg border border-line-strong bg-slate-50 px-2.5 text-xs text-slate-900 max-w-xs focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
+                className="h-8 rounded-lg border border-line-strong bg-slate-50 px-2.5 text-xs text-slate-900 w-full min-w-0 sm:w-auto sm:max-w-xs focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
               >
                 {bids.map((b) => (
                   <option key={b.id} value={b.id}>

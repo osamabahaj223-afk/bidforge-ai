@@ -59,6 +59,8 @@ RUN groupadd --gid 1001 bidforge && useradd --uid 1001 --gid 1001 --no-create-ho
 # Standalone output already contains only the production dependencies it needs.
 COPY --from=build --chown=1001:1001 /app/.next/standalone ./
 COPY --from=build --chown=1001:1001 /app/.next/static ./.next/static
+# Installable app files: service worker, offline page and icons (not part of the standalone bundle).
+COPY --from=build --chown=1001:1001 /app/public ./public
 COPY --from=build --chown=1001:1001 /app/migrations ./migrations
 COPY --from=build --chown=1001:1001 /app/assets ./assets
 USER 1001:1001

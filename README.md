@@ -51,6 +51,21 @@ docker compose down        # stop, keep data
 docker compose down -v     # stop and wipe the local database and uploads
 ```
 
+### Install on a phone
+
+BidForge can be added to a phone's home screen and opens full screen like an app, with no app store. Phones
+allow this only over HTTPS that the phone trusts (or on the computer itself at `localhost`):
+
+- **On a real server with a proper certificate:** open the address in Chrome (Android) and choose
+  **Install app** in BidForge's account menu or Chrome's menu, or in Safari (iPhone) tap **Share** → **Add to
+  Home Screen**.
+- **From the PC on your own network** (network sharing, `https://<PC address>:8443`): the phone must first
+  trust the PC's certificate (`BidForge-network-certificate.crt`, saved when sharing is turned on). Without
+  that, the phone can still open BidForge in the browser, but it won't install as a full-screen app or show
+  the offline page.
+
+The app keeps no bid data on the phone: pages and API responses always come from the server (D-032).
+
 ### Demo accounts
 
 The local stack sets `ENABLE_DEMO_MODE=true`, which seeds two synthetic tenants. Demo mode is **off by

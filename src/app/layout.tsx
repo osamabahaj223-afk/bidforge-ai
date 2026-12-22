@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
-import { THEME_COOKIE, resolveTheme } from '@/lib/theme';
+import { THEME_COLORS, THEME_COOKIE, resolveTheme } from '@/lib/theme';
 // One bundled typeface for Latin and Arabic (IBM Plex Sans Arabic, SIL OFL). Served from this app.
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
@@ -8,6 +8,7 @@ import '@fontsource/ibm-plex-sans-arabic/600.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
 import { LANGUAGE_COOKIE, resolveLanguage } from '@/lib/i18n/language';
 import { makeTr } from '@/lib/i18n/translate';
+import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -20,16 +21,23 @@ export const metadata: Metadata = {
   applicationName: 'BidForge AI',
   // A private, authenticated workspace: keep it out of search indexes.
   robots: { index: false, follow: false },
+  // Opened from an iPhone or iPad home screen, the app runs full screen with its own short name.
+  appleWebApp: { capable: true, title: 'BidForge', statusBarStyle: 'black' },
+  formatDetection: { telephone: false },
 };
 
 // The CSP middleware issues a per-request script nonce, so nothing may be prerendered.
 export const dynamic = 'force-dynamic';
 
-export const viewport: Viewport = {
-  width: 'device-width',
-  initialScale: 1,
-  themeColor: '#0a111e',
-};
+// The phone's status bar (and an installed app's title bar) takes the colour of the chosen theme.
+export async function generateViewport(): Promise<Viewport> {
+  const jar = await cookies();
+  return {
+    width: 'device-width',
+    initialScale: 1,
+    themeColor: THEME_COLORS[resolveTheme(jar.get(THEME_COOKIE)?.value)],
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Night is the default look; a person's choice is kept in a cookie so the server renders it
@@ -46,6 +54,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {tr('Skip to main content')}
         </a>
         {children}
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );

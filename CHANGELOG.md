@@ -3,6 +3,16 @@
 ## [Unreleased]
 
 ### Added
+- Install on phones. BidForge can be added to a phone's home screen and opens full screen like an app
+  (web app manifest, app icons, theme-coloured status bar, iPhone home screen tags). Android Chrome offers
+  "Install app" in the account menu; on iPhone the same item explains Share → Add to Home Screen. A service
+  worker shows a bilingual offline page when the server can't be reached and caches only public build files,
+  never pages, API responses or bid data. The container image now includes the `public/` folder.
+
+### Fixed
+- Phone layouts: the header subtitle no longer runs under the header buttons, the language button shows its
+  icon only on phones, the smallest phones show the logo mark alone, and the dashboard deadline list, tender
+  picker, AI page and documents step no longer spill past the screen edge at 320 to 390 pixels wide.
 - ClamAV on the local stack: `compose.yaml` has an optional `antivirus` profile. With
   `COMPOSE_PROFILES=antivirus` and `MALWARE_SCANNER=clamd` in `.env`, `docker compose up -d --build` starts
   ClamAV with the app and every upload is scanned.
