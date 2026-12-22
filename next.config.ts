@@ -25,6 +25,15 @@ const nextConfig: NextConfig = {
     return [
       { source: '/(.*)', headers: baseSecurityHeaders },
       {
+        // The service worker must always be fetched fresh so a new version reaches phones on the
+        // next visit; it may only load scripts from this origin.
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+      {
         // The page CSP (with a per-request nonce) is set in src/middleware.ts. API responses are
         // data, never documents, so they get a policy that allows nothing at all.
         source: '/api/(.*)',
