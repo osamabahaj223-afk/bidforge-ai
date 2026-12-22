@@ -57,6 +57,10 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Only when the antivirus profile is on (see the clamav service below).
+      clamav:
+        condition: service_healthy
+        required: false
     environment:
       NODE_ENV: production
       DB_DIALECT: postgres
@@ -76,6 +80,10 @@ services:
       # DWG uploads: DWG_READER=spool docker compose --profile dwg up --build
       DWG_READER: ${DWG_READER:-off}
       DWG_SPOOL_DIR: /data/dwg-spool
+      # Virus scanning: built-in checks only unless the antivirus profile is on (see below).
+      MALWARE_SCANNER: ${MALWARE_SCANNER:-builtin_heuristic}
+      CLAMD_HOST: clamav
+      CLAMD_PORT: "3310"
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
@@ -99,6 +107,27 @@ services:
       - /tmp
     volumes:
       - dwgspool:/spool
+
+  # Optional ClamAV virus scanner (official image, signatures updated by freshclam). To use it, put
+  # these two lines in a file named .env next to this file, then run docker compose up -d --build:
+  #   COMPOSE_PROFILES=antivirus
+  #   MALWARE_SCANNER=clamd
+  # The first start downloads virus definitions for several minutes; the app waits for it.
+  # ClamAV needs about 2 GB of memory (Docker Desktop: Settings > Resources).
+  clamav:
+    profiles: ["antivirus"]
+    image: clamav/clamav:${CLAMAV_IMAGE_TAG:-1.4}
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 600s
 
   # Throwaway PostgreSQL used only by the test suite (data lives in RAM).
   testdb:
@@ -138,5 +167,6 @@ volumes:
   pgdata:
   storage:
   dwgspool:
+  clamav-db:
   tools_node_modules:
   tools_next:

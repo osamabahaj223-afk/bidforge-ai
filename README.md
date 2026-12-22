@@ -163,6 +163,8 @@ Production reference: [deploy/README.md](deploy/README.md) and [deploy/docker-co
 - **Malware scanning** runs the built-in checks (executables, EICAR, macros, PDF JavaScript) and, with
   `MALWARE_SCANNER=clamd`, ClamAV on every upload (the production stack runs it). Without ClamAV, only the
   built-in checks run.
+  On the local stack (`compose.yaml`), put `COMPOSE_PROFILES=antivirus` and `MALWARE_SCANNER=clamd` in a
+  `.env` file next to it and run `docker compose up -d --build` to start ClamAV with the app.
 - **Uploads are not encrypted by the application.** Use encrypted volumes or object storage.
 - **Rate limits and login throttling are in memory, per instance.** They are not shared across replicas.
 - **No SSO, no MFA, no self-service password reset.** An admin resets passwords.

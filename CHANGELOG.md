@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Added
+- ClamAV on the local stack: `compose.yaml` has an optional `antivirus` profile. With
+  `COMPOSE_PROFILES=antivirus` and `MALWARE_SCANNER=clamd` in `.env`, `docker compose up -d --build` starts
+  ClamAV with the app and every upload is scanned.
 - Virus scanning with ClamAV. With `MALWARE_SCANNER=clamd`, every upload (tender files, templates, logos)
   is scanned by ClamAV's clamd daemon after the built-in checks; an infected file is quarantined and a file
   ClamAV cannot scan is refused. Archives are scanned once as a whole (ClamAV looks inside). The production
