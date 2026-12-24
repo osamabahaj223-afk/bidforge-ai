@@ -404,6 +404,8 @@ export function evaluateEnvelopes(params: {
   today: string;
   /** Required for Saudi Arabia: the result of the Saudi readiness engine. */
   saudi?: ReadinessResult | null;
+  /** Saudi Arabia only: the buyer is Saudi Aramco. */
+  aramco?: boolean;
   /** Settings for countries other than Saudi Arabia. */
   settings?: GulfTenderSettings;
   items?: ChecklistItemState[];
@@ -416,6 +418,9 @@ export function evaluateEnvelopes(params: {
   checkDocumentExpiry?: boolean;
 }): EnvelopeResult {
   const country = COUNTRIES[params.country] ?? COUNTRIES.SA;
+  // A company buyer in Saudi Arabia sets its own terms: the government law, its rules and Etimad do not apply.
+  const companyBuyer = country.code === 'SA' && params.saudi?.sector === 'private';
+  const aramco = companyBuyer && params.aramco === true;
   const today = params.today;
   const content = params.content ?? null;
   const general: ReadinessIssue[] = [];
@@ -446,7 +451,8 @@ export function evaluateEnvelopes(params: {
         mentionedInTender: i.mentionedInTender,
         issues: i.issues,
       }));
-    separateEnvelopes = saudi.twoFilesRequired;
+    // Aramco's e-bidding response has a technical and a commercial envelope.
+    separateEnvelopes = aramco ? true : saudi.twoFilesRequired;
     bidBond = {
       pct: saudi.guarantees.initialRequired ? saudi.guarantees.initialPct : null,
       base: saudi.guarantees.initialRequired ? 'offer_value' : null,
@@ -615,13 +621,17 @@ export function evaluateEnvelopes(params: {
       nameEn: country.nameEn,
       nameAr: country.nameAr,
       currency: country.currency,
-      portal: country.portal,
-      lawEn: country.lawEn,
+      portal: aramco ? 'Saudi Aramco e-bidding portal' : companyBuyer ? 'The buyer’s own channel' : country.portal,
+      lawEn: companyBuyer ? 'The buyer’s own tender terms' : country.lawEn,
     },
     envelopeMode: country.envelopeMode.value,
-    envelopeModeText: ENVELOPE_MODE_TEXT[country.envelopeMode.value],
+    envelopeModeText: aramco
+      ? 'The response has a technical envelope and a commercial envelope.'
+      : companyBuyer
+        ? 'The buyer’s tender documents decide the envelopes.'
+        : ENVELOPE_MODE_TEXT[country.envelopeMode.value],
     separateEnvelopes,
-    rules: ruleRows(country),
+    rules: companyBuyer ? [] : ruleRows(country),
     bidBond,
     offerValidUntil,
     technical,

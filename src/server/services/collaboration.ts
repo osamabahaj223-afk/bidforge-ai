@@ -1,3 +1,4 @@
+import { answersOnly } from '@/lib/bid-forms/forms';
 import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { recordAuditEvent } from './audit';
@@ -140,8 +141,8 @@ export async function loadCollaborationSnapshot(db: DatabaseAdapter, tenantId: s
      FROM extracted_requirements WHERE tenant_id = ? AND bid_id = ? ORDER BY stable_code`,
     [tenantId, bidId]
   );
-  const sections = await db.query<{ title: string; content: string | null }>(
-    `SELECT ds.title, dv.content FROM draft_sections ds
+  const sections = await db.query<{ section_key: string; title: string; content: string | null }>(
+    `SELECT ds.section_key, ds.title, dv.content FROM draft_sections ds
      LEFT JOIN draft_versions dv ON dv.id = ds.current_version_id
      WHERE ds.tenant_id = ? AND ds.bid_id = ? AND ds.document_type = 'technical' ORDER BY ds.sort_order`,
     [tenantId, bidId]
@@ -178,7 +179,7 @@ export async function loadCollaborationSnapshot(db: DatabaseAdapter, tenantId: s
       response: r.response_text ?? '',
       status: r.review_status ?? undefined,
     })),
-    technicalSections: sections.map((s) => ({ title: s.title, text: s.content ?? '' })),
+    technicalSections: sections.map((s) => ({ title: s.title, text: answersOnly(s.section_key, s.content ?? '') })),
     estimate: estimate
       ? { lines: (Array.isArray(lines) ? lines : []).map((l) => ({ name: l.roleName ?? '', ref: l.sourceRef ?? '' })), assumptions: estimate.assumptions ?? '' }
       : null,

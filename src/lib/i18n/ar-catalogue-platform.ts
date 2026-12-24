@@ -7,6 +7,19 @@
  * the Saudi Government Tenders and Procurement Law where one exists.
  */
 export const AR_PLATFORM: Record<string, string> = {
+  // Approvals
+  'You signed another stage of this version. A different person must sign this one.':
+    'لقد وقّعت مرحلة أخرى من هذا الإصدار. يجب أن يوقّع هذه المرحلة شخص آخر.',
+
+  // Account security
+  'To replace your authenticator app, confirm it’s you. The current one keeps working until the new one is confirmed.':
+    'لاستبدال تطبيق المصادقة، أكّد هويتك أولًا. يظل التطبيق الحالي يعمل حتى تأكيد التطبيق الجديد.',
+  'Confirm your password to set up an authenticator app.': 'أكّد كلمة المرور لإعداد تطبيق المصادقة.',
+
+  // Price visibility
+  'Your role can’t view prices, costs or margins on this bid.': 'لا يتيح دورك عرض الأسعار أو التكاليف أو هوامش الربح في هذه المنافسة.',
+  'Gross margin is below the configured floor': 'هامش الربح الإجمالي دون الحد الأدنى المضبوط',
+
   // Requirement tracing
   'Clause {0}': 'البند {0}',
   'Technical agent': 'الوكيل الفني',
@@ -362,10 +375,16 @@ export const AR_PLATFORM: Record<string, string> = {
   'We couldn’t write the requirement responses.': 'تعذّرت كتابة الردود على المتطلبات.',
   'Requirement responses written. {0} points need confirmation or evidence.': 'كُتبت الردود على المتطلبات. {0} نقاط تحتاج إلى تأكيد أو دليل.',
   'Saudi government': 'حكومي سعودي',
+  'Saudi Aramco': 'أرامكو السعودية',
+  'Suggested for this customer: {0}': 'المقترح لهذا العميل: {0}',
+  'Use this format': 'استخدام هذه الصيغة',
+  'Use this format for the whole document: its sections come first, in its order and with its headings. Empty sections outside it are removed ({0}); written ones stay at the end ({1}).': 'استخدام هذه الصيغة للمستند كله: تأتي أقسامها أولًا بترتيبها وعناوينها. تُحذف الأقسام الفارغة خارجها ({0})، وتبقى الأقسام المكتوبة في النهاية ({1}).',
+  'We couldn’t apply the format.': 'تعذر تطبيق الصيغة.',
+  'The document now follows the {0} format.': 'أصبح المستند يتبع صيغة: {0}.',
+  'This field is still blank. Type the answer first, then confirm it.': 'هذا الحقل ما زال فارغًا. اكتب الإجابة أولًا ثم أكّدها.',
+  'Some fields are still blank and need an answer.': 'ما زالت بعض الحقول فارغة وتحتاج إلى إجابة.',
   'Proposal structure: {0}': 'هيكل العرض: {0}',
   'Structure': 'الهيكل',
-  'Suggested from the project setup: {0}': 'مقترح من إعداد المشروع: {0}',
-  'The project setup has no jurisdiction yet, so pick the structure that fits this tender.': 'لم تُحدَّد جهة الاختصاص في إعداد المشروع بعد، فاختر الهيكل المناسب لهذه المنافسة.',
   'The cover page, document control and table of contents are made with the document. The tender’s own instructions decide the final structure.': 'يُنشأ الغلاف وضبط المستند وجدول المحتويات مع المستند. وتحدد تعليمات المنافسة نفسها الهيكل النهائي.',
   'This document has every section of the structure.': 'يحتوي هذا المستند على جميع أقسام الهيكل.',
   'Write a response to each technical requirement in six steps: requirement, understanding, proposed solution, implementation, evidence and acceptance. Anything we can’t confirm is marked for you to fill in.': 'اكتب ردًا على كل متطلب فني في ست خطوات: المتطلب، والفهم، والحل المقترح، والتنفيذ، والدليل، والقبول. وكل ما لا يمكننا تأكيده يُعلَّم لتكمله أنت.',
@@ -452,4 +471,14 @@ export const AR_PLATFORM: Record<string, string> = {
   "We couldn’t load the system health.": "تعذّر تحميل حالة سلامة النظام.",
   "The virus scanner found malware in “{0}”, so it was not accepted. Don’t open the file; ask the sender for a clean copy.": "عثر فاحص الفيروسات على برمجية ضارة في «{0}»، لذا لم يُقبل الملف. لا تفتح الملف، واطلب من المرسل نسخة سليمة.",
   "“{0}” couldn’t be checked for viruses right now, so it was not accepted. Try again in a few minutes; if it keeps happening, ask your administrator to check System health.": "تعذّر فحص «{0}» بحثًا عن الفيروسات الآن، لذا لم يُقبل. حاول مرة أخرى بعد دقائق، وإن تكرر ذلك فاطلب من المسؤول مراجعة سلامة النظام.",
+  'Saudi Aramco or private company': 'أرامكو السعودية أو شركة خاصة',
+  'Saudi Aramco e-bidding portal': 'بوابة أرامكو السعودية للعطاءات الإلكترونية',
+  'The buyer’s own tender terms': 'شروط المنافسة الخاصة بالجهة المشترية',
+  'The buyer’s own channel': 'القناة التي تحددها الجهة المشترية',
+  'The response has a technical envelope and a commercial envelope.': 'يتكون الرد من ملف فني وملف تجاري.',
+  'The buyer’s tender documents decide the envelopes.': 'تحدد مستندات المنافسة لدى الجهة المشترية طريقة المظاريف.',
+  'Change it when the buyer extends the tender. Approvals given before are withdrawn.': 'غيّره عندما تمدد الجهة المشترية المنافسة. تُسحب الموافقات السابقة.',
+  'Enter the tender fee as a number, like 500 or 1500.00.': 'أدخل رسوم المنافسة رقمًا، مثل 500 أو 1500.00.',
+  'The details could not be saved. Check the values and try again.': 'تعذّر حفظ التفاصيل. تحقق من القيم وحاول مرة أخرى.',
+  'Saved.': 'تم الحفظ.',
 };

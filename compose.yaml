@@ -57,6 +57,8 @@ services:
       context: .
       dockerfile: deploy/Dockerfile
       target: runner
+      args:
+        NEXT_PUBLIC_ENABLE_ARABIC: ${NEXT_PUBLIC_ENABLE_ARABIC:-true}
     depends_on:
       migrate:
         condition: service_completed_successfully

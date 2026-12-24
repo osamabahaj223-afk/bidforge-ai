@@ -77,7 +77,8 @@ export function GulfSectionsPanel({ ws, sectionCount }: { ws: BidWorkspace; sect
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, ws.docType]);
 
-  if (!data || missing.length === 0 || !ws.can.draftEdit) return null;
+  // Saudi bids follow the government or Aramco format, offered in its own panel.
+  if (!data || data.country.code === 'SA' || missing.length === 0 || !ws.can.draftEdit) return null;
 
   const country = lang === 'ar' ? data.country.nameAr : data.country.nameEn;
   const toggle = (key: string) =>

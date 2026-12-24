@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { hasPermission, requireApiAuth } from '@/server/auth/session';
+import { canSeePrices, PRICES_FORBIDDEN } from '@/server/auth/price-visibility';
+import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { recordAuditEvent } from '@/server/services/audit';
 import { getLatestNormalizedBoq } from '@/server/services/boq';
@@ -57,25 +58,14 @@ export async function GET(
   }
 
   const wantsInternal = request.nextUrl.searchParams.get('internal') === 'true';
-  const canSeeInternal =
-    hasPermission(auth.session.role, 'estimate:write') ||
-    hasPermission(auth.session.role, 'approve:commercial') ||
-    hasPermission(auth.session.role, 'approve:executive') ||
-    hasPermission(auth.session.role, 'admin:manage');
-
-  if (wantsInternal && !canSeeInternal) {
-    return NextResponse.json(
-      { error: 'Forbidden: role is not authorized to export internal costing sheets.' },
-      { status: 403 }
-    );
-  }
+  // Every sheet carries rates and totals, not only the internal costing one.
+  if (!canSeePrices(auth.session.role)) return NextResponse.json({ error: PRICES_FORBIDDEN }, { status: 403 });
 
   const { items } = await getLatestNormalizedBoq(db, auth.session.tenantId, bidId);
   const rtl = request.nextUrl.searchParams.get('lang') === 'ar' || bid.response_language === 'ar';
 
   const vat = await vatFromTaxProfile(db, auth.session.tenantId);
-  // Manpower and the payment schedule carry prices, so they go only to roles that may see them.
-  const commercial = canSeeInternal ? await buildCommercialModelView(db, auth.session.tenantId, bidId) : null;
+  const commercial = await buildCommercialModelView(db, auth.session.tenantId, bidId);
   const buffer = await generateBoqWorkbookBuffer({
     bidTitle: bid.title,
     customerName: bid.customer_name,
@@ -84,10 +74,10 @@ export async function GET(
     vatPct: vat.pct,
     vatConfirmed: vat.confirmed,
     items,
-    includeInternalCosting: wantsInternal && canSeeInternal,
+    includeInternalCosting: wantsInternal,
     rtl,
-    manpower: commercial?.manpower ?? null,
-    schedule: commercial?.schedule ?? null,
+    manpower: commercial.manpower,
+    schedule: commercial.schedule,
   });
 
   await recordAuditEvent(db, {
@@ -98,7 +88,7 @@ export async function GET(
     resourceId: bidId,
     metadata: {
       itemCount: items.length,
-      includeInternalCosting: wantsInternal && canSeeInternal,
+      includeInternalCosting: wantsInternal,
     },
   });
 

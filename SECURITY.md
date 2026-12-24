@@ -39,7 +39,8 @@ Each of these has code and automated tests (`tests/security/`, `tests/integratio
 
 ### Approvals, export and commercial integrity
 - Approvals are bound to a content hash; the export gate recomputes the hash from live data.
-- Separation of duties: one person cannot approve two stages of the same document version.
+- Separation of duties: one person cannot approve two stages of the same document version. No role can
+  override this, and the export gate counts one signature per person.
 - `[NEEDS CONFIRMATION]` markers, unreviewed mandatory requirements and empty sections block final export.
 - Cost rates are taken from the approved rate card on the server. Manually entered costs and below-floor
   margins need a signed executive exception.

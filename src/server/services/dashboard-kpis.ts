@@ -10,7 +10,8 @@ export interface DashboardKpis {
   overdueDeadlines: number;
   avgCompletionPct: number;
   highRiskTenders: number;
-  estimatedTotalValue: string;
+  /** Null for roles that may not see prices. */
+  estimatedTotalValue: string | null;
   /** Tenders that have a saved estimate (BOQ priced). */
   pricedTenders: number;
   currency: string;
@@ -22,7 +23,8 @@ export interface DashboardKpis {
 export async function getTenantDashboardKpis(
   db: DatabaseAdapter,
   tenantId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  options: { canSeePrices: boolean } = { canSeePrices: false }
 ): Promise<DashboardKpis> {
   const [bids, secRows, riskRows, estRows, tracking] = await Promise.all([
     db.query<{ id: string; status: string; deadline: string; currency: string }>(
@@ -93,10 +95,10 @@ export async function getTenantDashboardKpis(
     overdueDeadlines,
     avgCompletionPct,
     highRiskTenders: riskRows.length,
-    estimatedTotalValue: estimatedSum.toFixed(2),
+    estimatedTotalValue: options.canSeePrices ? estimatedSum.toFixed(2) : null,
     pricedTenders: seenBids.size,
     currency: bids[0]?.currency || 'SAR',
-    winLoss: tracking.winLoss,
+    winLoss: options.canSeePrices ? tracking.winLoss : { ...tracking.winLoss, wonValueSar: null },
     upcomingKeyDates: tracking.upcoming,
   };
 }

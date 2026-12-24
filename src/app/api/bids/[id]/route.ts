@@ -3,6 +3,7 @@ import { summarizeStoredPages } from '@/server/services/page-summary';
 import { z } from 'zod';
 import { extractBoqItemsFromBidSources, type BoqRequirementInput, type BoqSourceFileInput } from '@/lib/boq-parser';
 import type { TemplateConfig } from '@/lib/types';
+import { bidPricesForRole } from '@/server/auth/price-visibility';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { recordAuditEvent } from '@/server/services/audit';
@@ -141,6 +142,14 @@ export async function GET(
   ]);
 
   const boqExtraction = extractBoqItemsFromBidSources(sourceFiles, requirements);
+  const priced = bidPricesForRole(auth.session.role, {
+    versions,
+    approvals,
+    findings,
+    estimate,
+    rateVersions,
+    derivedBoqItems: boqExtraction.lineItems,
+  });
   const sanitizedSourceFiles = sourceFiles.map((sf) => {
     const rest = { ...(sf as unknown as Record<string, unknown>) };
     rest.ocr_summary = summarizeStoredPages(rest.extracted_pages_json);
@@ -150,17 +159,12 @@ export async function GET(
 
   return NextResponse.json({
     bid,
-    versions,
+    ...priced,
     sourceFiles: sanitizedSourceFiles,
-    derivedBoqItems: boqExtraction.lineItems,
     requirements,
     sections,
-    estimate,
-    approvals,
-    findings,
     exports: exportsList,
     disabledAssetIds: disabledAssets.map((d) => d.asset_id),
-    rateVersions,
     ruleVersions,
     approvalPolicy,
     exportGate: technicalExportGate,
@@ -188,6 +192,8 @@ const PatchBidSchema = z.object({
     .nullable()
     .optional(),
   contractDuration: z.string().trim().max(80).optional(),
+  /** A new submission deadline, for example after an addendum. It is part of what was approved, so approvals are withdrawn. */
+  deadline: z.string().datetime({ offset: true }).optional(),
 });
 
 const DETAIL_COLUMNS = {
@@ -218,13 +224,35 @@ export async function PATCH(
   }
 
   const db = await tenantDb(auth.session.tenantId);
-  const bid = await db.queryOne<{ id: string }>(`SELECT id FROM bids WHERE id = ? AND tenant_id = ?`, [
+  const bid = await db.queryOne<{ id: string; deadline: string }>(`SELECT id, deadline FROM bids WHERE id = ? AND tenant_id = ?`, [
     bidId,
     auth.session.tenantId,
   ]);
   if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
 
   const now = new Date().toISOString();
+
+  const deadline = parsed.data.deadline;
+  if (deadline && Date.parse(deadline) !== Date.parse(bid.deadline)) {
+    await db.transaction(async (tx) => {
+      await tx.execute(`UPDATE bids SET deadline = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`, [deadline, now, bidId, auth.session.tenantId]);
+      await recordAuditEvent(tx, {
+        tenantId: auth.session.tenantId,
+        actorId: auth.session.userId,
+        eventType: 'bid.deadline_changed',
+        resourceType: 'bid',
+        resourceId: bidId,
+        metadata: { from: String(bid.deadline), to: deadline },
+      });
+      await snapshotAllDocumentsOnSharedChange({
+        db: tx,
+        tenantId: auth.session.tenantId,
+        bidId,
+        actorId: auth.session.userId,
+        summaryNote: `Submission deadline changed to ${deadline.slice(0, 10)}`,
+      });
+    }, auth.session.tenantId);
+  }
 
   const details = (Object.keys(DETAIL_COLUMNS) as Array<keyof typeof DETAIL_COLUMNS>).filter((k) => parsed.data[k] !== undefined);
   if (details.length > 0) {
@@ -250,6 +278,9 @@ export async function PATCH(
     if (!parsed.data.companyProfileId && !parsed.data.templateId && !parsed.data.technicalTemplateId && !parsed.data.commercialTemplateId) {
       return NextResponse.json({ ok: true, updated: details });
     }
+  }
+  if (deadline && !parsed.data.companyProfileId && !parsed.data.templateId && !parsed.data.technicalTemplateId && !parsed.data.commercialTemplateId) {
+    return NextResponse.json({ ok: true });
   }
 
   if (parsed.data.companyProfileId) {

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { extractBoqItemsFromBidSources, type BoqRequirementInput, type BoqSourceFileInput } from '@/lib/boq-parser';
-import { hasPermission, requireApiAuth } from '@/server/auth/session';
+import { canSeePrices } from '@/server/auth/price-visibility';
+import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
@@ -71,18 +72,19 @@ export async function GET(
   }
 
   const data = await getLatestNormalizedBoq(db, auth.session.tenantId, bidId);
-  const canSeeInternalCosts =
-    hasPermission(auth.session.role, 'estimate:write') ||
-    hasPermission(auth.session.role, 'approve:commercial') ||
-    hasPermission(auth.session.role, 'approve:executive') ||
-    hasPermission(auth.session.role, 'admin:manage');
-
-  if (!canSeeInternalCosts) {
+  if (!canSeePrices(auth.session.role)) {
     return NextResponse.json({
       ...data,
       internalCostsRedacted: true,
+      // The mismatch message quotes the rate and the total.
+      validations: data.validations.map((v) =>
+        v.issueType === 'incorrect_calculation' ? { ...v, message: 'Calculation mismatch on a priced item.' } : v
+      ),
       items: data.items.map((item) => ({
         ...item,
+        unitRate: '[REDACTED]',
+        totalAmount: '[REDACTED]',
+        sellingPrice: '[REDACTED]',
         materialCost: '[REDACTED]',
         labourCost: '[REDACTED]',
         equipmentCost: '[REDACTED]',

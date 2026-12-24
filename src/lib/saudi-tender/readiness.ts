@@ -398,7 +398,8 @@ export function evaluateSubmissionReadiness(params: {
 
   // Key dates
   const offerValidityApproximate = profile.regime === 'gtpl_1448';
-  const offerValidUntil = opening
+  // The 90 days come from the government tenders law; company buyers set their own validity.
+  const offerValidUntil = opening && isGovernment
     ? profile.regime === 'gtpl_1448'
       ? addWorkingDays(opening, 90)
       : addCalendarDays(opening, 90)

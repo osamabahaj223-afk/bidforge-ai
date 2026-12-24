@@ -30,14 +30,14 @@ function GateChip({ ws, docType }: { ws: BidWorkspace; docType: DocType }) {
         ws.setStep('review');
       }}
       className={cx(
-        'group flex items-center gap-2.5 rounded-lg border px-3 py-2 text-start transition-colors',
+        'group flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2 text-start transition-colors',
         open ? 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100/70' : 'border-line bg-surface hover:bg-slate-50'
       )}
     >
       {open ? (
-        <LockOpen className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+        <LockOpen className="w-4 h-4 text-emerald-700 shrink-0 max-sm:hidden" aria-hidden="true" />
       ) : (
-        <Lock className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+        <Lock className="w-4 h-4 text-slate-400 shrink-0 max-sm:hidden" aria-hidden="true" />
       )}
       <span className="min-w-0">
         <span className="block text-[13px] font-medium text-slate-900">{tr(DOC_LABEL[docType])}</span>
@@ -85,14 +85,18 @@ function DeadlineSeal({ deadline, closed }: { deadline: string; closed: boolean 
           ? tr('Submission closes today')
           : tr('{0, plural, one {day} other {days}} to submit', days);
   return (
-    <div className={cx('deadline-seal shrink-0 w-full sm:w-56 px-4 py-3', tone)} role="group" aria-label={tr('Submission deadline')}>
+    <div className={cx('deadline-seal shrink-0 w-full sm:w-56 px-4 py-2.5 sm:py-3 max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3', tone)} role="group" aria-label={tr('Submission deadline')}>
+      <div className="min-w-0">
       <p className="text-xs font-medium text-slate-600">{tr('Submission deadline')}</p>
       <p className="mt-1 flex items-baseline gap-2">
-        <span className="text-4xl font-semibold leading-none nums tracking-tight">{big}</span>
+        <span className="text-3xl sm:text-4xl font-semibold leading-none nums tracking-tight">{big}</span>
         {caption && days !== 0 && <span className="text-[13px] font-medium text-slate-700">{caption}</span>}
       </p>
-      <p className="mt-2 text-[13px] text-slate-800 nums">{formatDate(deadline, lang)}</p>
-      {hijri && <p className="text-xs text-slate-500 nums">{hijri}</p>}
+      </div>
+      <div className="shrink-0 max-sm:text-end sm:mt-2">
+        <p className="text-[13px] text-slate-800 nums">{formatDate(deadline, lang)}</p>
+        {hijri && <p className="text-xs text-slate-500 nums">{hijri}</p>}
+      </div>
     </div>
   );
 }
@@ -103,27 +107,27 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
   const { bid } = ws;
   const closed = bid.status === 'exported' || bid.status === 'archived';
   return (
-    <header className="space-y-5">
+    <header className="space-y-3 sm:space-y-5">
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1 text-[13px] font-medium text-slate-600 hover:text-brand-700 rounded"
+        className="inline-flex min-h-8 items-center gap-1 text-[13px] font-medium text-slate-600 hover:text-brand-700 rounded"
       >
         <ChevronLeft className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
         {t.nav.dashboard}
       </Link>
 
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 max-w-3xl space-y-3">
+      <div className="flex flex-col gap-3 sm:gap-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 max-w-3xl space-y-2 sm:space-y-3">
           <p dir="auto" className="text-sm font-medium text-slate-700">
             {bid.customer_name}
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 dir="auto" className="text-2xl sm:text-[2rem] sm:leading-tight font-semibold text-slate-950">
+            <h1 dir="auto" className="text-xl sm:text-[2rem] sm:leading-tight font-semibold text-slate-950">
               {bid.title}
             </h1>
             <StatusPill status={bid.status} />
           </div>
-          <dl className="grid grid-cols-2 sm:flex sm:flex-wrap gap-x-6 gap-y-2 text-[13px]">
+          <dl className="flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
             <div>
               <dt className="text-xs text-slate-500">{tr('Reference')}</dt>
               <dd className="font-mono text-xs text-slate-900 mt-0.5">{bid.opportunity_code}</dd>
@@ -141,17 +145,17 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
         <DeadlineSeal deadline={bid.deadline} closed={closed} />
       </div>
 
-      <div className="flex flex-wrap items-stretch gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:flex sm:flex-wrap items-stretch gap-2">
         <GateChip ws={ws} docType="technical" />
         <GateChip ws={ws} docType="commercial" />
         <Button
           className="self-center"
           onClick={() => ws.loadPreview(ws.docType)}
           loading={ws.pending === `preview-${ws.docType}`}
-          disabled={ws.busy}
+          disabled={ws.busy || (ws.docType === 'commercial' && !ws.can.seePrices)}
           icon={<Eye className="w-4 h-4" aria-hidden="true" />}
         >
-          {tr('Preview')}
+          <span className="max-sm:sr-only">{tr('Preview')}</span>
         </Button>
       </div>
     </header>
@@ -166,7 +170,7 @@ export function NextActionBar({ ws }: { ws: BidWorkspace }) {
     <section
       aria-label={tr('Next step')}
       className={cx(
-        'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card border border-s-4 px-4 sm:px-5 py-4',
+        'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card border border-s-4 px-4 sm:px-5 py-3 sm:py-4',
         next.done ? 'border-emerald-200 border-s-emerald-500 bg-emerald-50' : 'border-line border-s-brand-500 bg-surface'
       )}
     >
@@ -186,12 +190,13 @@ export function NextActionBar({ ws }: { ws: BidWorkspace }) {
         <div className="min-w-0">
           <p className="text-xs font-medium text-slate-600">{next.done ? tr('Ready') : tr('Next step')}</p>
           <p className="text-[15px] font-semibold text-slate-900">{next.title}</p>
-          <p className="text-[13px] text-slate-700">{next.detail}</p>
+          <p className="text-[13px] text-slate-700 max-sm:hidden">{next.detail}</p>
         </div>
       </div>
       {!onHere && (
         <Button
           variant="primary"
+          className="max-sm:w-full"
           onClick={() => {
             if (next.docType) ws.setDocType(next.docType);
             ws.setStep(next.step);
@@ -287,7 +292,7 @@ export function WorkflowStepper({ ws }: { ws: BidWorkspace }) {
               onClick={() => ws.setStep(s.key)}
               onKeyDown={onKeyDown}
               className={cx(
-                'snap-start shrink-0 inline-flex items-center gap-2 h-9 ps-1.5 pe-3 rounded-full border text-[13px] font-medium transition-colors',
+                'snap-start shrink-0 inline-flex items-center gap-2 h-10 ps-2 pe-3.5 rounded-full border text-[13px] font-medium transition-colors',
                 active ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-line bg-surface text-slate-700 hover:border-line-strong'
               )}
             >

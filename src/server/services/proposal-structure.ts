@@ -2,18 +2,20 @@ import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { recordAuditEvent } from './audit';
 import { snapshotBidAndInvalidateApprovals } from './versioning';
-import { loadCurrentConfiguration } from './project-configuration';
 import { extractPendingConfirmations } from '@/lib/confirmations';
-import { proposalStructure, structureForJurisdictions, type DocumentKind, type StructureEntry, type StructureKey } from '@/lib/proposal-templates/structures';
+import { proposalStructure, structureOfBid, type DocumentKind, type StructureEntry, type StructureKey } from '@/lib/proposal-templates/structures';
 import { buildRequirementResponses, type SixStepRequirement } from '@/lib/proposal-templates/six-step';
 
 export interface StructureView {
   structure: StructureKey;
-  /** Picked from the project setup's jurisdiction, or null when a person must choose. */
-  suggested: StructureKey | null;
+  /** Picked from the customer and the sections the bid already has. */
+  suggested: StructureKey;
   documentType: DocumentKind;
   language: 'en' | 'ar' | 'bilingual';
   entries: Array<StructureEntry & { present: boolean }>;
+  /** Sections of the bid that are not in this format: empty ones, and ones with text or a tender lock. */
+  extraEmpty: number;
+  extraWritten: number;
 }
 
 export async function documentLanguage(db: DatabaseAdapter, tenantId: string, bidId: string, kind: DocumentKind): Promise<'en' | 'ar' | 'bilingual'> {
@@ -25,24 +27,31 @@ export async function documentLanguage(db: DatabaseAdapter, tenantId: string, bi
   return v === 'ar' || v === 'bilingual' ? v : 'en';
 }
 
+const isSet = (v: unknown) => v === true || v === 1 || v === '1' || v === 't';
+
 async function existingKeys(db: DatabaseAdapter, tenantId: string, bidId: string, kind: DocumentKind) {
-  return db.query<{ id: string; section_key: string; sort_order: number }>(
-    `SELECT id, section_key, sort_order FROM draft_sections WHERE tenant_id = ? AND bid_id = ? AND document_type = ?`,
+  return db.query<{ id: string; section_key: string; sort_order: number; current_version_id: string | null; is_locked: unknown }>(
+    `SELECT id, section_key, sort_order, current_version_id, is_locked FROM draft_sections WHERE tenant_id = ? AND bid_id = ? AND document_type = ?`,
     [tenantId, bidId, kind]
   );
 }
 
 export async function loadStructureView(db: DatabaseAdapter, tenantId: string, bidId: string, kind: DocumentKind, chosen?: StructureKey): Promise<StructureView> {
-  const { configuration } = await loadCurrentConfiguration(db, tenantId, bidId);
-  const suggested = configuration.jurisdictions.state === 'set' ? structureForJurisdictions(configuration.jurisdictions.values) : null;
-  const structure = chosen ?? suggested ?? 'saudi';
-  const keys = new Set((await existingKeys(db, tenantId, bidId, kind)).map((r) => r.section_key));
+  const bid = await db.queryOne<{ customer_name: string }>(`SELECT customer_name FROM bids WHERE id = ? AND tenant_id = ?`, [bidId, tenantId]);
+  const allKeys = await db.query<{ section_key: string }>(`SELECT section_key FROM draft_sections WHERE tenant_id = ? AND bid_id = ?`, [tenantId, bidId]);
+  const suggested = structureOfBid(bid?.customer_name, allKeys.map((r) => r.section_key));
+  const structure = chosen ?? suggested;
+  const rows = await existingKeys(db, tenantId, bidId, kind);
+  const keys = new Set(rows.map((r) => r.section_key));
+  const inFormat = new Set(proposalStructure(structure, kind).map((e) => e.key));
   return {
     structure,
     suggested,
     documentType: kind,
     language: await documentLanguage(db, tenantId, bidId, kind),
     entries: proposalStructure(structure, kind).map((e) => ({ ...e, present: e.level === 'generated' || keys.has(e.key) })),
+    extraEmpty: rows.filter((r) => !inFormat.has(r.section_key) && !r.current_version_id && !isSet(r.is_locked)).length,
+    extraWritten: rows.filter((r) => !inFormat.has(r.section_key) && (r.current_version_id || isSet(r.is_locked))).length,
   };
 }
 
@@ -98,6 +107,76 @@ export async function addStructureSections(params: {
       await snapshotBidAndInvalidateApprovals({ db: tx, tenantId, bidId, documentType: kind, actorId, summaryNote: `Added ${added.length} ${structure} ${kind} section(s)` });
     }
     return { ok: true as const, added };
+  }, tenantId);
+}
+
+/**
+ * Makes one document follow a format: adds its missing required sections, puts the format's sections in
+ * order under their official headings, and removes sections that are not in the format when they are
+ * empty. A section with written text, or one locked by the tender, always stays, after the format's own.
+ */
+export async function applyStructure(params: {
+  db: DatabaseAdapter;
+  tenantId: string;
+  bidId: string;
+  actorId: string;
+  kind: DocumentKind;
+  structure: StructureKey;
+}): Promise<{ added: number; removed: number; kept: number }> {
+  const { db, tenantId, bidId, actorId, kind, structure } = params;
+  const entries = proposalStructure(structure, kind).filter((e) => e.level !== 'generated');
+  const language = await documentLanguage(db, tenantId, bidId, kind);
+  const now = new Date().toISOString();
+  return db.transaction(async (tx) => {
+    const existing = await existingKeys(tx, tenantId, bidId, kind);
+    const byKey = new Map(existing.map((r) => [r.section_key, r]));
+    const inFormat = new Set(entries.map((e) => e.key));
+    let order = 0;
+    let added = 0;
+    let removed = 0;
+    let kept = 0;
+    for (const e of entries) {
+      const row = byKey.get(e.key);
+      if (!row && e.level !== 'required') continue;
+      order += 1;
+      const title = language === 'ar' ? e.titleAr : e.titleEn;
+      if (row) {
+        await tx.execute(`UPDATE draft_sections SET title = ?, title_ar = ?, section_number = ?, sort_order = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`, [title, e.titleAr, `${order}.`, order, now, row.id, tenantId]);
+        // An unwritten section takes the document's language; written text keeps its own direction.
+        if (!row.current_version_id) {
+          await tx.execute(`UPDATE draft_sections SET rtl_direction = ? WHERE id = ? AND tenant_id = ?`, [language === 'ar' ? 'rtl' : 'ltr', row.id, tenantId]);
+        }
+      } else {
+        added += 1;
+        await tx.execute(
+          `INSERT INTO draft_sections
+           (id, tenant_id, bid_id, document_type, section_key, title, title_ar, description, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, NULL, ?, ?, ?, ?)`,
+          [randomId('sec'), tenantId, bidId, kind, e.key, title, e.titleAr, `${order}.`, order, 1, 0, language === 'ar' ? 'rtl' : 'ltr', now]
+        );
+      }
+    }
+    for (const row of existing) {
+      if (inFormat.has(row.section_key)) continue;
+      if (!row.current_version_id && !isSet(row.is_locked)) {
+        removed += 1;
+        await tx.execute(`DELETE FROM draft_sections WHERE id = ? AND tenant_id = ? AND current_version_id IS NULL`, [row.id, tenantId]);
+        continue;
+      }
+      kept += 1;
+      order += 1;
+      await tx.execute(`UPDATE draft_sections SET section_number = ?, sort_order = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`, [`${order}.`, order, now, row.id, tenantId]);
+    }
+    await recordAuditEvent(tx, {
+      tenantId,
+      actorId,
+      eventType: 'section.structure_applied',
+      resourceType: 'bid',
+      resourceId: bidId,
+      metadata: { documentType: kind, structure, added, removed, kept },
+    });
+    await snapshotBidAndInvalidateApprovals({ db: tx, tenantId, bidId, documentType: kind, actorId, summaryNote: `Applied the ${structure} format to the ${kind} document` });
+    return { added, removed, kept };
   }, tenantId);
 }
 
@@ -186,7 +265,7 @@ export async function writeRequirementResponses(params: {
 }
 
 async function addStructureSectionsInTx(tx: DatabaseAdapter, tenantId: string, bidId: string, language: 'en' | 'ar' | 'bilingual', now: string): Promise<string> {
-  const e = proposalStructure('saudi', 'technical').find((x) => x.key === 'requirement_responses')!;
+  const e = proposalStructure('government', 'technical').find((x) => x.key === 'requirement_responses')!;
   const max = await tx.queryOne<{ m: number | null }>(
     `SELECT MAX(sort_order) AS m FROM draft_sections WHERE tenant_id = ? AND bid_id = ? AND document_type = 'technical'`,
     [tenantId, bidId]

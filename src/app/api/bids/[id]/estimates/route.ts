@@ -178,8 +178,6 @@ export async function POST(
       resourceId: estimateId,
       metadata: {
         bidId,
-        totalPrice: computed.totalPrice,
-        grossMarginPct: computed.grossMarginPct,
         belowFloor: computed.belowFloor,
         rateCardVersionId: rateVersion?.id ?? null,
         manualCostLineCount,
@@ -192,7 +190,8 @@ export async function POST(
       bidId,
       documentType: 'commercial',
       actorId: auth.session.userId,
-      summaryNote: `Commercial estimate updated (Total ${bid.currency} ${computed.totalPrice}, Margin ${computed.grossMarginPct}%)`,
+      // No figures here: this note is shown to every role and printed in the client's revision history.
+      summaryNote: 'Commercial estimate updated',
     });
   }, auth.session.tenantId);
 

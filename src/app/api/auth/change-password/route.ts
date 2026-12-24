@@ -61,7 +61,8 @@ export async function POST(request: NextRequest) {
   const nextSessionVersion = Number(user.session_version) + 1;
   await root.execute(
     `UPDATE users
-     SET password_hash = ?, must_change_password = FALSE, password_changed_at = ?, session_version = ?
+     SET password_hash = ?, must_change_password = FALSE, password_changed_at = ?, session_version = ?,
+         mfa_pending_secret_enc = NULL
      WHERE id = ?`,
     [hashPassword(parsed.data.newPassword), now, nextSessionVersion, user.id]
   );

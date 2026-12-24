@@ -130,7 +130,7 @@ export function SettingsPanel({
         <Alert tone="warning">{tr('Settings for this workspace have not been initialised. Contact your administrator.')}</Alert>
       ) : (
         <>
-          <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 rounded-lg bg-slate-50 border border-line p-4 text-[13px]">
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 rounded-lg bg-slate-50 border border-line p-4 text-[13px]">
             <div>
               <dt className="text-slate-500">{tr('Drafting engine')}</dt>
               <dd className="font-medium text-slate-900">{providerLabel(provider.provider_type)}</dd>
@@ -153,7 +153,7 @@ export function SettingsPanel({
             </div>
           </dl>
 
-          <div className="grid md:grid-cols-[14rem_minmax(0,1fr)] gap-x-8 gap-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-[14rem_minmax(0,1fr)] gap-x-8 gap-y-5">
             <TextField
               label={tr('Gross margin floor %')}
               inputMode="decimal"
@@ -322,7 +322,7 @@ export function PrivacyRegisterPanel({
         description={tr('A register of data subject requests and incidents. Logging a record only tracks it. Fulfilling an export or deletion request acts on the workspace account named in the request; personal data inside uploaded documents is handled by removing those files.')}
       />
 
-      <form onSubmit={submit} noValidate className="grid sm:grid-cols-[16rem_minmax(0,1fr)_auto] gap-3 items-start">
+      <form onSubmit={submit} noValidate className="grid grid-cols-1 sm:grid-cols-[16rem_minmax(0,1fr)_auto] gap-3 items-start">
         <SelectField label={tr('Record type')} value={type} onChange={(e) => setType(e.target.value as DsrType)}>
           <option value="dsr_export">{tr(RECORD_LABEL.dsr_export)}</option>
           <option value="dsr_delete">{tr(RECORD_LABEL.dsr_delete)}</option>

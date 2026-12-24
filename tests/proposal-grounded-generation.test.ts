@@ -18,6 +18,8 @@ describe('Phase 3 — Grounded Content Generation, Evidence Placeholders & Two-E
   });
 
   it('inserts [REQUIRED – COMPANY TO PROVIDE VERIFIED EVIDENCE] when evidence-specific TOC sections lack approved assets', async () => {
+    // The section library is used outside Saudi Arabia, where bids follow the government or Aramco format.
+    await ctx.db.execute(`UPDATE bids SET jurisdiction = 'UAE' WHERE id = 'bid_demo_riyadh_01'`);
     // Generate Manpower TOC (includes saudization_nitaqat & key_personnel_cvs, which have no matching demo assets)
     const genRes = await postToc(
       buildAuthedRequest({

@@ -84,6 +84,15 @@ export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
+  const statusLabel = (st: string) =>
+    st === 'applicable'
+      ? tr('Applicable')
+      : st === 'conditional'
+        ? tr('Conditional')
+        : st === 'not_applicable'
+          ? tr('Not Applicable')
+          : tr('Requires Authorized Review');
+
   return (
     <div className="space-y-6">
       {disclaimer && <Alert tone="warning">{disclaimer}</Alert>}
@@ -136,7 +145,22 @@ export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
           </form>
         )}
 
-        <div className="overflow-x-auto border border-line rounded-lg">
+        <ul className="sm:hidden mt-4 divide-y divide-line rounded-lg border border-line">
+          {standards.map((s, idx) => {
+            const st = s.applicabilityStatus ?? s.applicability_status ?? 'requires_authorized_review';
+            return (
+              <li key={`${s.standardCode ?? s.standard_code ?? idx}`} className="space-y-1.5 p-3">
+                <p className="text-sm font-medium text-slate-900">{s.title}</p>
+                <p className="text-xs text-slate-500">
+                  <span className="font-mono">{s.standardCode ?? s.standard_code}</span> · {s.jurisdiction}
+                </p>
+                <Badge tone={st === 'applicable' ? 'success' : st === 'requires_authorized_review' ? 'warning' : 'neutral'}>{statusLabel(st)}</Badge>
+                {(s.evidenceNotes ?? s.evidence_notes) && <p className="text-xs text-slate-600">{s.evidenceNotes ?? s.evidence_notes}</p>}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="max-sm:hidden overflow-x-auto border border-line rounded-lg">
           <table className="w-full text-xs border-collapse">
             <thead className="bg-slate-50 border-b border-line text-slate-600">
               <tr>
@@ -157,7 +181,7 @@ export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
                     <td className="py-2 px-3">{s.jurisdiction}</td>
                     <td className="py-2 px-3">
                       <Badge tone={st === 'applicable' ? 'success' : st === 'requires_authorized_review' ? 'warning' : 'neutral'}>
-                        {st.replace(/_/g, ' ')}
+                        {statusLabel(st)}
                       </Badge>
                     </td>
                     <td className="py-2 px-3 text-slate-600">{s.evidenceNotes ?? s.evidence_notes}</td>
@@ -174,7 +198,7 @@ export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
           title={tr('Configurable Industry Packs')}
           description={tr('Shared platform packs for IT/SI, EPC & Construction, Consulting, and Facilities Management.')}
         />
-        <div className="grid sm:grid-cols-2 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           {packs.map((p, idx) => (
             <div key={p.packKey ?? p.pack_key ?? idx} className="rounded-lg border border-line p-3">
               <p className="font-semibold text-slate-900">{p.name}</p>

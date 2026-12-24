@@ -64,7 +64,8 @@ Admin → requests register.
 
 - Log an export request, an erasure request or an incident.
 - **Fulfil** an export request to download the account holder's data; fulfil an erasure request to
-  anonymise the account. Both apply to people with a user account in your workspace.
+  anonymise the account. Both apply to people with a user account in your workspace. An account that
+  also belongs to another workspace is not erased; ask your operator.
 - Personal data inside uploaded documents is not searchable per person: delete or replace the file and
   note it on the request.
 - Verify the requester's identity before acting.

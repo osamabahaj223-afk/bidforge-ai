@@ -117,7 +117,7 @@ function KeyForm({
   return (
     <form onSubmit={(e) => void save(e)} className="space-y-4 rounded-lg border border-line p-3 sm:p-4" autoComplete="off" noValidate>
       <p className="text-sm font-semibold text-slate-900">{editing ? tr('Change the key “{0}”', editing.name) : tr('Add a key')}</p>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <TextField
           label={tr('Name')}
           value={name}
@@ -464,7 +464,7 @@ export function AssignmentCard({ isAdmin, state, onChange }: { isAdmin: boolean;
         <p className="text-sm text-slate-600">{tr('Add a key above first. Until then the agents use the built-in rules.')}</p>
       ) : isAdmin ? (
         <form onSubmit={(e) => void save(e)} className="space-y-4" noValidate>
-          <div role="radiogroup" aria-label={tr('How the agents use keys')} className="grid gap-2 sm:grid-cols-2">
+          <div role="radiogroup" aria-label={tr('How the agents use keys')} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {modes.map((m) => (
               <button
                 key={m.id}
@@ -501,7 +501,7 @@ export function AssignmentCard({ isAdmin, state, onChange }: { isAdmin: boolean;
           </SelectField>
 
           {mode === 'per_agent' && (
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               {AI_AGENT_KEYS.map((a) => (
                 <SelectField key={a} label={tr('Key for the {0}', tr(PIPELINE_AGENTS[a].titleEn))} value={agents[a]} onChange={(e) => setAgents((prev) => ({ ...prev, [a]: e.target.value }))}>
                   <option value={AGENT_CHOICE_MAIN}>{mainKey ? tr('Same as the main key ({0})', mainKey.name) : tr('Same as the main key')}</option>
@@ -544,7 +544,7 @@ export function AgentModelsList({ agents }: { agents: AgentModelInfo[] }) {
       <h3 id="agent-models-now" className="text-sm font-semibold text-slate-900">
         {tr('Model each agent uses now')}
       </h3>
-      <ul className="grid gap-2 md:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-2 md:grid-cols-3">
         {AI_AGENT_KEYS.map((a) => {
           const info = agents.find((i) => i.agent === a);
           return (

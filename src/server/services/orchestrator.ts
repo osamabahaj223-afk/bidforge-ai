@@ -8,6 +8,9 @@ import { scanAndFrameUntrustedText } from '../security/injection';
 import { recordAuditEvent } from './audit';
 import { enforceGrounding, extractCitations } from './grounding';
 import { findMasterSection } from '@/lib/proposal-templates/master-library';
+import { buildForm, buildOpenSection, formPoints, formTakesNarrative, hasForm } from '@/lib/bid-forms/forms';
+import { draftNote } from '@/lib/bid-forms/draft-notes';
+import { loadFormContext } from './bid-form-context';
 import { callChatCompletion, normalizeProviderType, resolveLlmTarget } from './llm';
 import { loadWorkspaceKey } from './ai-credentials';
 import { riyadhDate } from './saudi-submission';
@@ -463,6 +466,8 @@ function buildTechnicalDraftPrompt(input: {
   language: 'ar' | 'en';
   requirements: Array<{ code: string; framedText: string; status: string; framedResponse: string | null }>;
   evidence: Array<{ assetId: string; title: string; framedContent: string }>;
+  /** What the tender form of this section asks for. */
+  formPoints: string[];
 }): string {
   return [
     `SECTION TO DRAFT: ${input.sectionTitle}`,
@@ -470,6 +475,9 @@ function buildTechnicalDraftPrompt(input: {
     `CUSTOMER: ${input.customerName}`,
     `WRITE IN: ${input.language === 'ar' ? 'Arabic (formal, right-to-left)' : 'English'}`,
     '',
+    ...(input.formPoints.length > 0
+      ? ['THE TENDER FORM ASKS FOR THESE POINTS (cover them in prose; the form tables follow your text, so do not write them):', ...input.formPoints.map((p) => `- ${p}`), '']
+      : []),
     'REQUIREMENTS MAPPED TO THIS SECTION:',
     ...(input.requirements.length > 0
       ? input.requirements.map((r) =>
@@ -489,6 +497,8 @@ function buildTechnicalDraftPrompt(input: {
       : ['(no approved evidence matched; mark every substantive statement [NEEDS CONFIRMATION])']),
   ].join('\n');
 }
+
+const LISTS_ALL_REQUIREMENTS = new Set(['executive_summary', 'arabic_summary', 'technical_compliance', 'compliance_matrix', 'requirement_responses']);
 
 export async function runScopedDraftSectionStage(params: {
   db: DatabaseAdapter;
@@ -532,6 +542,9 @@ export async function runScopedDraftSectionStage(params: {
     template_id: string | null;
     technical_template_id: string | null;
     commercial_template_id: string | null;
+    reference_number: string | null;
+    contract_duration: string | null;
+    company_profile_id: string | null;
   }>(`SELECT * FROM bids WHERE id = ? AND tenant_id = ?`, [bidId, tenantId]);
   if (!bid) throw new Error('Bid not found in tenant');
 
@@ -622,24 +635,6 @@ export async function runScopedDraftSectionStage(params: {
     [tenantId, bidId]
   );
 
-  const estimateRow =
-    docType === 'commercial' || allowPricingInTechnical
-      ? await db.queryOne<{
-          subtotal: string;
-          discount_total: string;
-          tax_amount: string;
-          total_price: string;
-          assumptions: string;
-          exclusions: string;
-          line_items_json: string;
-        }>(
-          `SELECT subtotal, discount_total, tax_amount, total_price, assumptions, exclusions, line_items_json
-           FROM estimates WHERE tenant_id = ? AND bid_id = ? ORDER BY updated_at DESC LIMIT 1`,
-          [tenantId, bidId]
-        )
-      : null;
-
-  // Scan CRM notes and requirements for injection attempts
   const crmScan = scanAndFrameUntrustedText(bid.crm_notes || '', 'CRM_NOTES');
   const injectionFlags = [...crmScan.matches];
   for (const r of reqs) {
@@ -707,7 +702,12 @@ export async function runScopedDraftSectionStage(params: {
   let modelUsed: string | null = null;
   const target = resolveLlmTarget(policy);
 
-  if (docType === 'technical' && target.kind !== 'none') {
+  // Sections that follow a government or Aramco form keep that form's fields and columns. A model may
+  // write the narrative above them, only in forms that ask for one.
+  const isForm = hasForm(sectionKey);
+  const lang: 'en' | 'ar' = section.rtl_direction === 'rtl' ? 'ar' : 'en';
+
+  if (docType === 'technical' && target.kind !== 'none' && (!isForm || formTakesNarrative(sectionKey))) {
     const mappedReqs = reqs
       .filter((r) => r.mapped_section_key === sectionKey && r.category !== 'Commercial')
       .slice(0, MAX_PROMPT_REQUIREMENTS);
@@ -731,6 +731,7 @@ export async function runScopedDraftSectionStage(params: {
         customerName: scanAndFrameUntrustedText(bid.customer_name, 'CUSTOMER_NAME').sanitizedText,
         sectionTitle: section.title.replace(/[<>]/g, ''),
         language: section.rtl_direction === 'rtl' ? 'ar' : 'en',
+        formPoints: isForm ? formPoints(sectionKey, lang) : [],
         requirements: promptReqs,
         evidence: knowledge.slice(0, 5).map((k) => ({
           assetId: k.assetId,
@@ -771,277 +772,154 @@ export async function runScopedDraftSectionStage(params: {
 
   const isDemoOutput = draftContent === null;
 
+  if (isForm || docType === 'commercial') {
+    const formCtx = await loadFormContext({
+      db,
+      tenantId,
+      bidId,
+      bid,
+      documentType: docType,
+      sectionKey,
+      lang,
+      includePrices: docType === 'commercial' || allowPricingInTechnical,
+      requirements: reqs,
+      knowledge,
+    });
+    if (draftContent !== null) {
+      // The model has already answered the requirements and used the evidence in its own text.
+      draftContent = `${draftContent}\n\n${buildForm(sectionKey, { ...formCtx, requirements: [], evidence: [] }) ?? ''}`.trim();
+    } else {
+      draftContent = [
+        ...(docType === 'commercial'
+          ? [draftNote(lang, 'Prices are calculated by the app from the saved estimate. Finance must review them before approval.', 'يحسب التطبيق الأسعار من التسعير المحفوظ، وتراجعها الإدارة المالية قبل الاعتماد.'), '']
+          : []),
+        buildForm(sectionKey, formCtx) ?? buildOpenSection(formCtx),
+        ...(allowTechnicalInCommercial && docType === 'commercial' && knowledge.length > 0
+          ? ['', `### ${lang === 'ar' ? 'أساس التنفيذ' : 'Delivery basis'}`, ...knowledge.slice(0, 2).map((a) => `- **${a.title}** [${a.assetId}]: ${a.content}`)]
+          : []),
+      ].join('\n');
+    }
+  }
+
   if (draftContent === null) {
     const formattedDate = bid.deadline.slice(0, 10);
+    // Strictly Technical Proposal domain requirements (exclude pricing unless selected template requires it)
+    const techReqs = reqs.filter((r) => {
+      if (r.category === 'Commercial' && r.mapped_section_key !== sectionKey && !allowPricingInTechnical) {
+        return false;
+      }
+      if (r.mapped_section_key === sectionKey) return true;
+      if (sectionKey === 'technical_architecture') return r.category === 'Technical' || r.category === 'Security';
+      if (sectionKey === 'delivery_methodology') return r.category === 'Delivery';
+      if (sectionKey === 'technical_assumptions_risks') return r.category === 'Compliance' || r.category === 'Technical';
+      // Only the overview sections list every requirement; elsewhere the same table would repeat.
+      return LISTS_ALL_REQUIREMENTS.has(sectionKey) && (r.category !== 'Commercial' || allowPricingInTechnical);
+    });
 
-    if (docType === 'commercial') {
-      // Strictly Commercial Proposal domain requirements
-      const commReqs = reqs.filter((r) => {
-        if (r.mapped_section_key === sectionKey && (r.mapped_document_type === 'commercial' || r.mapped_document_type === 'both')) {
-          return true;
-        }
-        return r.category === 'Commercial' || r.mapped_document_type === 'commercial';
-      });
-      const chosenCommReqs = commReqs.slice(0, 6);
-      const parsedLines: Array<{
-        roleName: string;
-        quantity: string;
-        unit: string;
-        unitSellRate: string;
-        netSell: string;
-      }> = estimateRow
-        ? typeof estimateRow.line_items_json === 'string'
-          ? JSON.parse(estimateRow.line_items_json)
-          : estimateRow.line_items_json
+    const chosenReqs = techReqs;
+
+    const masterDef = findMasterSection(sectionKey);
+    const evidenceNeeded = section.evidence_required || masterDef?.evidenceRequired || '';
+    const evidenceSpecificKeys = new Set([
+      'saudization_nitaqat',
+      'local_content',
+      'key_personnel_cvs',
+      'licenses_certifications',
+      'qms_system',
+      'hse_system',
+      'partners_oem',
+      'case_studies',
+      'client_references',
+      'saudi_presence',
+    ]);
+    const isEvidenceSpecific = evidenceSpecificKeys.has(sectionKey) || sectionKey.startsWith('app_');
+    const matchedAssets =
+      masterDef && masterDef.matchKeywords.length > 0
+        ? knowledge.filter((a) => {
+            const hay = `${a.title} ${a.content}`.toLowerCase();
+            return masterDef.matchKeywords.some((kw) => hay.includes(kw.toLowerCase()));
+          })
         : [];
-      const isRtl = section.rtl_direction === 'rtl';
+    const chosenAssets = (
+      matchedAssets.length > 0 ? matchedAssets : isEvidenceSpecific ? [] : knowledge
+    ).slice(0, 3);
 
-      if (isRtl) {
-        draftContent = [
-          `> تنويه (العرض المالي التجريبي): مسودة مالية أولية تعتمد على حسابات الخادم الحتمية — تخضع لاعتماد المالية والمراجعة قبل التصدير النهائي.`,
-          ``,
-          `يوضح هذا العرض المالي التفاصيل التجارية للتسعير بالعملة (${bid.currency}) لمشروع **${bid.title}** لصالح **${bid.customer_name}** (مرجع الفرصة: ${bid.opportunity_code}، تاريخ التقديم: ${formattedDate}).`,
-          ``,
-          `### ملخص التسعير والضرائب`,
-          ...(estimateRow
-            ? [
-                `| البند المالي | القيمة (${bid.currency}) |`,
-                `|---|---|`,
-                `| المجموع الفرعي | ${estimateRow.subtotal} ${bid.currency} |`,
-                `| الخصومات | ${estimateRow.discount_total} ${bid.currency} |`,
-                `| الضرائب / ضريبة القيمة المضافة المقدرة (خاضعة لمراجعة المالية) | ${estimateRow.tax_amount} ${bid.currency} |`,
-                `| الإجمالي المقترح | ${estimateRow.total_price} ${bid.currency} |`,
-              ]
-            : [`- [NEEDS CONFIRMATION] لم يتم حفظ التسعير المالي في حاسبة SAR بعد.`]),
-          ``,
-          `### شروط الدفع وصلاحية العرض`,
-          `- فترة صلاحية العرض المالي: 60 يوماً تقويمياً من تاريخ التقديم (خاضعة لتأكيد المراجع التجاري) [NEEDS CONFIRMATION].`,
-          `- دفعات الإنجاز: 20% عند الترسية، 40% عند تسليم المرحلة الرئيسية، 40% عند القبول النهائي [NEEDS CONFIRMATION].`,
-          ``,
-          `### الافتراضات والاستثناءات التجارية`,
-          `- **الافتراضات:** ${estimateRow?.assumptions || '[NEEDS CONFIRMATION] تأكيد جدول الترسية وشروط الدفع.'}`,
-          `- **الاستثناءات:** ${estimateRow?.exclusions || '[NEEDS CONFIRMATION] استثناء التراخيص الخارجية والرسوم الحكومية غير المنصوص عليها.'}`,
-          ...(chosenCommReqs.length > 0
-            ? [
-                ``,
-                `### ربط المتطلبات التجارية في مصفوفة المتطلبات`,
-                ...chosenCommReqs.map(
-                  (r) => `- **${r.stable_code}** [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}]: ${r.text}`
-                ),
-              ]
-            : []),
-        ].join('\n');
-      } else if (sectionKey.includes('rate_breakdown')) {
-        draftContent = [
-          `> Demo Commercial Governance Notice: Monetary values below reflect server-computed deterministic calculations from approved rate cards. Finance verification is required.`,
-          ``,
-          `Rate Card Breakdown & Tax Schedule for **${bid.title}** (${bid.opportunity_code}) quoted in **${bid.currency}**.`,
-          ``,
-          `### Approved Rate Card & Effort Breakdown`,
-          ...(parsedLines.length > 0
-            ? [
-                `| Role / Deliverable | Quantity | Unit | Unit Rate (${bid.currency}) | Net Sell (${bid.currency}) |`,
-                `|---|---|---|---|---|`,
-                ...parsedLines.map(
-                  (li) => `| ${li.roleName.replace(/\|/g, '/')} | ${li.quantity} | ${li.unit} | ${li.unitSellRate} | ${li.netSell} |`
-                ),
-              ]
-            : [`- [NEEDS CONFIRMATION] Save rate-card line items in the SAR Estimator to populate this breakdown.`]),
-          ``,
-          `### Tax & Regulatory Schedule`,
-          `- **Configured Tax / VAT Amount:** ${estimateRow ? `${estimateRow.tax_amount} ${bid.currency}` : '[NEEDS CONFIRMATION] Pending estimate'} (Requires Finance Confirmation).`,
-          `- Tax applicability, withholding obligations, and statutory invoicing structure remain **Requires Authorized Review** prior to submission.`,
-        ].join('\n');
-      } else if (sectionKey.includes('payment_milestones')) {
-        draftContent = [
-          `Commercial Payment Milestones & Proposal Validity schedule for **${bid.customer_name}** (**${bid.currency}**).`,
-          ``,
-          `### Milestone Payment Schedule`,
-          `| Milestone | Commercial Billing Trigger | Allocation (%) |`,
-          `|---|---|---|`,
-          `| M1 — Mobilization | Contract signature & purchase order issuance | 20% [NEEDS CONFIRMATION] |`,
-          `| M2 — Core Delivery Acceptance | Formal sign-off on primary deliverables | 50% [NEEDS CONFIRMATION] |`,
-          `| M3 — Final Handover | Final commercial acceptance & closeout certificate | 30% [NEEDS CONFIRMATION] |`,
-          ``,
-          `### Offer Validity & Invoicing Terms`,
-          `- **Validity Period:** 60 calendar days from submission deadline (**${formattedDate}**) [NEEDS CONFIRMATION].`,
-          `- **Invoicing Terms:** Net 30 calendar days from verified tax invoice receipt [NEEDS CONFIRMATION].`,
-        ].join('\n');
-      } else if (sectionKey.includes('assumptions') || sectionKey.includes('terms')) {
-        draftContent = [
-          `Commercial Terms, Assumptions & Exclusions governing the **${bid.currency}** financial offer for **${bid.title}**.`,
-          ``,
-          `### Commercial Assumptions`,
-          `- ${estimateRow?.assumptions || '[NEEDS CONFIRMATION] Standard business-day billing and timely client invoice certification.'}`,
-          ``,
-          `### Commercial Exclusions`,
-          `- ${estimateRow?.exclusions || '[NEEDS CONFIRMATION] Third-party licensing, out-of-city travel expenses, and customer-borne duties.'}`,
-          ``,
-          `### Commercial Requirement Traceability`,
-          ...(chosenCommReqs.length > 0
-            ? chosenCommReqs.map(
-                (r) => `- **${r.stable_code}** [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}] (${r.review_status}): ${r.response_text || r.text}`
-              )
-            : [`- [NEEDS CONFIRMATION] Confirm commercial requirements in the shared Requirement Matrix.`]),
-        ].join('\n');
-      } else {
-        // Default Commercial Summary / Pricing Schedule
-        draftContent = [
-          `> Demo Commercial Governance Notice: Deterministic financial schedule generated from server-side SAR Estimator totals. Human finance review is required.`,
-          ``,
-          `This **Commercial Proposal** sets out the fee summary, applicable taxes, and payment governance for **${bid.title}** (${bid.opportunity_code}) submitted to **${bid.customer_name}** in **${bid.currency}** ahead of **${formattedDate}**.`,
-          ``,
-          `### Commercial Fee Summary`,
-          ...(estimateRow
-            ? [
-                `| Commercial Component | Amount (${bid.currency}) |`,
-                `|---|---|`,
-                `| Professional & Delivery Services Subtotal | ${estimateRow.subtotal} |`,
-                `| Commercial Discounts | -${estimateRow.discount_total} |`,
-                `| Configured Tax / VAT (Requires Finance Confirmation) | ${estimateRow.tax_amount} |`,
-                `| Total Proposed Commercial Price | ${estimateRow.total_price} |`,
-              ]
-            : [`- [NEEDS CONFIRMATION] No commercial estimate is saved yet. Complete pricing in Tab 4 (SAR Estimator).`]),
-          ``,
-          `### Commercial Requirement Alignment`,
-          ...(chosenCommReqs.length > 0
-            ? [
-                `| Code | Commercial Requirement | Status | Commercial Position |`,
-                `|---|---|---|---|`,
-                ...chosenCommReqs.map(
-                  (r) =>
-                    `| ${r.stable_code} | ${r.text.replace(/\|/g, '/')} [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}] | ${r.review_status} | ${(r.response_text || '[NEEDS CONFIRMATION] Confirm commercial compliance.').replace(/\|/g, '/')} |`
-                ),
-              ]
-            : [`- [NEEDS CONFIRMATION] Map commercial tender clauses in the shared Requirement Matrix.`]),
-          ...(allowTechnicalInCommercial && knowledge.length > 0
-            ? [
-                ``,
-                `### Referenced Delivery Basis (Required by Selected Template)`,
-                ...knowledge.slice(0, 2).map((a) => `- **${a.title}** [${a.assetId}]: ${a.content}`),
-              ]
-            : []),
-        ].join('\n');
-      }
+    if (section.rtl_direction === 'rtl' || sectionKey === 'arabic_summary') {
+      draftContent = [
+        draftNote('ar', '', 'مسودة فنية أولية دون أسعار، تخضع للمراجعة اللغوية والفنية قبل الاعتماد.'),
+        ``,
+        `يتقدم فريقنا بهذا العرض الفني المنظم لمشروع **${bid.title}** لصالح **${bid.customer_name}** (مرجع الفرصة: ${bid.opportunity_code}، موعد التسليم: ${formattedDate}).`,
+        ``,
+        `### مصفوفة المتطلبات الفنية المرتبطة بهذا القسم`,
+        ...(chosenReqs.length > 0
+          ? [
+              `| الرمز | المتطلب الفني | ملخص الاستجابة الفنية |`,
+              `|---|---|---|`,
+              ...chosenReqs.map(
+                (r) =>
+                  `| ${r.stable_code} | ${r.text.replace(/\|/g, '/')} [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}] | ${(r.response_text || '[NEEDS CONFIRMATION]').replace(/\|/g, '/')} |`
+              ),
+            ]
+          : [`- [NEEDS CONFIRMATION] لم يتم ربط متطلبات فنية بهذا القسم بعد.`]),
+        ``,
+        `### الأدلة الفنية المعتمدة من مكتبة المعرفة`,
+        ...(chosenAssets.length > 0
+          ? chosenAssets.map((a) => `- **${a.title}** [${a.assetId}]: ${a.content}`)
+          : [`- [NEEDS CONFIRMATION] لا توجد أصول معرفة فنية مطابقة؛ يرجى إضافة أدلة موثقة قبل الاعتماد.`]),
+        ``,
+        `تُقدم جميع الأسعار في العرض المالي المنفصل.`,
+      ].join('\n');
     } else {
-      // Strictly Technical Proposal domain requirements (exclude pricing unless selected template requires it)
-      const techReqs = reqs.filter((r) => {
-        if (r.category === 'Commercial' && r.mapped_section_key !== sectionKey && !allowPricingInTechnical) {
-          return false;
-        }
-        if (r.mapped_section_key === sectionKey) return true;
-        if (sectionKey === 'technical_architecture') return r.category === 'Technical' || r.category === 'Security';
-        if (sectionKey === 'delivery_methodology') return r.category === 'Delivery';
-        if (sectionKey === 'technical_assumptions_risks') return r.category === 'Compliance' || r.category === 'Technical';
-        return r.category !== 'Commercial' || allowPricingInTechnical;
-      });
+      const domainHeading = sectionKey.includes('delivery')
+        ? 'Delivery Plan, Methodology & Governance Team'
+        : sectionKey.includes('assumption') || sectionKey.includes('risk')
+          ? 'Technical Assumptions, Risk Register & Compliance Controls'
+          : sectionKey.includes('architecture')
+            ? 'Solution Architecture & Security Design'
+            : 'Executive Scope & Technical Approach';
 
-      const fallbackTechReqs = reqs.filter((r) => r.category !== 'Commercial' || allowPricingInTechnical);
-      const chosenReqs = (techReqs.length > 0 ? techReqs : fallbackTechReqs).slice(0, 6);
-
-      const masterDef = findMasterSection(sectionKey);
-      const evidenceNeeded = section.evidence_required || masterDef?.evidenceRequired || '';
-      const evidenceSpecificKeys = new Set([
-        'saudization_nitaqat',
-        'local_content',
-        'key_personnel_cvs',
-        'licenses_certifications',
-        'qms_system',
-        'hse_system',
-        'partners_oem',
-        'case_studies',
-        'client_references',
-        'saudi_presence',
-      ]);
-      const isEvidenceSpecific = evidenceSpecificKeys.has(sectionKey) || sectionKey.startsWith('app_');
-      const matchedAssets =
-        masterDef && masterDef.matchKeywords.length > 0
-          ? knowledge.filter((a) => {
-              const hay = `${a.title} ${a.content}`.toLowerCase();
-              return masterDef.matchKeywords.some((kw) => hay.includes(kw.toLowerCase()));
-            })
-          : [];
-      const chosenAssets = (
-        matchedAssets.length > 0 ? matchedAssets : isEvidenceSpecific ? [] : knowledge
-      ).slice(0, 3);
-
-      if (section.rtl_direction === 'rtl' || sectionKey === 'arabic_summary') {
-        draftContent = [
-          `> تنويه (العرض الفني التجريبي): مسودة فنية أولية غير شاملة للتسعير المالي — تخضع للمراجعة اللغوية والفنية قبل الاعتماد.`,
-          ``,
-          `يتقدم فريقنا بهذا العرض الفني المنظم لمشروع **${bid.title}** لصالح **${bid.customer_name}** (مرجع الفرصة: ${bid.opportunity_code}، موعد التسليم: ${formattedDate}).`,
-          ``,
-          `### مصفوفة المتطلبات الفنية المرتبطة بهذا القسم`,
-          ...(chosenReqs.length > 0
-            ? [
-                `| الرمز | المتطلب الفني | حالة الالتزام | ملخص الاستجابة الفنية |`,
-                `|---|---|---|---|`,
-                ...chosenReqs.map(
-                  (r) =>
-                    `| ${r.stable_code} | ${r.text.replace(/\|/g, '/')} [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}] | ${r.review_status} | ${(r.response_text || '[NEEDS CONFIRMATION]').replace(/\|/g, '/')} |`
-                ),
-              ]
-            : [`- [NEEDS CONFIRMATION] لم يتم ربط متطلبات فنية بهذا القسم بعد.`]),
-          ``,
-          `### الأدلة الفنية المعتمدة من مكتبة المعرفة`,
-          ...(chosenAssets.length > 0
-            ? chosenAssets.map((a) => `- **${a.title}** [${a.assetId}]: ${a.content}`)
-            : [`- [NEEDS CONFIRMATION] لا توجد أصول معرفة فنية مطابقة؛ يرجى إضافة أدلة موثقة قبل الاعتماد.`]),
-          ``,
-          `> ملاحظة حوكمة: يتم تقديم جميع التفاصيل المالية والأسعار ضمن مستند العرض المالي المنفصل.`,
-        ].join('\n');
-      } else {
-        const domainHeading = sectionKey.includes('delivery')
-          ? 'Delivery Plan, Methodology & Governance Team'
-          : sectionKey.includes('assumption') || sectionKey.includes('risk')
-            ? 'Technical Assumptions, Risk Register & Compliance Controls'
-            : sectionKey.includes('architecture')
-              ? 'Solution Architecture & Security Design'
-              : 'Executive Scope & Technical Approach';
-
-        draftContent = [
-          `> Template draft notice: assembled by the deterministic template engine from tenant-approved knowledge assets and the requirement matrix (no pricing included). Human technical review is required.`,
-          ``,
-          `This **Technical Proposal** section addresses **${domainHeading}** for **${bid.title}** (${bid.opportunity_code}) prepared for **${bid.customer_name}** ahead of the **${formattedDate}** submission deadline.`,
-          ``,
-          `### Technical Requirement Traceability`,
-          ...(chosenReqs.length > 0
-            ? [
-                `| Code | Technical / Scope Requirement | Status | Technical Response |`,
-                `|---|---|---|---|`,
-                ...chosenReqs.map(
-                  (r) =>
-                    `| ${r.stable_code} | ${r.text.replace(/\|/g, '/')} [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}] | ${r.review_status} | ${(r.response_text || '[NEEDS CONFIRMATION] Confirm technical approach.').replace(/\|/g, '/')} |`
-                ),
-              ]
-            : [`- [NEEDS CONFIRMATION] No technical requirements are currently mapped to this section.`]),
-          ``,
-          `### Grounded Solution, Methodology & Risk Controls`,
-          ...(chosenAssets.length > 0
-            ? chosenAssets.map(
-                (a) =>
-                  `- **${a.title}** [${a.assetId}]: ${a.content}${
-                    a.conflictWarning ? ` *(${a.conflictWarning})*` : ''
-                  }`
-              )
-            : [
-                `- [REQUIRED – COMPANY TO PROVIDE VERIFIED EVIDENCE] [NEEDS CONFIRMATION] Provide verified evidence for ${
-                  evidenceNeeded || section.title
-                } before final approval.`,
-              ]),
-          ...(sectionKey.includes('assumption') || sectionKey.includes('risk')
-            ? [
-                ``,
-                `### Key Technical Assumptions & Risk Mitigations`,
-                `- **Team & Dependencies:** Proposed team roles, qualifications, and client staging dependencies require confirmation against approved CVs and tender schedule. [NEEDS CONFIRMATION]`,
-                `- **Risk Mitigation:** Early UAT/review checkpoints and formal compliance attestations remain **Requires Authorized Review**. [NEEDS CONFIRMATION]`,
-              ]
-            : []),
-          ``,
-          `### Open Technical Verification Items`,
-          `- [NEEDS CONFIRMATION] Qualified solution architect and delivery lead must verify technical boundaries, team allocation, and security controls prior to Technical Proposal sign-off.`,
-        ].join('\n');
-      }
+      draftContent = [
+        draftNote('en', 'Built from approved knowledge and the requirement list, without prices. A person must review it before approval.', ''),
+        ``,
+        `This **Technical Proposal** section addresses **${domainHeading}** for **${bid.title}** (${bid.opportunity_code}) prepared for **${bid.customer_name}** ahead of the **${formattedDate}** submission deadline.`,
+        ``,
+        `### Technical Requirement Traceability`,
+        ...(chosenReqs.length > 0
+          ? [
+              `| Code | Technical / Scope Requirement | Technical Response |`,
+              `|---|---|---|`,
+              ...chosenReqs.map(
+                (r) =>
+                  `| ${r.stable_code} | ${r.text.replace(/\|/g, '/')} [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}] | ${(r.response_text || '[NEEDS CONFIRMATION] Confirm technical approach.').replace(/\|/g, '/')} |`
+              ),
+            ]
+          : [`- [NEEDS CONFIRMATION] No technical requirements are currently mapped to this section.`]),
+        ``,
+        `### Grounded Solution, Methodology & Risk Controls`,
+        ...(chosenAssets.length > 0
+          ? chosenAssets.map(
+              (a) =>
+                `- **${a.title}** [${a.assetId}]: ${a.content}${
+                  a.conflictWarning ? ` *(${a.conflictWarning})*` : ''
+                }`
+            )
+          : [
+              `- [REQUIRED – COMPANY TO PROVIDE VERIFIED EVIDENCE] [NEEDS CONFIRMATION] Provide verified evidence for ${
+                evidenceNeeded || section.title
+              } before final approval.`,
+            ]),
+        ...(sectionKey.includes('assumption') || sectionKey.includes('risk')
+          ? [
+              ``,
+              `### Key Technical Assumptions & Risk Mitigations`,
+              `- **Team & Dependencies:** Proposed team roles, qualifications, and client staging dependencies require confirmation against approved CVs and tender schedule. [NEEDS CONFIRMATION]`,
+              `- **Risk Mitigation:** Early UAT/review checkpoints and formal compliance attestations remain **Requires Authorized Review**. [NEEDS CONFIRMATION]`,
+            ]
+          : []),
+        ``,
+        `### Open Technical Verification Items`,
+        `- [NEEDS CONFIRMATION] Qualified solution architect and delivery lead must verify technical boundaries, team allocation, and security controls prior to Technical Proposal sign-off.`,
+      ].join('\n');
     }
   }
 

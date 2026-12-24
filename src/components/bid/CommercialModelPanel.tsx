@@ -185,7 +185,7 @@ export function CommercialModelPanel({ bidId, canEdit }: { bidId: string; canEdi
           return (
             <div key={r.id} className="rounded-lg border border-line p-3 space-y-2">
               {editable ? (
-                <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                   {ROLE_FIELDS.map((f) => (
                     <TextField
                       key={f.key}
@@ -249,7 +249,7 @@ export function CommercialModelPanel({ bidId, canEdit }: { bidId: string; canEdi
           </ul>
         )}
         {editable && (
-          <div className="grid gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
             <TextField label={tr('Advance %')} value={model.paymentTerms.advancePct ?? ''} onChange={(e) => setModel({ ...model, paymentTerms: { ...model.paymentTerms, advancePct: e.target.value.trim() || null } })} />
             <TextField label={tr('Retention %')} value={model.paymentTerms.retentionPct ?? ''} onChange={(e) => setModel({ ...model, paymentTerms: { ...model.paymentTerms, retentionPct: e.target.value.trim() || null } })} />
             <TextField
@@ -272,7 +272,7 @@ export function CommercialModelPanel({ bidId, canEdit }: { bidId: string; canEdi
           return (
             <div key={m.id} className="rounded-lg border border-line p-3 space-y-1">
               {editable ? (
-                <div className="grid gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                   <TextField label={tr('Milestone')} value={m.label} onChange={(e) => setMilestone(i, 'label', e.target.value)} />
                   <TextField label="%" value={m.pct} inputMode="decimal" onChange={(e) => setMilestone(i, 'pct', e.target.value)} />
                   <TextField label={tr('When')} value={m.trigger} onChange={(e) => setMilestone(i, 'trigger', e.target.value)} />

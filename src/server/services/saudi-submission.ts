@@ -3,6 +3,7 @@ import { randomId } from '../security/crypto';
 import { bidItemsWithCompanyDocuments, type CompanyProfileRef } from './company-documents';
 import { requirementByKey } from '@/lib/saudi-tender/catalogue';
 import { gulfDocumentByKey } from '@/lib/gulf-tender/countries';
+import { structureForCustomer } from '@/lib/proposal-templates/structures';
 import { suggestRegime } from '@/lib/saudi-tender/dates';
 import {
   DEFAULT_PROFILE,
@@ -52,7 +53,15 @@ interface ProfileRow {
 export interface StoredProfile extends SubmissionProfile {
   notes: string;
   saved: boolean;
+  /** True when the buyer is Saudi Aramco, which takes offers through its own e-bidding portal. */
+  isAramco: boolean;
   updatedAt: string | null;
+}
+
+/** True when the bid's customer is Saudi Aramco. */
+export async function isAramcoBid(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<boolean> {
+  const bid = await db.queryOne<{ customer_name: string | null }>(`SELECT customer_name FROM bids WHERE tenant_id = ? AND id = ?`, [tenantId, bidId]);
+  return structureForCustomer(bid?.customer_name) === 'aramco';
 }
 
 export async function loadSubmissionProfile(
@@ -67,12 +76,16 @@ export async function loadSubmissionProfile(
      FROM bid_submission_profiles WHERE tenant_id = ? AND bid_id = ?`,
     [tenantId, bid.id]
   );
+  const isAramco = await isAramcoBid(db, tenantId, bid.id);
   if (!row) {
     // Until someone saves the profile, the bid deadline stands in for the opening date and the
     // regime follows the bid's creation date. Both are shown to the user as editable defaults.
     const announcement = bid.created_at ? riyadhDate(bid.created_at) : null;
     return {
       ...DEFAULT_PROFILE,
+      // Aramco buys under its own terms, not the government tenders law or Etimad.
+      sector: isAramco ? 'private' : DEFAULT_PROFILE.sector,
+      isAramco,
       regime: suggestRegime(announcement),
       openingDate: riyadhDate(bid.deadline),
       notes: '',
@@ -81,6 +94,7 @@ export async function loadSubmissionProfile(
     };
   }
   return {
+    isAramco,
     sector: row.sector === 'private' ? 'private' : 'government',
     regime: row.regime === 'gtpl_1448' ? 'gtpl_1448' : 'gtpl_1440',
     announcementDate: str(row.announcement_date),

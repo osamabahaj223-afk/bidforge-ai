@@ -17,7 +17,8 @@ the app shows a short notice at the top of every signed-in screen in Arabic mode
   shown as written. It is not machine-translated on screen.
 - Dates keep the Gregorian calendar with Arabic month names and digits. Where a screen already
   showed the Hijri date, Arabic mode writes it in words (Umm al-Qura calendar).
-- `NEXT_PUBLIC_ENABLE_ARABIC=false` hides the language switch entirely.
+- The language switch is hidden unless the app is built with `NEXT_PUBLIC_ENABLE_ARABIC=true`. The local
+  Docker stack turns it on (`compose.yaml`); set it to `false` and rebuild to hide it. Arabic and bilingual proposal documents work either way.
 
 ## What to check
 

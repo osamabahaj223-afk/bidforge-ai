@@ -20,7 +20,6 @@ const SRC = path.resolve(__dirname, '../../src');
  */
 const NOT_YET_TRANSLATED: Record<string, string> = {
   'components/bid/ProposalBuilderPanel.tsx': 'Guided proposal builder, added 16 Dec 2026, never translated',
-  'components/bid/ReviewTab.tsx': 'Pending confirmations and leave-delegate approval, added 16 Dec 2026',
   'components/RichSectionView.tsx': 'Confirmation markers, added 16 Dec 2026',
   'components/ui/Skeleton.tsx': 'Screen-reader "Loading…" in a server component without the language context',
 };
