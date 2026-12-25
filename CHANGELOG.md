@@ -54,6 +54,9 @@
   tables running right to left and the deadline in both calendars.
 - A final commercial export is refused when a section shows a different total from the saved estimate.
 - "See approvals below" on the review step scrolls to the approvals; it stopped at the readiness checks.
+- Windows: `SHARE-ON-NETWORK-ON` stopped with a red NativeCommandError while saving the network certificate.
+  Windows PowerShell 5.1 treated docker's normal "Copying ..." message as an error. Every docker call in
+  `windows/bidforge.ps1` now runs through `Invoke-Native` and is judged by its exit code.
 
 ### Added
 - Install on phones. BidForge can be added to a phone's home screen and opens full screen like an app

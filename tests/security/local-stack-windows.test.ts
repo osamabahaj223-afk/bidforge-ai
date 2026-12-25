@@ -137,6 +137,21 @@ describe('Windows start files', () => {
     expect(demoOff.indexOf('Get-RealWorkspaceCount')).toBeLessThan(demoOff.indexOf("Set-EnvValue 'ENABLE_DEMO_MODE' 'false'"));
   });
 
+  it('runs every docker call through Invoke-Native, so docker progress on stderr cannot stop the script', () => {
+    // Windows PowerShell 5.1 with $ErrorActionPreference = 'Stop' aborts on the first stderr line of a
+    // redirected native command (seen with "docker compose cp ... *> $null" printing "Copying ...").
+    expect(script).toMatch(/\$ErrorActionPreference = 'Stop'/);
+    const fn = script.slice(script.indexOf('function Invoke-Native'), script.indexOf('function Assert-Docker'));
+    expect(fn).toMatch(/\$ErrorActionPreference = 'Continue'/);
+    expect(fn).toMatch(/finally \{ \$ErrorActionPreference = \$saved \}/);
+    const lines = script.replace(/\r\n/g, '\n').split('\n');
+    lines.forEach((line, i) => {
+      if (!/&\s*docker\b/.test(line) || line.trim().startsWith('#')) return;
+      const context = [line, lines[i - 1] ?? ''].join('\n');
+      expect(context, `line ${i + 1}: ${line.trim()}`).toMatch(/Invoke-Native \{/);
+    });
+  });
+
   it('never prints or stores a password itself', () => {
     expect(script).not.toMatch(/DemoBidForge/);
     expect(script).not.toMatch(/Set-EnvValue '[A-Z_]*PASSWORD/);
