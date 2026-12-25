@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SessionContext } from '@/lib/types';
 import { useToast } from '../ui/Toast';
 import { apiErrorText, formatAmount, readJson } from '../ui/cx';
@@ -168,8 +168,9 @@ export function useBidWorkspace({
   const [withholdingTaxAmount, setWithholdingTaxAmount] = useState<string | null>(null);
   const [lastExport, setLastExport] = useState<{ fileName: string; url: string; docType: DocType } | null>(null);
 
-  // Keep the step in the URL hash so a reload or a shared link lands on the same step.
-  useEffect(() => {
+  // Keep the step in the URL hash so a reload or a shared link lands on the same step. Read before
+  // the first paint, so the Documents step does not flash up first.
+  useLayoutEffect(() => {
     const fromHash = stepFromHash();
     if (fromHash) setStepState(fromHash);
     const onHash = () => {
@@ -702,7 +703,6 @@ export function useBidWorkspace({
     decision: 'approved' | 'changes_requested';
     reason: string;
     isExceptionApproval: boolean;
-    delegateOverride?: boolean;
     docType: DocType;
   }): Promise<boolean> => {
     const version = (data.versions ?? []).find((v) => docTypeOf(v) === args.docType);
@@ -718,7 +718,6 @@ export function useBidWorkspace({
         decision: args.decision,
         reason: args.reason,
         isExceptionApproval: args.isExceptionApproval,
-        delegateOverride: Boolean(args.delegateOverride),
         bidVersionId: version.id,
         versionHash: version.content_hash,
       });
@@ -790,6 +789,9 @@ export function useBidWorkspace({
     draftRun: role === 'admin' || role === 'bid_owner' || role === 'contributor',
     draftEdit: role === 'admin' || role === 'bid_owner' || role === 'contributor' || role === 'technical_reviewer',
     estimate: role === 'admin' || role === 'bid_owner' || role === 'commercial_reviewer',
+    /** Mirrors canSeePrices on the server, which decides; this only hides controls that would be refused. */
+    seePrices:
+      role === 'admin' || role === 'bid_owner' || role === 'commercial_reviewer' || role === 'executive_approver',
     exportDraft: role !== 'auditor',
     exportFinal:
       role === 'admin' || role === 'bid_owner' || role === 'commercial_reviewer' || role === 'executive_approver',

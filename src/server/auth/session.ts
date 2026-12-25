@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { NextRequest, NextResponse } from 'next/server';
 import type { Role, SessionContext } from '@/lib/types';
 import { getConfig } from '../config';
@@ -163,6 +164,25 @@ export async function getServerSession(): Promise<SessionContext | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   return resolveSessionFromToken(token);
+}
+
+/** What the account holder must still do before any workspace data is shown to them, if anything. */
+export function pendingAccountSetup(session: SessionContext): 'password' | 'mfa' | null {
+  if (session.mustChangePassword) return 'password';
+  if (!session.isDemoTenant && session.mfaRequired && !session.mfaEnabled) return 'mfa';
+  return null;
+}
+
+/**
+ * The session for a page that shows workspace data. Pages load data on the server without going through
+ * requireApiAuth, so they need the same rule: no session goes to sign-in, and a temporary password or a
+ * missing authenticator goes to the account page first.
+ */
+export async function requirePageSession(): Promise<SessionContext> {
+  const session = await getServerSession();
+  if (!session) redirect('/login');
+  if (pendingAccountSetup(session)) redirect('/account');
+  return session;
 }
 
 export async function requireApiAuth(

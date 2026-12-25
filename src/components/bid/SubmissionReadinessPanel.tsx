@@ -154,7 +154,7 @@ export function ItemEditor({
   }
 
   return (
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
       <SelectField
         label={tr('Status')}
         value={draft.status}
@@ -483,7 +483,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-3 text-start">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-start">
         <div className="rounded-lg border border-line p-3">
           <div className="text-xs text-slate-500">{tr('Bid opening')}</div>
           <div className="text-sm font-medium text-slate-900">{r.keyDates.openingDateDisplay ?? tr('Not set')}</div>
@@ -504,7 +504,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
             {tr('Initial:')} {r.guarantees.initialRequired ? `${money(r.guarantees.initialAmountSar, hidden)} (${r.guarantees.initialPct}%)` : tr('not required')}
           </div>
           <div className="text-sm text-slate-900">
-            {tr('Final:')} {money(r.guarantees.finalAmountSar, hidden)} ({r.guarantees.finalPct}%)
+            {tr('Final:')} {r.sector === 'private' ? '—' : `${money(r.guarantees.finalAmountSar, hidden)} (${r.guarantees.finalPct}%)`}
           </div>
           {r.keyDates.initialGuaranteeMinExpiryDisplay && (
             <div className="text-xs text-slate-500">{tr('Initial guarantee valid to at least')} {r.keyDates.initialGuaranteeMinExpiryDisplay}</div>
@@ -553,7 +553,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
           </Button>
         </div>
         {showProfile && (
-          <form onSubmit={saveProfile} className="mt-3 grid gap-3 sm:grid-cols-2">
+          <form onSubmit={saveProfile} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <SelectField
               label={tr('Buyer')}
               value={profileDraft.sector}
@@ -561,7 +561,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
               onChange={(e) => setProfileDraft({ ...profileDraft, sector: e.target.value as ProfileView['sector'] })}
             >
               <option value="government">{tr('Government entity (Etimad)')}</option>
-              <option value="private">{tr('Private company')}</option>
+              <option value="private">{tr('Saudi Aramco or private company')}</option>
             </SelectField>
             <SelectField
               label={tr('Law the tender booklet cites')}
@@ -605,7 +605,7 @@ export function SubmissionReadinessPanel({ bidId, canEdit }: { bidId: string; ca
               hint={tr('Use the percentage in the tender booklet (1% to 2%).')}
               onChange={(e) => setProfileDraft({ ...profileDraft, initialGuaranteePct: e.target.value })}
             />
-            <fieldset className="sm:col-span-2 grid gap-2 sm:grid-cols-2">
+            <fieldset className="sm:col-span-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <legend className="text-[13px] font-medium text-slate-800 mb-1.5">{tr('What applies to this tender')}</legend>
               {PROFILE_FLAGS.map((f) => (
                 <CheckboxField

@@ -161,6 +161,15 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
     void ws.saveEstimate();
   }
 
+  if (!ws.can.seePrices) {
+    return (
+      <div className="space-y-6">
+        <Alert tone="info">{tr('Your role can’t view prices, costs or margins on this bid.')}</Alert>
+        <NormalizedBoqPanel bidId={bid.id} currency={bid.currency} disabled showPrices={false} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <NormalizedBoqPanel bidId={bid.id} currency={bid.currency} disabled={readOnly} />
@@ -359,7 +368,7 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
             </div>
           )}
 
-          <div className="grid md:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] gap-4 pt-5 border-t border-line">
+          <div className="grid grid-cols-1 md:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] gap-4 pt-5 border-t border-line">
             <TextField
               label={tr('Overall discount %')}
               inputMode="decimal"

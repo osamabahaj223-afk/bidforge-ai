@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
+import { canSeePrices, PRICES_FORBIDDEN } from '@/server/auth/price-visibility';
 import { requireApiAuth } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { tenantDb } from '@/server/db';
@@ -33,6 +34,10 @@ export async function GET(
 
   if (!artifact) {
     return NextResponse.json({ error: 'Export artifact not found' }, { status: 404 });
+  }
+
+  if (artifact.document_type === 'commercial' && !canSeePrices(auth.session.role)) {
+    return NextResponse.json({ error: PRICES_FORBIDDEN }, { status: 403 });
   }
 
   const cfg = getConfig();

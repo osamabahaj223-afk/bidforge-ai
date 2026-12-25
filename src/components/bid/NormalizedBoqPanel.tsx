@@ -51,10 +51,12 @@ export function NormalizedBoqPanel({
   bidId,
   currency,
   disabled,
+  showPrices = true,
 }: {
   bidId: string;
   currency: string;
   disabled: boolean;
+  showPrices?: boolean;
 }) {
   const { tr } = useI18n();
   const { lang, t } = useI18n();
@@ -163,13 +165,13 @@ export function NormalizedBoqPanel({
                   <span>{t.boq.validateBoq}</span>
                 </Button>
               )}
-              <a
+              {showPrices && <a
                 href={`/api/bids/${bidId}/boq/export-xlsx?lang=${lang}&internal=true`}
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-line-strong bg-surface text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                 <span>{t.boq.exportXlsx}</span>
-              </a>
+              </a>}
             </div>
           }
         />
@@ -243,7 +245,7 @@ export function NormalizedBoqPanel({
                     </td>
                     <td className="py-2 px-3 text-end nums">
                       {disabled ? (
-                        item.unitRate
+                        showPrices ? item.unitRate : '—'
                       ) : (
                         <input
                           type="text"
@@ -262,7 +264,7 @@ export function NormalizedBoqPanel({
                         />
                       )}
                     </td>
-                    <td className="py-2 px-3 text-end font-semibold nums">{item.totalAmount}</td>
+                    <td className="py-2 px-3 text-end font-semibold nums">{showPrices ? item.totalAmount : '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -332,7 +332,7 @@ export function DashboardClient({
       key: 'commercial',
       title: t.dashboard.tiles.commTitle,
       subtitle: t.dashboard.tiles.commSub,
-      value: kpis ? formatMoney(kpis.estimatedTotalValue, lang) : '0',
+      value: !kpis ? '0' : kpis.estimatedTotalValue === null ? '—' : formatMoney(kpis.estimatedTotalValue, lang),
       note: tr('{0} estimated across tenders', kpis?.currency ?? 'SAR'),
       icon: Calculator,
       onClick: () => openBidTab('commercial'),
@@ -544,20 +544,20 @@ export function DashboardClient({
       {showTendersList && (
         <div className="space-y-4">
           <Card padded={false}>
-            <dl className="grid grid-cols-2 lg:grid-cols-5 gap-px bg-line rounded-card overflow-hidden">
+            <dl className="grid grid-cols-2 lg:grid-cols-5 gap-px bg-line rounded-card overflow-hidden max-lg:[&>*:last-child]:col-span-2">
               <Stat label={t.dashboard.activeTenders} value={kpis ? kpis.activeTenders : stats.open} />
               <Stat label={t.dashboard.upcomingDeadlines} value={kpis ? kpis.upcomingDeadlines14d : stats.dueSoon} tone="warn" />
               <Stat label={t.dashboard.avgCompletion} value={`${kpis ? kpis.avgCompletionPct : 0}%`} tone="good" />
               <Stat label={t.dashboard.highRiskTenders} value={kpis ? kpis.highRiskTenders : 0} tone="warn" />
               <Stat
                 label={t.dashboard.estimatedPipeline}
-                value={kpis ? `${kpis.estimatedTotalValue} ${kpis.currency}` : `${stats.done}`}
+                value={!kpis ? `${stats.done}` : kpis.estimatedTotalValue === null ? '—' : `${kpis.estimatedTotalValue} ${kpis.currency}`}
               />
             </dl>
           </Card>
 
           {kpis && (
-            <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.4fr]">
               <Card padded={false}>
                 <dl className="grid grid-cols-3 gap-px bg-line rounded-card overflow-hidden h-full">
                   <Stat label={t.dashboard.overdueDeadlines} value={kpis.overdueDeadlines} tone="warn" />

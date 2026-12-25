@@ -462,7 +462,7 @@ export function KnowledgeClient({
           </>
         }
       >
-        <form id="new-asset-form" onSubmit={handleCreate} noValidate className="grid sm:grid-cols-2 gap-x-4 gap-y-5">
+        <form id="new-asset-form" onSubmit={handleCreate} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
           {formError && (
             <Alert tone="danger" className="sm:col-span-2">
               {formError}

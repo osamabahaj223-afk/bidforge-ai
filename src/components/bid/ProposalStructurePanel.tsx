@@ -9,7 +9,7 @@ import { apiErrorText, readJson } from '../ui/cx';
 import type { BidWorkspace } from './useBidWorkspace';
 import { useI18n } from '@/lib/i18n';
 
-type StructureKey = 'saudi' | 'international';
+type StructureKey = 'government' | 'aramco';
 
 interface Entry {
   key: string;
@@ -21,13 +21,15 @@ interface Entry {
 
 interface StructureResponse {
   structure: StructureKey;
-  suggested: StructureKey | null;
+  suggested: StructureKey;
   entries: Entry[];
+  extraEmpty: number;
+  extraWritten: number;
 }
 
 /**
- * Offers the Saudi or international proposal structure for the open document. A person picks which
- * missing sections to add; sections already there keep their names, order and text. For the
+ * Offers the Saudi government or Aramco format for the open document. A person picks missing sections
+ * to add, or makes the whole document follow the format. Written text is never removed. For the
  * technical document it also writes the six-step responses to the requirements.
  */
 export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace; sectionCount: number }) {
@@ -36,7 +38,7 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
   const [structure, setStructure] = useState<StructureKey | null>(null);
   const [data, setData] = useState<StructureResponse | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [saving, setSaving] = useState<'add' | 'responses' | null>(null);
+  const [saving, setSaving] = useState<'add' | 'apply' | 'responses' | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -97,6 +99,29 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
     }
   };
 
+  const apply = async () => {
+    setSaving('apply');
+    try {
+      const res = await fetch(`/api/bids/${ws.bidId}/sections/structure`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ documentType: ws.docType, structure: data.structure }),
+      });
+      const out = await readJson(res);
+      if (!res.ok) {
+        toast.error(apiErrorText(out, tr('We couldn’t apply the format.')));
+        return;
+      }
+      toast.success(tr('The document now follows the {0} format.', structureName(data.structure)));
+      await ws.refresh();
+      await load();
+    } catch {
+      toast.error(tr('We couldn’t apply the format.'));
+    } finally {
+      setSaving(null);
+    }
+  };
+
   const writeResponses = async () => {
     setSaving('responses');
     try {
@@ -117,7 +142,7 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
     }
   };
 
-  const structureName = (s: StructureKey) => (s === 'saudi' ? tr('Saudi government') : tr('International'));
+  const structureName = (s: StructureKey) => (s === 'aramco' ? tr('Saudi Aramco') : tr('Saudi government'));
 
   return (
     <details className="group border-t border-line">
@@ -130,7 +155,7 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
       </summary>
       <div className="px-3 pb-3 space-y-2">
         <div className="flex flex-wrap items-center gap-2 px-1" role="group" aria-label={tr('Structure')}>
-          {(['saudi', 'international'] as const).map((s) => (
+          {(['government', 'aramco'] as const).map((s) => (
             <Button
               key={s}
               size="sm"
@@ -141,15 +166,16 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
               {structureName(s)}
             </Button>
           ))}
-          {data.suggested && (
-            <span className="text-[11px] text-slate-500">{tr('Suggested from the project setup: {0}', structureName(data.suggested))}</span>
-          )}
+          <span className="text-[11px] text-slate-500">{tr('Suggested for this customer: {0}', structureName(data.suggested))}</span>
         </div>
-        {!data.suggested && (
-          <p className="text-xs text-amber-700 px-1">
-            {tr('The project setup has no jurisdiction yet, so pick the structure that fits this tender.')}
+        <div className="rounded-md border border-line px-2.5 py-2 space-y-1.5">
+          <p className="text-xs text-slate-600">
+            {tr('Use this format for the whole document: its sections come first, in its order and with its headings. Empty sections outside it are removed ({0}); written ones stay at the end ({1}).', data.extraEmpty, data.extraWritten)}
           </p>
-        )}
+          <Button size="sm" variant="secondary" onClick={() => void apply()} disabled={saving !== null || ws.busy} loading={saving === 'apply'}>
+            {tr('Use this format')}
+          </Button>
+        </div>
         {missing.length > 0 ? (
           <>
             <p className="text-xs text-slate-600 px-1">

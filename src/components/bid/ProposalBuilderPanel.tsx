@@ -362,7 +362,7 @@ export function ProposalBuilderPanel({ ws }: { ws: BidWorkspace }) {
               </div>
 
               {analysis ? (
-                <div className="grid md:grid-cols-2 gap-4 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div className="rounded-lg border border-line p-3 space-y-1.5">
                     <p className="font-semibold text-slate-900">Tender Profile & Format</p>
                     <p><span className="text-slate-500">Client:</span> {analysis.clientName}</p>

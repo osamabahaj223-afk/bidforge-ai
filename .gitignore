@@ -35,3 +35,8 @@ sbom.cdx.json
 .DS_Store
 Thumbs.db
 BidForge-network-certificate.crt
+
+# Local AI tool state (session records, private keys)
+.agentic-qe/
+.claude-flow/
+.swarm/

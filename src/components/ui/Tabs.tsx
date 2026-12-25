@@ -145,7 +145,7 @@ export function Segmented<K extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cx('inline-flex p-0.5 rounded-lg bg-slate-100 border border-line', className)}
+      className={cx('inline-flex max-w-full overflow-x-auto p-0.5 rounded-lg bg-slate-100 border border-line', className)}
     >
       {options.map((opt) => {
         const active = opt.key === value;

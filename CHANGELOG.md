@@ -2,7 +2,58 @@
 
 ## [Unreleased]
 
+### Security
+- The commercial Word file no longer prints the margin and earlier totals in its revision history. Version
+  notes carry no figures, notes saved by earlier versions are cleaned when printed, and the last check
+  before a final commercial export also catches a bare "Margin 25%".
+- Prices, costs, margins and cost rates are hidden from contributors, technical reviewers and auditors in
+  the bid page and API, BOQ, rate cards, BOQ workbook, commercial preview and export, dashboard totals and
+  audit log (D-007). They still see that an estimate exists and whether it passes the margin rule.
+- The latest decision at each approval stage counts. A rejection or change request withdraws an earlier
+  approval or margin exception of the same version and puts the bid back in review.
+- A final export is checked again just before the file is released. If the bid was edited or an approval
+  was withdrawn while the file was being prepared, no file is released (409) and the export is run again.
+- Pages follow the same rule as the API: with a temporary password or a missing required authenticator,
+  every workspace page leads to the account page and loads no workspace data.
+- Setting up an authenticator app needs the current password, and replacing one also needs a current code
+  or a recovery code. The old authenticator stays active until the new one is confirmed (migration 0025).
+- Each approval stage of a document version needs a different person, admins included (D-033). The
+  "Out-of-Office / Leave Delegate" override is removed, and the export check counts one signature per person.
+- An erasure request no longer erases an account that also belongs to another workspace. Erasure also
+  clears the account's authenticator secret and recovery codes.
+
+### Changed
+- The bid page loads each step's screen when it is needed, and fetches the rest in the background. Opening a
+  link to a step goes straight to that step, and changing step starts at the top of the new one.
+- On phones the bid header is about half as tall, the step list stays in reach while scrolling, and the
+  compliance list is readable without sideways scrolling. The step list and side panel no longer slide under
+  the top bar on desktop.
+- The submission deadline can be changed on the Bid details step, for example after an addendum. The change is
+  recorded, and approvals of the old date are withdrawn.
+- `scripts/prepare-demo.ts` gets the demo workspace ready for a presentation through the app's own API: three
+  fictional tenders at three stages, one of them approved and ready to export. It can be run again safely.
+- The local Docker stack shows the English/Arabic switch. Arabic screens keep the notice that the wording has not
+  been checked by a native speaker.
+- The agent steps say "Loading…" until the latest run has loaded, instead of "Not run yet".
+- Saudi bids follow one of two formats, in English and Arabic: government (EXPRO forms A to Y with the tender
+  letter) or Saudi Aramco (its technical and commercial envelopes). They replace the earlier Saudi and
+  international section lists (D-034). The customer decides which one a new bid starts from; "Use this format"
+  switches an existing document. It removes only empty sections and never written text.
+- Each form section is written with that form's own fields and table columns. What the app knows is filled in,
+  and every other field waits for an answer. Confirming a field that is still blank is refused.
+- The submission checklist of an Aramco bid follows Aramco: its e-bidding portal and two envelopes, without
+  Etimad, the tender booklet purchase or government-law rules. A buyer type already saved on a bid is kept.
+- An offer letter with firm-offer validity, addenda, commitments and a signature block, and the total in
+  words in English and Arabic.
+
 ### Fixed
+- Notes for the bid team (draft notices, filling instructions, version fingerprint, approval status and
+  internal change history) appear only in drafts. An approved export has none of them.
+- Commercial sections no longer repeat the same price summary, and the price schedule lists every item.
+- Arabic exports are Arabic throughout: cover, contents, headers, footers, page numbers and price pages, with
+  tables running right to left and the deadline in both calendars.
+- A final commercial export is refused when a section shows a different total from the saved estimate.
+- "See approvals below" on the review step scrolls to the approvals; it stopped at the readiness checks.
 - Windows: `SHARE-ON-NETWORK-ON` stopped with a red NativeCommandError while saving the network certificate.
   Windows PowerShell 5.1 treated docker's normal "Copying ..." message as an error. Every docker call in
   `windows/bidforge.ps1` now runs through `Invoke-Native` and is judged by its exit code.

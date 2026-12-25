@@ -1,4 +1,6 @@
 import type { DatabaseAdapter } from '../db/adapter';
+import { countryFromJurisdiction } from '@/lib/gulf-tender/proposal-sections';
+import { proposalStructure, structureForCustomer, usesSaudiFormats, type StructureKey } from '@/lib/proposal-templates/structures';
 import { masterTitleAr } from '@/lib/proposal-templates/master-library-ar';
 import { randomId } from '../security/crypto';
 import { recordAuditEvent } from './audit';
@@ -344,19 +346,23 @@ export async function loadTenderAnalysis(
   };
 }
 
+interface SelectedSection {
+  def: Pick<MasterSectionDef, 'key' | 'title' | 'description' | 'evidenceRequired'>;
+  /** Heading of the section's own format; the master library supplies it otherwise. */
+  titleAr?: string;
+  classification: TocClassification;
+  requirementSource: string;
+  sourceDocName: string;
+  sourceRef: string;
+}
+
 function selectRelevantSections(
   library: MasterSectionDef[],
   packKeys: string[],
   pages: PageSnippet[],
   reqsText: string,
   boqCount: number
-): Array<{
-  def: MasterSectionDef;
-  classification: TocClassification;
-  requirementSource: string;
-  sourceDocName: string;
-  sourceRef: string;
-}> {
+): SelectedSection[] {
   const packSet = new Set(packKeys);
   const fullLower = `${pages.map((p) => p.text).join('\n')}\n${reqsText}`.toLowerCase();
 
@@ -404,6 +410,30 @@ function selectRelevantSections(
   return selected;
 }
 
+/**
+ * Saudi bids: the government or Aramco format, with its "if it applies" sections added when the
+ * tender's own text calls for them.
+ */
+function selectFormatSections(structure: StructureKey, kind: ProposalDocumentType, pages: PageSnippet[], reqsText: string): SelectedSection[] {
+  const out: SelectedSection[] = [];
+  for (const e of proposalStructure(structure, kind)) {
+    if (e.level === 'generated') continue;
+    const words = e.keywords.map((k) => k.toLowerCase());
+    const hit = pages.find((p) => words.some((w) => p.text.toLowerCase().includes(w)));
+    const inReqs = words.some((w) => reqsText.toLowerCase().includes(w));
+    if (e.level === 'if_applicable' && !hit && !inReqs) continue;
+    out.push({
+      def: { key: e.key, title: e.titleEn, description: '', evidenceRequired: '' },
+      titleAr: e.titleAr,
+      classification: e.level === 'required' ? 'mandatory' : 'conditional',
+      requirementSource: hit || inReqs ? 'tender_document' : 'master_baseline',
+      sourceDocName: hit?.fileName ?? '',
+      sourceRef: hit ? `p.${hit.page}` : '',
+    });
+  }
+  return out;
+}
+
 export async function generateTenderToc(params: {
   db: DatabaseAdapter;
   tenantId: string;
@@ -447,8 +477,8 @@ export async function generateTenderToc(params: {
   );
   const boqCount = Number(boqCountRow?.c ?? 0);
 
-  const bidRow = await db.queryOne<{ response_language: string }>(
-    `SELECT response_language FROM bids WHERE id = ? AND tenant_id = ?`,
+  const bidRow = await db.queryOne<{ response_language: string; jurisdiction: string | null; customer_name: string }>(
+    `SELECT response_language, jurisdiction, customer_name FROM bids WHERE id = ? AND tenant_id = ?`,
     [bidId, tenantId]
   );
   const rtlDir = bidRow?.response_language === 'ar' ? 'rtl' : 'ltr';
@@ -461,7 +491,9 @@ export async function generateTenderToc(params: {
     for (const dt of docTypes) {
       const library = dt === 'technical' ? TECHNICAL_MASTER_LIBRARY : COMMERCIAL_MASTER_LIBRARY;
       const packKeys = dt === 'technical' ? pack.technicalSectionKeys : pack.commercialSectionKeys;
-      const chosen = selectRelevantSections(library, packKeys, pages, reqsText, boqCount);
+      const chosen = usesSaudiFormats(countryFromJurisdiction(bidRow?.jurisdiction))
+        ? selectFormatSections(structureForCustomer(bidRow?.customer_name), dt, pages, reqsText)
+        : selectRelevantSections(library, packKeys, pages, reqsText, boqCount);
 
       const existing = await tx.query<{
         id: string;
@@ -491,7 +523,7 @@ export async function generateTenderToc(params: {
         const secNum = `${sortOrder}.`;
         const isLocked = item.classification === 'mandatory';
         const isOptional = item.classification === 'optional';
-        const titleAr = masterTitleAr(item.def.key);
+        const titleAr = item.titleAr ?? masterTitleAr(item.def.key);
         const title = writtenInArabic && titleAr ? titleAr : item.def.title;
 
         if (prev) {
@@ -831,8 +863,8 @@ export async function mapRequirementsToToc(params: {
     if (m.unmappedReviewRequired) {
       const fallback =
         preferredDocType === 'commercial'
-          ? candidates.find((c) => c.section_key === 'comm_price_schedule' || c.section_key === 'commercial_pricing_schedule')
-          : candidates.find((c) => c.section_key === 'compliance_matrix' || c.section_key === 'sow_understanding');
+          ? candidates.find((c) => c.section_key === 'comm_price_schedule' || c.section_key === 'commercial_pricing_schedule' || c.section_key === 'priced_boq')
+          : candidates.find((c) => c.section_key === 'compliance_matrix' || c.section_key === 'sow_understanding' || c.section_key === 'technical_documents' || c.section_key === 'technical_architecture');
       if (fallback) {
         return {
           ...m,

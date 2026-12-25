@@ -179,8 +179,55 @@ describe('Security hardening: auth, approvals, pricing integrity, grounding, pri
     const second = await approve('usr_admin_a', 'technical_reviewer', 'technical', ver);
     expect(second.status).toBe(409);
     expect((await second.json()).error).toMatch(/Separation of duties/);
+    // The former out-of-office override is gone: sending it changes nothing.
+    const override = await postApproval(
+      buildAuthedRequest({
+        url: `${BASE}/api/bids/${BID}/approvals`,
+        userId: 'usr_admin_a',
+        tenantId: TENANT,
+        body: { documentType: 'technical', stage: 'executive_approver', decision: 'approved', reason: 'Out of office', delegateOverride: true, bidVersionId: ver.id, versionHash: ver.content_hash },
+      }),
+      { params: Promise.resolve({ id: BID }) }
+    );
+    expect(override.status).toBe(409);
+    // Two requests at the same moment still leave the admin with one signature.
+    const commercial = await currentVersion('commercial');
+    const both = await Promise.all(['bid_owner', 'executive_approver'].map((s) => approve('usr_admin_a', s, 'commercial', commercial)));
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     // A different person can sign that stage.
     expect((await approve('usr_tech_a', 'technical_reviewer', 'technical', ver)).status).toBe(201);
+  });
+
+  it('counts one signature per person at export, and lets a withdrawn one be given at another stage', async () => {
+    const ver = await currentVersion('technical');
+    const gate = () => evaluateExportGate({ db: ctx.db, tenantId: TENANT, bidId: BID, documentType: 'technical' });
+    // Signatures recorded with the old override: one admin at all four stages.
+    for (const [i, s] of STAGES.entries()) {
+      await ctx.db.execute(
+        `INSERT INTO approvals (id, tenant_id, bid_id, document_type, bid_version_id, version_hash, stage, reviewer_id, decision, reason, is_exception_approval, decided_at)
+         VALUES (?, ?, ?, 'technical', ?, ?, ?, 'usr_admin_a', 'approved', 'Delegate', ?, ?)`,
+        [`apr_old_${i}`, TENANT, BID, ver.id, ver.content_hash, s.stage, false, `2026-12-20T10:0${i}:00.000Z`]
+      );
+    }
+    expect((await gate()).approvedStages).toEqual(['bid_owner']);
+    // Three other people complete it.
+    for (const s of STAGES.slice(1)) expect((await approve(s.userId, s.stage, 'technical', ver)).status).toBe(201);
+    expect((await gate()).missingStages).toEqual([]);
+
+    // Withdrawing a signature frees that person to sign a different stage.
+    const commercial = await currentVersion('commercial');
+    expect((await approve('usr_admin_a', 'bid_owner', 'commercial', commercial)).status).toBe(201);
+    const withdraw = await postApproval(
+      buildAuthedRequest({
+        url: `${BASE}/api/bids/${BID}/approvals`,
+        userId: 'usr_admin_a',
+        tenantId: TENANT,
+        body: { documentType: 'commercial', stage: 'bid_owner', decision: 'changes_requested', reason: 'Signed the wrong stage', bidVersionId: commercial.id, versionHash: commercial.content_hash },
+      }),
+      { params: Promise.resolve({ id: BID }) }
+    );
+    expect(withdraw.status).toBe(201);
+    expect((await approve('usr_admin_a', 'executive_approver', 'commercial', commercial)).status).toBe(201);
   });
 
   it('invalidates approvals when exported content changes without an explicit edit (remap, template version)', async () => {
@@ -439,7 +486,6 @@ describe('Security hardening: auth, approvals, pricing integrity, grounding, pri
     const accepted = await draft();
     expect(accepted.generator).toBe('model');
     expect(accepted.isDemoOutput).toBe(false);
-    expect(accepted.needsConfirmationCount).toBe(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('http://model-server:11434/v1/chat/completions');
@@ -447,11 +493,16 @@ describe('Security hardening: auth, approvals, pricing integrity, grounding, pri
     // The tender-derived text reaches the model only inside data frames.
     expect(sent.messages[1].content).toContain('<<<UNTRUSTED_DOCUMENT_DATA');
     expect(sent.messages[1].content).toContain('ka_demo_arch');
-    const stored = await ctx.db.queryOne<{ model_provider: string; citations_json: string }>(
-      `SELECT model_provider, citations_json FROM draft_versions WHERE id = ?`,
+    const stored = await ctx.db.queryOne<{ model_provider: string; citations_json: string; content: string }>(
+      `SELECT model_provider, citations_json, content FROM draft_versions WHERE id = ?`,
       [accepted.draftVersionId]
     );
     expect(stored?.model_provider).toBe('local_openai_compatible');
+    // Of the model's two lines only the uncited one is marked; the form's own blanks follow its text.
+    const [cited, uncited] = stored!.content.split('\n').filter((l) => l.trim());
+    expect(cited).not.toContain('[NEEDS CONFIRMATION]');
+    expect(uncited).toContain('[NEEDS CONFIRMATION]');
+    expect(stored!.content).toContain('### Technical data schedule');
     expect(String(stored?.citations_json)).toContain('ka_demo_arch');
 
     // 2. A fabricated citation is rejected: the deterministic template is used instead, and audited.

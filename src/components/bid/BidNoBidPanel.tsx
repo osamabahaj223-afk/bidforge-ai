@@ -134,7 +134,7 @@ export function BidNoBidPanel({
       />
 
       <form onSubmit={saveScore} className="space-y-3">
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {criteria.map((c) => (
             <div key={c.key}>
               <label className="block text-xs font-medium text-slate-600 mb-1">{c.label}</label>

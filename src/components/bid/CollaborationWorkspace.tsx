@@ -320,7 +320,7 @@ export function CollaborationWorkspace({ bidId, canRun, canTalk }: { bidId: stri
       />
 
       {view && (
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {(['technical', 'commercial', 'compliance'] as const).map((a) => (
             <div key={a} className="rounded-lg border border-line px-3 py-2">
               <p className="text-xs font-medium text-slate-700">{tr(AGENT_LABEL[a])}</p>

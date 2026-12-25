@@ -113,6 +113,13 @@ export function inspectTechnicalPriceLeakage(
   };
 }
 
+/** "Margin 25%" with no "gross" or "profit" before it. Commercial only: technical text has safety margins. */
+const BARE_MARGIN: (typeof LEAKAGE_PATTERNS)[number] = {
+  category: 'margin_or_markup',
+  regex: /(?<!\b(?:safety|error|design)\s)\bmargin\s*[:=]?\s*\d+(?:\.\d+)?\s*%/gi,
+  reason: 'Margin percentage detected in Commercial Proposal content.',
+};
+
 /**
  * Scans client-facing Commercial Proposal content for confidential internal costing,
  * raw salary breakdowns, or internal profit/markup figures that must never be shared with clients.
@@ -120,9 +127,10 @@ export function inspectTechnicalPriceLeakage(
 export function inspectCommercialConfidentiality(text: string): PriceLeakageReport {
   const findings: PriceLeakageFinding[] = [];
   const seen = new Set<string>();
-  const confidentialRules = LEAKAGE_PATTERNS.filter(
-    (r) => r.category === 'salary_or_cost' || r.category === 'margin_or_markup'
-  );
+  const confidentialRules = [
+    ...LEAKAGE_PATTERNS.filter((r) => r.category === 'salary_or_cost' || r.category === 'margin_or_markup'),
+    BARE_MARGIN,
+  ];
 
   for (const rule of confidentialRules) {
     const matches = text.match(rule.regex) ?? [];

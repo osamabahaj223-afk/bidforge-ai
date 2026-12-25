@@ -80,7 +80,7 @@ export function ContractRiskAndEpcPanel({ bidId, canEdit }: { bidId: string; can
   }
 
   return (
-    <div className="grid lg:grid-cols-2 gap-5 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
       <Card className="space-y-4">
         <CardHeader
           icon={<ShieldAlert className="w-4 h-4" aria-hidden="true" />}

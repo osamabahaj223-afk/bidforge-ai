@@ -1915,6 +1915,7 @@ export const AR_PATTERNS: Record<string, string> = {
   "The {0} envelope for {1} has {2} thing(s) to fix before submission and {3} to check.": "في المظروف {0} لـ{1} {2, plural, one {أمر واحد يجب إصلاحه} two {أمران يجب إصلاحهما} few {# أمور يجب إصلاحها} many {# أمراً يجب إصلاحها} other {# أمر يجب إصلاحها}} قبل التقديم، و{3} للفحص.",
   "The {0} proposal has no sections yet. Generate or add them in this step.": "لا توجد أقسام في العرض {0} بعد. أنشئها أو أضفها في هذه الخطوة.",
   "There are {0}, and {1} no answer yet.": "هناك {0}، و{1} إجابة بعد.",
+  "These {0} sections are still empty: {1} and {2} more.": "هذه الأقسام {0} ما زالت فارغة: {1} و{2} غيرها.",
   "These {0} sections are still empty: {1}.": "هذه الأقسام {0} ما زالت فارغة: {1}.",
   "We agree on the next steps. Tender facts to confirm: {0}. Empty sections to draft: {1}. Blocking problems to fix: {2}. Open mandatory requirements to answer: {3}. Each of us has proposed our part for you to accept.": "اتفقنا على الخطوات التالية. معلومات المنافسة المطلوب تأكيدها: {0}. الأقسام الفارغة المطلوب صياغتها: {1}. المشكلات المانعة المطلوب معالجتها: {2}. المتطلبات الإلزامية المفتوحة المطلوب الإجابة عنها: {3}. اقترح كل واحد منا جزءه لتقبله.",
   "You skipped \"{0}\".": "تخطيت «{0}».",

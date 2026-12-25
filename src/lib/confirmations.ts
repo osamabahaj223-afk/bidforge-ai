@@ -48,6 +48,15 @@ export function extractPendingConfirmations(content: string): PendingConfirmatio
   return items;
 }
 
+/** A blank to fill in: an empty table cell, "Label: marker", or a marker in the middle of a sentence. */
+function hasUnansweredBlank(line: string): boolean {
+  const marker = new RegExp(`^(?:${MARKER_REGEX.source})$`, 'i');
+  const trimmed = line.trim();
+  if (trimmed.startsWith('|')) return trimmed.split('|').some((c) => marker.test(c.trim()));
+  const body = trimmed.replace(/^(?:[-*•]|\d+\.)\s*/, '');
+  return new RegExp(`:\\s*(?:${MARKER_REGEX.source})(?:\\s|$)|[^\\s.:\\]]\\s+(?:${MARKER_REGEX.source})\\s+[^\\s[]`, 'i').test(body);
+}
+
 export function resolveConfirmationInContent(
   content: string,
   lineIndex: number,
@@ -59,11 +68,23 @@ export function resolveConfirmationInContent(
   const line = lines[lineIndex] ?? '';
   const trimmedReplacement = replacementText?.trim();
 
-  if (trimmedReplacement) {
+  if (trimmedReplacement && hasUnansweredBlank(line)) {
+    // A form field: the answer goes into the first open blank and the rest of the line stays.
+    const answer = trimmedReplacement.replace(MARKER_REGEX, '').replace(/\|/g, line.trimStart().startsWith('|') ? '/' : '|').replace(/\s*\n\s*/g, ' ').trim();
+    let filled = false;
+    lines[lineIndex] = line.replace(MARKER_REGEX, (marker) => {
+      if (filled) return marker;
+      filled = true;
+      return answer;
+    });
+  } else if (trimmedReplacement) {
     const prefixMatch = line.match(/^(\s*[-*•]\s*)/);
     const prefix = prefixMatch ? prefixMatch[1]! : '';
     const cleanReplacement = trimmedReplacement.replace(MARKER_REGEX, '').trim();
     lines[lineIndex] = `${prefix}${cleanReplacement}`;
+  } else if (hasUnansweredBlank(line)) {
+    // Nothing is there to confirm yet: a form field needs an answer, so it stays open.
+    return content;
   } else {
     lines[lineIndex] = line
       .replace(MARKER_REGEX, '')

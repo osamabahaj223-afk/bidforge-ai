@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { canSeePrices, PRICES_FORBIDDEN } from '@/server/auth/price-visibility';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { randomId } from '@/server/security/crypto';
@@ -24,6 +25,7 @@ const UpdateRateCardSchema = z.object({
 export async function GET(request: NextRequest) {
   const auth = await requireApiAuth(request, 'bid:read');
   if (!auth.ok) return auth.response;
+  if (!canSeePrices(auth.session.role)) return NextResponse.json({ error: PRICES_FORBIDDEN }, { status: 403 });
 
   const db = await tenantDb(auth.session.tenantId);
   const cards = await db.query(

@@ -19,14 +19,14 @@ export function PageSkeleton({ variant = 'list' }: { variant?: 'list' | 'workspa
         {variant === 'workspace' ? (
           <>
             <Skeleton className="h-24 w-full rounded-card" />
-            <div className="grid lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <Skeleton className="h-80 rounded-card" />
               <Skeleton className="h-80 rounded-card lg:col-span-2" />
             </div>
           </>
         ) : (
           <>
-            <div className="grid sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Skeleton className="h-24 rounded-card" />
               <Skeleton className="h-24 rounded-card" />
               <Skeleton className="h-24 rounded-card" />

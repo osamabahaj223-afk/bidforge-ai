@@ -432,7 +432,7 @@ export function IntakeTab({
     );
   }
   return (
-    <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-6 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-6 items-start">
       <div className="space-y-6">
         <UploadCard ws={ws} />
         <FilesCard ws={ws} />

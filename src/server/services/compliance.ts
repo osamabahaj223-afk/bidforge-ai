@@ -170,7 +170,7 @@ export async function runComplianceEvaluation(params: {
         newFindings.push({
           severity: 'blocker',
           category: 'Margin Guardrail',
-          title: `[Commercial Proposal] Gross margin (${estimate.gross_margin_pct}%) is below configured floor (${estimate.margin_floor_pct}%)`,
+          title: '[Commercial Proposal] Gross margin is below the configured floor',
           rationale: 'Final Commercial export is blocked unless an authorized executive/commercial exception is explicitly recorded and approved.',
           sourceRef: 'Approval Policy Margin Guardrail',
         });

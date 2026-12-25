@@ -177,7 +177,8 @@ describe('Security: TOTP MFA for Privileged Roles, Recovery Codes & First-Login 
     const enrollRes = await mfaEnroll(
       new NextRequest('http://localhost:3000/api/auth/mfa/enroll', {
         method: 'POST',
-        headers: { origin: 'http://localhost:3000', cookie: `${SESSION_COOKIE_NAME}=${cookie}` },
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', cookie: `${SESSION_COOKIE_NAME}=${cookie}` },
+        body: JSON.stringify({ currentPassword: initialPassword }),
       })
     );
     expect(enrollRes.status).toBe(200);

@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
-import { addStructureSections, loadStructureView } from '@/server/services/proposal-structure';
+import { addStructureSections, applyStructure, loadStructureView } from '@/server/services/proposal-structure';
 
 const Kind = z.enum(['technical', 'commercial']);
-const Structure = z.enum(['saudi', 'international']);
+const Structure = z.enum(['government', 'aramco']);
 
-/** The Saudi or international proposal structure for one document, with the sections the bid already has. */
+/** The government or Aramco format for one document, with the sections the bid already has. */
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await requireApiAuth(request, 'bid:read');
   if (!auth.ok) return auth.response;
@@ -48,4 +48,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     { added: result.added, ...(await loadStructureView(db, auth.session.tenantId, bidId, parsed.data.documentType, parsed.data.structure)) },
     { status: result.added.length ? 201 : 200 }
   );
+}
+
+const ApplySchema = z.object({ documentType: Kind, structure: Structure });
+
+/** Makes the whole document follow a format. Only empty sections outside the format are removed. */
+export async function PUT(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const auth = await requireApiAuth(request, 'draft:edit');
+  if (!auth.ok) return auth.response;
+  const { id: bidId } = await context.params;
+  const parsed = ApplySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid request', issues: parsed.error.issues }, { status: 400 });
+  const tenantId = auth.session.tenantId;
+  const db = await tenantDb(tenantId);
+  const bid = await db.queryOne<{ id: string }>(`SELECT id FROM bids WHERE id = ? AND tenant_id = ?`, [bidId, tenantId]);
+  if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
+  const { documentType: kind, structure } = parsed.data;
+  const result = await applyStructure({ db, tenantId, bidId, actorId: auth.session.userId, kind, structure });
+  return NextResponse.json({ ...result, ...(await loadStructureView(db, tenantId, bidId, kind, structure)) });
 }

@@ -93,6 +93,8 @@ The app keeps no bid data on the phone: pages and API responses always come from
 
 ### Demo accounts
 
+To prepare the demo workspace for a presentation, see [docs/demo-walkthrough.md](docs/demo-walkthrough.md).
+
 The local stack turns demo mode on unless `.env` has `ENABLE_DEMO_MODE=false`, and seeds two synthetic
 tenants. Demo mode is **off by default everywhere else**; with it off, demo accounts cannot sign in and
 their data stays hidden. Create a real workspace first (`CREATE-WORKSPACE`, or `scripts/create-tenant.ts`

@@ -389,11 +389,12 @@ export function summarizeWorkflow(
 /*
  * Steps fed by the three-agent pipeline. A step is marked "needs attention" only when there is
  * something on its screen that the person can act on (work waiting for their decision, or an agent
- * that failed). Before the pipeline has loaded, or before it has run, the step shows as not started.
+ * that failed). Before the pipeline has loaded the step says so; before it has run it shows as not started.
  */
 function agentsStep(p: PipelineSignals | null, tr: TrFunction): StepInfo {
   const base = { key: 'agents' as const, label: tr('AI agent pipeline') };
-  if (!p || p.analyst === 'none') return { ...base, state: 'todo', summary: tr('Not run yet') };
+  if (!p) return { ...base, state: 'todo', summary: tr('Loading…') };
+  if (p.analyst === 'none') return { ...base, state: 'todo', summary: tr('Not run yet') };
   const all = [p.analyst, p.writer, p.reviewer];
   const waiting = all.filter((s) => s === 'proposed').length;
   const failed = all.filter((s) => s === 'failed').length;
@@ -407,7 +408,8 @@ function agentsStep(p: PipelineSignals | null, tr: TrFunction): StepInfo {
 function analysisStep(files: number, p: PipelineSignals | null, tr: TrFunction): StepInfo {
   const base = { key: 'analysis' as const, label: tr('Tender analysis') };
   if (files === 0) return { ...base, state: 'todo', summary: tr('Upload first') };
-  if (!p || p.analyst === 'none' || p.analyst === 'idle' || p.analyst === 'skipped') {
+  if (!p) return { ...base, state: 'todo', summary: tr('Loading…') };
+  if (p.analyst === 'none' || p.analyst === 'idle' || p.analyst === 'skipped') {
     return { ...base, state: 'todo', summary: tr('Not analysed yet') };
   }
   if (p.analyst === 'failed') return { ...base, state: 'attention', summary: tr('Analysis failed') };

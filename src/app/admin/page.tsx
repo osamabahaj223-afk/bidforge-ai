@@ -11,15 +11,15 @@ import {
   type RetentionPolicyRow,
   type TemplateRow,
 } from '@/components/AdminClient';
-import { getServerSession, hasPermission } from '@/server/auth/session';
+import { auditEventsForRole } from '@/server/auth/price-visibility';
+import { requirePageSession, hasPermission } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { verifyAuditChain } from '@/server/services/audit';
 
 export const metadata: Metadata = { title: 'Administration' };
 
 export default async function AdminPage() {
-  const session = await getServerSession();
-  if (!session) redirect('/login');
+  const session = await requirePageSession();
   if (!hasPermission(session.role, 'audit:read') && !hasPermission(session.role, 'admin:manage')) {
     redirect('/dashboard');
   }
@@ -59,7 +59,7 @@ export default async function AdminPage() {
     <AppShell session={session}>
       <AdminClient
         session={session}
-        initialAudit={events}
+        initialAudit={auditEventsForRole(session.role, events)}
         initialIntegrity={integrity}
         initialSettings={{ providerConfig, approvalPolicy, retentionPolicy }}
         initialDsr={dsr}

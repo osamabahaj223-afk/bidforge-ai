@@ -170,7 +170,8 @@ export interface WinLossSummary {
   lost: number;
   /** Won as a share of won plus lost, one decimal place; null before any bid is decided. */
   winRatePct: string | null;
-  wonValueSar: string;
+  /** Null when hidden from a role that may not see prices. */
+  wonValueSar: string | null;
   awaitingResult: number;
   /** Count of each loss reason across lost bids, most common first. */
   topLossReasons: Array<{ reason: LossReason; count: number }>;

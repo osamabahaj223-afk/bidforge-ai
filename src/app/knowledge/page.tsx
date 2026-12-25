@@ -1,15 +1,13 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { KnowledgeClient } from '@/components/KnowledgeClient';
-import { getServerSession } from '@/server/auth/session';
+import { requirePageSession } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 
 export const metadata: Metadata = { title: 'Knowledge library' };
 
 export default async function KnowledgePage() {
-  const session = await getServerSession();
-  if (!session) redirect('/login');
+  const session = await requirePageSession();
 
   const db = await tenantDb(session.tenantId);
   const assets = await db.query<{

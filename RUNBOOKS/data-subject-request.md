@@ -41,6 +41,7 @@ Responses you may get:
 | 404 | No account in this workspace matches | The person has no account. See §3. |
 | 409 "legal hold" | Erasure blocked | Do not proceed until legal lifts the hold (Admin → retention). |
 | 409 "own account" | You cannot erase yourself | Another admin must do it. |
+| 409 "another workspace" | The account is shared with another workspace, so nothing was erased | Ask the platform operator to remove it from the other workspaces first, then fulfil again. |
 | 409 "already ..." | Request is already closed | Nothing to do. |
 
 ## 3. Personal data inside documents

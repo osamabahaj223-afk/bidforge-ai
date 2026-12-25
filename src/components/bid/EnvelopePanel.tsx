@@ -260,12 +260,12 @@ function SettingsForm({
   );
 
   return (
-    <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2">
+    <form onSubmit={submit} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
       <SelectField
         label={tr('Country of the tender')}
         value={country}
         disabled={!canEdit}
-        hint={`${profile.portal} · ${profile.lawEn}`}
+        hint={country === data.country ? `${tr(data.result.country.portal)} · ${tr(data.result.country.lawEn)}` : `${profile.portal} · ${profile.lawEn}`}
         onChange={(e) => setCountry(e.target.value as CountryCode)}
       >
         {COUNTRY_CODES.map((c) => (
@@ -342,6 +342,7 @@ function SettingsForm({
 
 function RulesList({ result }: { result: EnvelopeResult }) {
   const { tr } = useI18n();
+  if (result.rules.length === 0) return null;
   return (
     <details className="rounded-lg border border-line p-3">
       <summary className="cursor-pointer text-sm font-medium text-slate-900">
@@ -465,7 +466,7 @@ export function EnvelopePanel({ bidId, envelope, canEdit }: { bidId: string; env
       </div>
 
       {envelope === 'commercial' && (r.bidBond.pct || r.bidBond.mustRunUntil) && (
-        <div className="grid gap-3 sm:grid-cols-3 text-start">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-start">
           <div className="rounded-lg border border-line p-3">
             <div className="text-xs text-slate-500">{tr('Bid bond')}</div>
             <div className="text-sm font-medium text-slate-900">
@@ -546,7 +547,7 @@ export function EnvelopeOverview({ bidId, canEdit }: { bidId: string; canEdit: b
           }
           description={`${tr(r.country.portal)}. ${tr(r.envelopeModeText)}`}
         />
-        <div className="grid gap-3 sm:grid-cols-2 text-start">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-start">
           {(['technical', 'commercial'] as const).map((env) => {
             const v = r[env];
             return (

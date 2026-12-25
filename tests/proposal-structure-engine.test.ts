@@ -13,6 +13,7 @@ import {
   listIndustryPacks,
   registerIndustryPack,
 } from '@/lib/proposal-templates/industry-packs';
+import { proposalStructure } from '@/lib/proposal-templates/structures';
 import { buildAuthedRequest, setupIsolatedTestEnv } from './helpers/test-harness';
 
 describe('Phase 1 — Proposal Structure Engine (Master Libraries, Industry Packs & Tender-Driven TOC)', () => {
@@ -147,17 +148,18 @@ describe('Phase 1 — Proposal Structure Engine (Master Libraries, Industry Pack
     expect(getRes.status).toBe(200);
     const tocData = await getRes.json();
 
-    // Must be tailored (smaller than full master library), yet include tender-triggered sections
-    expect(tocData.technicalSections.length).toBeGreaterThan(10);
-    expect(tocData.technicalSections.length).toBeLessThan(TECHNICAL_MASTER_LIBRARY.length);
-    expect(tocData.commercialSections.length).toBeGreaterThan(10);
-    expect(tocData.commercialSections.length).toBeLessThan(COMMERCIAL_MASTER_LIBRARY.length);
-
+    // The government format, plus the "if it applies" sections this tender's own words call for.
     const techKeys = tocData.technicalSections.map((s: { section_key: string }) => s.section_key);
     const commKeys = tocData.commercialSections.map((s: { section_key: string }) => s.section_key);
-    expect(techKeys).toContain('saudization_nitaqat');
-    expect(techKeys).toContain('hse_system');
-    expect(commKeys).toContain('comm_bonds_guarantees');
+    for (const kind of ['technical', 'commercial'] as const) {
+      const keys = kind === 'technical' ? techKeys : commKeys;
+      const format = proposalStructure('government', kind);
+      expect(keys).toEqual(expect.arrayContaining(format.filter((e) => e.level === 'required').map((e) => e.key)));
+      expect(keys.length).toBeLessThan(format.length);
+    }
+    expect(techKeys).toContain('saudization_plan');
+    expect(techKeys).toContain('hse_plan');
+    expect(commKeys).toContain('bid_bond');
 
     // Mandatory sections are locked and cannot be removed while locked
     const lockedSec = tocData.technicalSections.find((s: { is_locked: number | boolean }) => Boolean(s.is_locked));

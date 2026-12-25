@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { AiDashboardClient, type AiDashboardBid } from '@/components/AiDashboardClient';
-import { getServerSession, hasPermission } from '@/server/auth/session';
+import { requirePageSession, hasPermission } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { loadAiKeysState } from '@/server/services/ai-keys-state';
 
@@ -10,8 +9,7 @@ export const metadata: Metadata = { title: 'AI dashboard' };
 export const dynamic = 'force-dynamic';
 
 export default async function AiDashboardPage() {
-  const session = await getServerSession();
-  if (!session) redirect('/login');
+  const session = await requirePageSession();
 
   const db = await tenantDb(session.tenantId);
   const isAdmin = hasPermission(session.role, 'admin:manage');

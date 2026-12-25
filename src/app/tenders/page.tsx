@@ -1,18 +1,15 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { DashboardClient, type BidRow } from '@/components/DashboardClient';
-import { getServerSession } from '@/server/auth/session';
+import { canSeePrices } from '@/server/auth/price-visibility';
+import { requirePageSession } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { getTenantDashboardKpis } from '@/server/services/dashboard-kpis';
 
 export const metadata: Metadata = { title: 'Tenders & Opportunities' };
 
 export default async function TendersPage() {
-  const session = await getServerSession();
-  if (!session) {
-    redirect('/login');
-  }
+  const session = await requirePageSession();
 
   const db = await tenantDb(session.tenantId);
   const [bids, profiles, templates, kpis] = await Promise.all([
@@ -34,7 +31,7 @@ export default async function TendersPage() {
       `SELECT id, name, industry, language_mode, document_scope FROM document_templates WHERE tenant_id = ? AND status = 'approved' ORDER BY is_default DESC`,
       [session.tenantId]
     ),
-    getTenantDashboardKpis(db, session.tenantId),
+    getTenantDashboardKpis(db, session.tenantId, new Date(), { canSeePrices: canSeePrices(session.role) }),
   ]);
 
   return (

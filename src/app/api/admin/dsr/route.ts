@@ -153,7 +153,15 @@ export async function PATCH(request: NextRequest) {
       if (subject.id === auth.session.userId) {
         return NextResponse.json({ error: 'You cannot erase your own account' }, { status: 409 });
       }
-      await eraseSubjectAccount(root, subject);
+      if ((await eraseSubjectAccount(root, tenantId, subject)) === 'shared') {
+        return NextResponse.json(
+          {
+            error:
+              'This account also belongs to another workspace, so it cannot be erased from here. A platform operator must remove it from the other workspaces first. The request stays open.',
+          },
+          { status: 409 }
+        );
+      }
       // Do not keep the identifier in the request record after erasure.
       await db.execute(`UPDATE incidents_dsr SET subject_ref = ? WHERE id = ? AND tenant_id = ?`, [
         `erased:${subject.id}`,

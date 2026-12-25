@@ -80,19 +80,42 @@ export async function exportSubjectData(db: DatabaseAdapter, tenantId: string, s
  * Erases an account holder by irreversible pseudonymisation: identifying fields are replaced,
  * the password is destroyed and all sessions are revoked. Rows that other records and the
  * tamper-evident audit chain refer to are kept, but they no longer identify the person.
+ *
+ * The user account is shared by every workspace the person belongs to. An account that also belongs
+ * elsewhere is left untouched and reported as 'shared', so one workspace's admin cannot erase it for
+ * the others (the same rule as for sign-in status and passwords in user management).
  */
-export async function eraseSubjectAccount(root: DatabaseAdapter, subject: SubjectAccount): Promise<void> {
+export async function eraseSubjectAccount(
+  root: DatabaseAdapter,
+  tenantId: string,
+  subject: SubjectAccount
+): Promise<'erased' | 'shared'> {
+  return root.transaction(async (tx) => {
+    // The row lock also holds back a membership being added in another workspace at the same moment.
+    if (tx.dialect === 'postgres') await tx.query(`SELECT id FROM users WHERE id = ? FOR UPDATE`, [subject.id]);
+    const elsewhere = await tx.queryOne<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM memberships WHERE user_id = ? AND tenant_id <> ?`,
+      [subject.id, tenantId]
+    );
+    if (Number(elsewhere?.count ?? 0) > 0) return 'shared';
+    await pseudonymise(tx, subject.id);
+    return 'erased';
+  });
+}
+
+async function pseudonymise(db: DatabaseAdapter, userId: string): Promise<void> {
   const tombstone = crypto.randomBytes(8).toString('hex');
-  await root.execute(
+  await db.execute(
     `UPDATE users
      SET email = ?, name = ?, password_hash = ?, is_active = FALSE, mfa_enabled = FALSE,
+         mfa_secret_enc = NULL, mfa_pending_secret_enc = NULL, mfa_recovery_hashes_json = NULL,
          failed_login_count = 0, locked_until = NULL, session_version = session_version + 1
      WHERE id = ?`,
     [
       `erased-${tombstone}@erased.invalid`,
       'Erased user',
       hashPassword(crypto.randomBytes(32).toString('hex')),
-      subject.id,
+      userId,
     ]
   );
 }

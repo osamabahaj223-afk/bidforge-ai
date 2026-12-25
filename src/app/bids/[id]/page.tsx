@@ -1,15 +1,16 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { BidWorkspaceClient } from '@/components/BidWorkspaceClient';
 import { extractBoqItemsFromBidSources, type BoqRequirementInput, type BoqSourceFileInput } from '@/lib/boq-parser';
-import { getServerSession } from '@/server/auth/session';
+import { bidPricesForRole } from '@/server/auth/price-visibility';
+import { getServerSession, pendingAccountSetup, requirePageSession } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { evaluateExportGate } from '@/server/services/exporter';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const session = await getServerSession();
-  if (!session) return { title: 'Bid' };
+  if (!session || pendingAccountSetup(session)) return { title: 'Bid' };
   const { id } = await params;
   const db = await tenantDb(session.tenantId);
   // Tenant-scoped: a bid from another workspace never leaks its title into the tab.
@@ -21,8 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function BidPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession();
-  if (!session) redirect('/login');
+  const session = await requirePageSession();
 
   const { id: bidId } = await params;
   const db = await tenantDb(session.tenantId);
@@ -143,6 +143,14 @@ export default async function BidPage({ params }: { params: Promise<{ id: string
   ]);
 
   const boqExtraction = extractBoqItemsFromBidSources(sourceFiles, requirements);
+  const priced = bidPricesForRole(session.role, {
+    versions,
+    approvals,
+    findings,
+    estimate,
+    rateVersions,
+    derivedBoqItems: boqExtraction.lineItems,
+  });
   const sanitizedSourceFiles = sourceFiles.map((sf) => {
     const rest = { ...(sf as unknown as Record<string, unknown>) };
     delete rest.extracted_pages_json;
@@ -156,17 +164,12 @@ export default async function BidPage({ params }: { params: Promise<{ id: string
         bidId={bidId}
         initialData={{
           bid,
-          versions,
+          ...priced,
           sourceFiles: sanitizedSourceFiles,
-          derivedBoqItems: boqExtraction.lineItems,
           requirements,
           sections,
-          estimate,
-          approvals,
-          findings,
           exports: exportsList,
           disabledAssetIds: disabledAssets.map((d) => d.asset_id),
-          rateVersions,
           ruleVersions,
           approvalPolicy,
           exportGate: technicalExportGate,

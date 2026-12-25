@@ -214,7 +214,7 @@ describe('Gulf standard sections API', () => {
     expect(equipment.suggested).toBe(true);
   });
 
-  it('gives a new bid the Gulf standard sections', async () => {
+  it('gives a new Saudi bid the government format', async () => {
     const res = await createBid(
       buildAuthedRequest({
         url: 'http://localhost:3000/api/bids',
@@ -231,7 +231,7 @@ describe('Gulf standard sections API', () => {
     );
     const tech = rows.filter((r) => r.document_type === 'technical').map((r) => r.section_key);
     const comm = rows.filter((r) => r.document_type === 'commercial').map((r) => r.section_key);
-    expect(tech).toEqual(expect.arrayContaining(['company_profile', 'administrative_documents', 'past_experience', 'team_cvs']));
+    expect(tech).toEqual(expect.arrayContaining(['company_profile', 'administrative_documents', 'saudization_plan', 'team_cvs']));
     expect(comm).toEqual(expect.arrayContaining(['offer_letter', 'priced_boq', 'bid_bond']));
   });
 });
