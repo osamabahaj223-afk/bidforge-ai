@@ -167,7 +167,7 @@ export function LoginForm({
   const tenants = Array.from(new Set(demoAccounts.map((a) => a.tenant)));
 
   return (
-    <main id="main-content" className="min-h-dvh grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <main id="main-content" className="min-h-dvh grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       {/* Product statement: always shown in the night theme. */}
       <section
         data-theme="dark"
@@ -348,7 +348,7 @@ export function LoginForm({
                 {tenants.map((tenant) => (
                   <div key={tenant}>
                     <p className="text-xs font-medium text-slate-500 mb-1.5">{tenant}</p>
-                    <ul className="grid sm:grid-cols-2 gap-2">
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {demoAccounts
                         .filter((a) => a.tenant === tenant)
                         .map((acc) => (

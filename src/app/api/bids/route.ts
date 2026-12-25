@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CreateBidSchema, type TemplateConfig } from '@/lib/types';
+import { structureForCustomer, structureSectionRows, usesSaudiFormats } from '@/lib/proposal-templates/structures';
 import { countryFromJurisdiction, defaultSectionRows, sectionOutlineText } from '@/lib/gulf-tender/proposal-sections';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
@@ -24,6 +25,14 @@ export async function GET(request: NextRequest) {
   );
 
   return NextResponse.json({ bids });
+}
+
+/** Saudi bids start from the government or Aramco format; other Gulf countries keep their own list. */
+function startingSections(kind: 'technical' | 'commercial', d: { jurisdiction: string; customerName: string; responseLanguage: string }) {
+  const country = countryFromJurisdiction(d.jurisdiction);
+  return usesSaudiFormats(country)
+    ? structureSectionRows(structureForCustomer(d.customerName), kind, d.responseLanguage)
+    : defaultSectionRows(kind, country, d.responseLanguage);
 }
 
 export async function POST(request: NextRequest) {
@@ -206,7 +215,7 @@ export async function POST(request: NextRequest) {
         templateConfig: chosenTechCfg,
       });
     } else {
-      const defaultTechSections = defaultSectionRows('technical', countryFromJurisdiction(d.jurisdiction), d.responseLanguage);
+      const defaultTechSections = startingSections('technical', d);
       for (const sec of defaultTechSections) {
         await tx.execute(
           `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, title_ar, description, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
@@ -240,7 +249,7 @@ export async function POST(request: NextRequest) {
         templateConfig: chosenCommCfg,
       });
     } else {
-      const defaultCommSections = defaultSectionRows('commercial', countryFromJurisdiction(d.jurisdiction), d.responseLanguage);
+      const defaultCommSections = startingSections('commercial', d);
       for (const sec of defaultCommSections) {
         await tx.execute(
           `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, title_ar, description, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ExportRequestSchema } from '@/lib/types';
+import { canSeePrices, PRICES_FORBIDDEN } from '@/server/auth/price-visibility';
 import { hasPermission, requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { signShortLivedFileToken } from '@/server/security/crypto';
@@ -36,6 +37,11 @@ export async function POST(
     );
   }
 
+  const seesPrices = canSeePrices(auth.session.role);
+  if (parsed.data.documentType === 'commercial' && !seesPrices) {
+    return NextResponse.json({ error: PRICES_FORBIDDEN }, { status: 403 });
+  }
+
   const db = await tenantDb(auth.session.tenantId);
   const result = await generateBidExport({
     db,
@@ -45,6 +51,7 @@ export async function POST(
     actorId: auth.session.userId,
     format: parsed.data.format,
     mode: parsed.data.mode,
+    includePrices: seesPrices,
   });
 
   if (!result.ok) {

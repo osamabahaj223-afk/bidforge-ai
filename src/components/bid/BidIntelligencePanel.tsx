@@ -124,7 +124,7 @@ export function BidIntelligencePanel({
                         <button
                           type="button"
                           onClick={() => onResolve(target.step, target.docType)}
-                          className="shrink-0 text-xs font-medium text-brand-700 hover:underline whitespace-nowrap"
+                          className="shrink-0 -my-1.5 inline-flex min-h-8 items-center rounded px-1.5 text-xs font-medium text-brand-700 hover:underline whitespace-nowrap"
                         >
                           {tr('Resolve →')}
                         </button>
@@ -158,7 +158,7 @@ export function BidIntelligencePanel({
                         <button
                           type="button"
                           onClick={() => onResolve(target.step, target.docType)}
-                          className="shrink-0 text-xs font-medium text-brand-700 hover:underline whitespace-nowrap"
+                          className="shrink-0 -my-1.5 inline-flex min-h-8 items-center rounded px-1.5 text-xs font-medium text-brand-700 hover:underline whitespace-nowrap"
                         >
                           {tr('Resolve →')}
                         </button>
@@ -229,12 +229,17 @@ export function BidDetailsCard({
   onSaved,
 }: {
   bidId: string;
-  initial: { referenceNumber: string; clientDepartment: string; tenderFee: string; contractDuration: string; currency: string };
+  initial: { referenceNumber: string; clientDepartment: string; tenderFee: string; contractDuration: string; currency: string; deadline: string };
   canEdit: boolean;
   onSaved: () => Promise<unknown>;
 }) {
   const { tr } = useI18n();
   const [form, setForm] = useState(initial);
+  // The deadline is a Riyadh date; its time of day is kept when only the date changes.
+  const riyadh = new Date(Date.parse(initial.deadline) + 3 * 3_600_000);
+  const savedDay = Number.isNaN(riyadh.getTime()) ? '' : riyadh.toISOString().slice(0, 10);
+  const savedTime = savedDay ? riyadh.toISOString().slice(11, 19) : '14:00:00';
+  const [day, setDay] = useState(savedDay);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
@@ -256,6 +261,7 @@ export function BidDetailsCard({
           clientDepartment: form.clientDepartment,
           tenderFee: fee || null,
           contractDuration: form.contractDuration,
+          ...(day && day !== savedDay ? { deadline: `${day}T${savedTime}+03:00` } : {}),
         }),
       });
       if (!res.ok) {
@@ -279,7 +285,16 @@ export function BidDetailsCard({
         </h2>
         <p className="mt-1 text-sm text-slate-600">{tr('The Tender Analyst can fill these in from the tender documents. You can also type them.')}</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <TextField
+          type="date"
+          label={tr('Submission deadline')}
+          hint={tr('Change it when the buyer extends the tender. Approvals given before are withdrawn.')}
+          value={day}
+          required
+          disabled={!canEdit}
+          onChange={(e) => setDay(e.target.value)}
+        />
         <TextField
           label={tr('Reference number (internal)')}
           value={form.referenceNumber}
@@ -315,7 +330,7 @@ export function BidDetailsCard({
         <div className="flex items-center justify-end gap-3">
           {message && (
             <span role="status" className={cx('text-[13px]', message.tone === 'ok' ? 'text-emerald-700' : 'text-red-700')}>
-              {message.text}
+              {tr(message.text)}
             </span>
           )}
           <Button type="submit" size="sm" variant="primary" loading={busy}>

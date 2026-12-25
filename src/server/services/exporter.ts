@@ -19,6 +19,8 @@ import {
   ShadingType,
   AlignmentType,
   PageBreak,
+  PageNumber,
+  TableOfContents,
   convertInchesToTwip,
 } from 'docx';
 import {
@@ -39,10 +41,17 @@ import { runComplianceEvaluation } from './compliance';
 import { computeBidContentHash } from './versioning';
 import { arabicSectionTitle } from '@/lib/section-titles';
 import { cleanSectionTitle, offerLanguage, type OfferLanguage } from '@/lib/gulf-tender/proposal-sections';
+import { countedApprovals } from '@/lib/approvals';
+import { stripEstimateFigures } from '@/lib/estimate-figures';
 import { inspectCommercialConfidentiality, inspectTechnicalPriceLeakage } from './leakage-guard';
 import { templateExplicitlyRequiresPricing } from './template-analyzer';
-import { openCriticalTopics } from './collaboration';
+import { agentReviewState, openCriticalTopics } from './collaboration';
 import { fillCollabText } from '@/lib/collaboration/triggers';
+import { buildCommercialModelView } from './commercial-model';
+import { stripDraftNotes } from '@/lib/bid-forms/draft-notes';
+import { amountInWords } from '@/lib/bid-forms/amount-words';
+import { money, totalsWrittenIn } from '@/lib/bid-forms/forms';
+import { exportLabels } from './export-labels';
 
 export interface ExportGateEvaluation {
   documentType: ProposalDocumentType;
@@ -138,16 +147,22 @@ export async function evaluateExportGate(params: {
       : policy.required_stages_json
     : ['bid_owner', 'technical_reviewer', 'commercial_reviewer', 'executive_approver'];
 
-  const approvals = await db.query<{
+  // The latest decision at each stage counts, so a later rejection or change request withdraws an
+  // earlier approval of the same version. At the same instant, the one that is not an approval wins.
+  const decisions = await db.query<{
     stage: string;
     decision: string;
+    reviewer_id: string;
     is_exception_approval: number | boolean;
   }>(
-    `SELECT stage, decision, is_exception_approval
+    `SELECT stage, decision, reviewer_id, is_exception_approval
      FROM approvals
-     WHERE tenant_id = ? AND bid_id = ? AND document_type = ? AND bid_version_id = ? AND version_hash = ? AND decision = 'approved'`,
+     WHERE tenant_id = ? AND bid_id = ? AND document_type = ? AND bid_version_id = ? AND version_hash = ?
+     ORDER BY decided_at DESC, CASE WHEN decision = 'approved' THEN 1 ELSE 0 END ASC`,
     [tenantId, bidId, documentType, version.id, liveHash]
   );
+  // Each stage also needs a different person, whatever was recorded.
+  const approvals = countedApprovals(decisions);
 
   const approvedSet = new Set(approvals.map((a) => a.stage));
   const missingStages = requiredStages.filter((s) => !approvedSet.has(s));
@@ -158,8 +173,8 @@ export async function evaluateExportGate(params: {
   const compliance = await runComplianceEvaluation({ db, tenantId, bidId, documentType, persist: false });
   const estimate =
     documentType === 'commercial'
-      ? await db.queryOne<{ below_floor: number | boolean }>(
-          `SELECT below_floor FROM estimates WHERE tenant_id = ? AND bid_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1`,
+      ? await db.queryOne<{ below_floor: number | boolean; total_price: string }>(
+          `SELECT below_floor, total_price FROM estimates WHERE tenant_id = ? AND bid_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1`,
           [tenantId, bidId]
         )
       : null;
@@ -191,8 +206,32 @@ export async function evaluateExportGate(params: {
     reasons.push('Commercial estimate is below configured margin floor and lacks a signed executive exception approval.');
   }
 
+  // The offer letter and price schedule carry the total as text. After a price change they must be written
+  // again, or the document would show two different totals.
+  if (documentType === 'commercial') {
+    const written = await db.query<{ title: string; content: string | null }>(
+      `SELECT ds.title, dv.content FROM draft_sections ds
+       JOIN draft_versions dv ON dv.id = ds.current_version_id
+       WHERE ds.tenant_id = ? AND ds.bid_id = ? AND ds.document_type = 'commercial'`,
+      [tenantId, bidId]
+    );
+    for (const sec of written) {
+      if (totalsWrittenIn(sec.content ?? '').some((total) => !estimate || Number(total) !== Number(estimate.total_price))) {
+        reasons.push(`"${cleanSectionTitle(sec.title)}" shows a different total from the saved estimate. Write the section again.`);
+      }
+    }
+  }
+
   // The agents' critical topics must be settled (agreed, decided or accepted as a deviation) before a
   // final document goes out: instructions section 5, "collaborate before document completion".
+  // The owner requires the agents' review before any final export (2026-12-21): a review must exist
+  // and must have seen this document's content as it is now.
+  const reviewState = await agentReviewState(db, tenantId, bidId, documentType, liveHash);
+  if (reviewState === 'never') {
+    reasons.push(`The agents have not reviewed the ${docLabel} yet. Run the review in the agent collaboration workspace.`);
+  } else if (reviewState === 'outdated') {
+    reasons.push(`The ${docLabel} changed after the agents' last review. Run the review again in the agent collaboration workspace.`);
+  }
   for (const topic of await openCriticalTopics(db, tenantId, bidId)) {
     reasons.push(`Open critical agent topic: ${fillCollabText(topic.titleKey, topic.titleArgs)}. Settle it in the agent collaboration workspace.`);
   }
@@ -266,9 +305,11 @@ function resolveOptionalArabicFontPath(weight: 'regular' | 'bold' = 'regular'): 
   return null;
 }
 
-function runsToPlainString(runs: InlineRun[]): string {
+const confirmationLabel = (rtl: boolean) => (rtl ? '[يتطلب تأكيدًا]' : '[Requires Confirmation]');
+
+function runsToPlainString(runs: InlineRun[], rtl = false): string {
   return runs
-    .map((r) => (r.type === 'needsConfirmation' ? '[Requires Confirmation]' : r.type === 'citation' ? r.label : r.text))
+    .map((r) => (r.type === 'needsConfirmation' ? confirmationLabel(rtl) : r.type === 'citation' ? r.label : r.text))
     .join('');
 }
 
@@ -341,7 +382,21 @@ interface ExportRenderPayload {
   sourceLookup: Map<string, string>;
   /** Language the offer is written in. A bilingual offer shows every heading in English and Arabic. */
   language?: OfferLanguage;
+  /** Confidentiality marking of the bid, shown in the header and the document control table. */
+  classification?: string;
+  /** Earlier snapshots of this document, newest first, for the revision history. */
+  revisions?: Array<{ version: number; date: string; note: string; hash: string }>;
+  /** Client-facing manpower rates and payment schedule (commercial document only; no cost figures). */
+  commercialModel?: {
+    manpower: Array<{ title: string; headcount: number; months: string; monthlyRate: string; total: string }>;
+    manpowerTotal: string | null;
+    schedule: Array<{ label: string; pct: string; amount: string; trigger: string }>;
+    advancePct: string | null;
+    retentionPct: string | null;
+    paymentDays: number | null;
+  } | null;
   sections: Array<{
+    key: string;
     title: string;
     /** Arabic heading of the section. */
     titleAr?: string;
@@ -368,12 +423,33 @@ interface ExportRenderPayload {
   } | null;
 }
 
+/** What still has to be printed after the sections, so that nothing appears twice. */
+function closingPages(params: ExportRenderPayload) {
+  const est =
+    params.documentType === 'commercial' || templateExplicitlyRequiresPricing(params.templateConfig) ? params.estimate : null;
+  // A section counts only if it shows today's figures; an older one does not hide what changed since.
+  const shown = (...parts: string[]) => {
+    const wanted = parts.map((p) => p.trim()).filter(Boolean);
+    return params.sections.some((s) => wanted.every((w) => s.content.includes(w)));
+  };
+  const totalShown = Boolean(est) && params.sections.some((s) => totalsWrittenIn(s.content).some((t) => Number(t) === Number(est!.totalPrice)));
+  const hasTerms = Boolean(est && (est.assumptions || est.exclusions));
+  const terms = est && (hasTerms ? !shown(est.assumptions, est.exclusions) : !totalShown) ? { assumptions: est.assumptions, exclusions: est.exclusions } : null;
+  const cm = params.documentType === 'commercial' ? params.commercialModel : null;
+  return {
+    prices: totalShown ? null : est,
+    terms,
+    manpower: cm && cm.manpower.length > 0 ? cm : null,
+    schedule: cm && cm.schedule.length > 0 && !shown(...cm.schedule.flatMap((m) => [m.label, money(m.amount)])) ? cm : null,
+  };
+}
+
 function measurePdfRunsHeight(
   doc: PDFKit.PDFDocument,
   runs: InlineRun[],
   options: { fontSize: number; width: number; isRtl: boolean; arabicFontRegistered: boolean }
 ): number {
-  const fullText = breakLongTokens(runsToPlainString(runs));
+  const fullText = breakLongTokens(runsToPlainString(runs, options.isRtl));
   const useAr = (options.isRtl || containsArabic(fullText)) && options.arabicFontRegistered;
   doc.font(useAr ? 'ArabicFont' : 'Helvetica').fontSize(options.fontSize);
   const lines = wrapTextToLines(doc, fullText, options.width);
@@ -464,7 +540,7 @@ function drawPlainTextBlock(
           color: options.color,
         });
       } else {
-        doc.text(line, options.x, lineY, { width: options.width, lineBreak: false });
+        doc.text(line, options.x, lineY, { width: options.width, align: options.align ?? 'left', lineBreak: false });
       }
       doc.y = lineY + lineH;
     }
@@ -474,7 +550,7 @@ function drawPlainTextBlock(
     .font(options.bold ? 'Helvetica-Bold' : 'Helvetica')
     .fontSize(options.fontSize)
     .fillColor(options.color)
-    .text(safe, options.x, doc.y, { width: options.width, lineGap: options.lineGap });
+    .text(safe, options.x, doc.y, { width: options.width, lineGap: options.lineGap, align: options.align ?? 'left' });
 }
 
 /**
@@ -494,7 +570,7 @@ function renderPdfRunsSafe(
     arabicFontRegistered: boolean;
   }
 ) {
-  const fullText = breakLongTokens(runsToPlainString(runs));
+  const fullText = breakLongTokens(runsToPlainString(runs, options.isRtl));
   const hasAr = containsArabic(fullText);
 
   if (options.isRtl || (hasAr && options.arabicFontRegistered)) {
@@ -578,6 +654,34 @@ function renderPdfRunsSafe(
   doc.x = doc.page.margins.left;
 }
 
+/** Column widths that follow the text: a price or number column stays narrow, a description gets the room. */
+function pdfColumnWidths(
+  doc: PDFKit.PDFDocument,
+  block: { headers: InlineRun[][]; rows: InlineRun[][][] },
+  total: number,
+  rtl: boolean,
+  arabicFontRegistered: boolean
+): number[] {
+  const n = Math.max(1, block.headers.length);
+  const min: number[] = Array(n).fill(20);
+  const want: number[] = Array(n).fill(20);
+  for (const [r, row] of [block.headers, ...block.rows].entries()) {
+    for (let c = 0; c < n; c++) {
+      const text = breakLongTokens(runsToPlainString(row[c] ?? [], rtl), 28);
+      const ar = arabicFontRegistered && containsArabic(text);
+      const bold = r === 0 || text.length < 24;
+      doc.font(ar ? (bold ? 'ArabicFontBold' : 'ArabicFont') : bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
+      for (const word of text.split(/\s+/)) min[c] = Math.max(min[c]!, doc.widthOfString(word) + 12);
+      want[c] = Math.max(want[c]!, Math.min(260, doc.widthOfString(text) + 12));
+    }
+  }
+  const minSum = min.reduce((a, v) => a + v, 0);
+  if (minSum >= total) return min.map((w) => (w / minSum) * total);
+  const extra = want.map((w, i) => Math.max(0, w - min[i]!));
+  const extraSum = extra.reduce((a, v) => a + v, 0);
+  return min.map((w, i) => w + (total - minSum) * (extraSum > 0 ? extra[i]! / extraSum : 1 / n));
+}
+
 async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const tpl = params.templateConfig;
@@ -616,100 +720,83 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
     const accent = b?.brandColor ?? '#0f4c81';
     const dateFmt = tpl?.dateFormat ?? 'DD MMM YYYY';
     const currStyle = tpl?.currencyDisplay ?? 'prefix';
-    const formattedDeadline = formatLocalDate(params.deadline, dateFmt, tpl?.languageMode === 'ar' ? 'ar' : 'en');
+const language = params.language ?? 'en';
+    // Without an Arabic font the fixed words stay in English instead of printing empty boxes.
+    const labels = exportLabels(arabicFontRegistered ? language : 'en', params.documentType, dateFmt);
+    const L = labels.t;
+    const formattedDeadline = labels.date(params.deadline);
     const leftX = doc.page.margins.left;
     const usableWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
     const bottomLimit = () => doc.page.height - doc.page.margins.bottom;
+    const side = labels.rtl ? 'right' : 'left';
+    /** One block of the document's own fixed text, in its language and on its side of the page. */
+    const say = (text: string, o: { size?: number; bold?: boolean; color?: string } = {}) => {
+      const size = o.size ?? 10;
+      doc.font(o.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size);
+      if (doc.y + size * 2 > bottomLimit()) doc.addPage();
+      drawPlainTextBlock(doc, text, { x: leftX, width: usableWidth, bold: Boolean(o.bold), fontSize: size, color: o.color ?? '#334155', arabicFontRegistered, lineGap: 3, align: side });
+      doc.moveDown(0.2);
+    };
+    /** One line that never wraps: page headers and footers. */
+    const sayLine = (text: string, x: number, y: number, width: number, align: 'left' | 'right', o: { size: number; bold?: boolean; color: string }) => {
+      const ar = arabicFontRegistered && containsArabic(text);
+      const fontName = ar ? (o.bold ? 'ArabicFontBold' : 'ArabicFont') : o.bold ? 'Helvetica-Bold' : 'Helvetica';
+      doc.font(fontName).fontSize(o.size).fillColor(o.color);
+      if (!ar) {
+        doc.text(text, x, y, { width, align, lineBreak: false, ellipsis: true });
+        return;
+      }
+      renderRtlTokenLine(doc, wrapTextToLines(doc, text, width)[0] ?? '', { x, width, y, align, fontName, fontSize: o.size, color: o.color });
+    };
 
     // Branded Cover Page (Page 0)
     doc.rect(0, 0, doc.page.width, 18).fill(accent);
     doc.y = doc.page.margins.top + 16;
 
     if (params.watermark) {
-      doc.font('Helvetica-Bold').fillColor('#dc2626').fontSize(11).text(params.watermark, leftX, doc.y, {
-        width: usableWidth,
-        align: 'center',
-      });
+      if (labels.rtl) say(params.watermark, { size: 11, bold: true, color: '#dc2626' });
+      else doc.font('Helvetica-Bold').fillColor('#dc2626').fontSize(11).text(params.watermark, leftX, doc.y, { width: usableWidth, align: 'center' });
       doc.moveDown(1);
     }
 
     const logo = loadRasterLogoBytes(b);
     if (logo) {
       try {
-        doc.image(logo.bytes, leftX, doc.y, { fit: [120, 60] });
+        doc.image(logo.bytes, labels.rtl ? leftX + usableWidth - 120 : leftX, doc.y, { fit: [120, 60], align: labels.rtl ? 'right' : undefined });
         doc.y += 72;
       } catch {
         // Ignore gracefully
       }
     }
 
-    const docLabel = params.documentType === 'commercial' ? 'Commercial Proposal' : 'Technical Proposal';
-    const docSubtitle =
-      params.documentType === 'commercial'
-        ? 'Commercial Proposal — Pricing, Rate Breakdown, Taxes & Payment Terms'
-        : 'Technical Proposal — Scope, Architecture, Delivery Plan & Compliance';
-
-    if (b) {
-      drawPlainTextBlock(doc, `${b.displayName} (${b.legalName})`, {
-        x: leftX,
-        width: usableWidth,
-        bold: true,
-        fontSize: 12,
-        color: accent,
-        arabicFontRegistered,
-      });
-      doc.moveDown(0.4);
-    }
-
-    doc.font('Helvetica-Bold').fillColor(accent).fontSize(11).text(docLabel.toUpperCase(), leftX, doc.y, {
-      width: usableWidth,
-    });
-    doc.moveDown(0.2);
-
-    drawPlainTextBlock(doc, `${params.title} — ${docLabel}`, {
-      x: leftX,
-      width: usableWidth,
-      bold: true,
-      fontSize: 22,
-      color: '#0f172a',
-      arabicFontRegistered,
-    });
-    doc.moveDown(0.3);
-    doc.font('Helvetica').fillColor('#475569').fontSize(12).text(docSubtitle, leftX, doc.y, {
-      width: usableWidth,
-    });
-    doc.moveDown(1.2);
-
-    doc.font('Helvetica').fontSize(10).fillColor('#334155');
-    const coverLines = [
-      `Prepared For: ${params.customerName}`,
-      `Opportunity Reference: ${params.opportunityCode}`,
-      `Submission Deadline: ${formattedDeadline}`,
-      `Snapshot Version: v${params.versionNumber} (${params.versionHash.slice(0, 12)})`,
-      b?.address ? `Address: ${b.address}` : null,
-      b?.contactEmail || b?.contactPhone
-        ? `Proposal Contact: ${[b.contactEmail, b.contactPhone].filter(Boolean).join(' | ')}`
-        : null,
-      b?.registrationId ? `Registration ID: ${b.registrationId}` : null,
-      b?.taxId ? `Tax ID: ${b.taxId}` : null,
-    ].filter(Boolean) as string[];
-
-    for (const line of coverLines) {
-      drawPlainTextBlock(doc, line, {
-        x: leftX,
-        width: usableWidth,
-        bold: false,
-        fontSize: 10,
-        color: '#334155',
-        arabicFontRegistered,
-        lineGap: 3,
-      });
+    const docLabel = labels.document;
+    const company = b ? (b.displayName === b.legalName ? b.legalName : `${b.displayName} (${b.legalName})`) : null;
+    if (company) {
+      say(company, { size: 12, bold: true, color: accent });
       doc.moveDown(0.2);
     }
+    say(labels.rtl ? docLabel : docLabel.toUpperCase(), { size: 11, bold: true, color: accent });
+    say(`${params.title} — ${docLabel}`, { size: 22, bold: true, color: '#0f172a' });
+    say(labels.subtitle, { size: 12, color: '#475569' });
+    doc.moveDown(1);
+
+    const coverLines = [
+      `${L('Prepared For', 'مقدم إلى')}: ${params.customerName}`,
+      `${L('Opportunity Reference', 'رقم المنافسة')}: ${params.opportunityCode}`,
+      `${L('Submission Deadline', 'الموعد النهائي للتقديم')}: ${formattedDeadline}`,
+      // The content fingerprint is for internal tracing, so only a draft shows it.
+      `${L('Version', 'الإصدار')}: v${params.versionNumber}${params.watermark ? ` (${params.versionHash.slice(0, 12)})` : ''}`,
+      b?.address ? `${L('Address', 'العنوان')}: ${b.address}` : null,
+      b?.contactEmail || b?.contactPhone
+        ? `${L('Proposal Contact', 'التواصل بشأن العرض')}: ${[b.contactEmail, b.contactPhone].filter(Boolean).join(' | ')}`
+        : null,
+      b?.registrationId ? `${L('Registration ID', 'رقم السجل')}: ${b.registrationId}` : null,
+      b?.taxId ? `${L('Tax ID', 'الرقم الضريبي')}: ${b.taxId}` : null,
+    ].filter(Boolean) as string[];
+    for (const line of coverLines) say(line);
 
     // Automatic Table of Contents Page
     doc.addPage();
-    const language = params.language ?? 'en';
     if (language === 'ar' && arabicFontRegistered) {
       drawPlainTextBlock(doc, TOC_TITLE_AR, {
         x: leftX,
@@ -820,7 +907,7 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
       doc.y += 12;
       doc.x = leftX;
 
-      const cleanText = registry.normalizeText(sec.content || 'Section content pending review.');
+      const cleanText = registry.normalizeText(sec.content || labels.emptySection);
       const blocks = parseRichBlocks(cleanText);
 
       for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
@@ -949,21 +1036,27 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
           doc.moveDown(0.25);
         } else if (block.type === 'table') {
           const colCount = Math.max(1, block.headers.length);
-          const colWidths =
-            colCount === 4
-              ? [usableWidth * 0.14, usableWidth * 0.38, usableWidth * 0.16, usableWidth * 0.32]
-              : Array.from({ length: colCount }, () => usableWidth / colCount);
+          const colWidths = pdfColumnWidths(doc, block, usableWidth, isRtl, arabicFontRegistered);
+          /** Left edge of each column; an Arabic table starts at the right-hand side. */
+          const colX: number[] = [];
+          for (let c = 0, used = 0; c < colCount; c++) {
+            used += colWidths[c]!;
+            colX.push(isRtl ? leftX + usableWidth - used : leftX + used - colWidths[c]!);
+          }
 
           const measureAndRenderRow = (cells: InlineRun[][], isHeader: boolean, rowIdx: number) => {
             const prepared = cells.slice(0, colCount).map((cellRuns, cIdx) => {
               const colW = colWidths[cIdx]!;
-              const rawText = breakLongTokens(runsToPlainString(cellRuns), 28);
+              const rawText = breakLongTokens(runsToPlainString(cellRuns, isRtl), 28);
               const cellHasArabic = containsArabic(rawText);
-              const cellIsRtl = cellHasArabic || (isRtl && isHeader);
+              const cellIsRtl = cellHasArabic || isRtl;
+              const bold = isHeader || (cellRuns.length > 0 && cellRuns.every((r) => r.type === 'bold'));
               const fontName =
                 cellHasArabic && arabicFontRegistered
-                  ? 'ArabicFont'
-                  : isHeader
+                  ? bold
+                    ? 'ArabicFontBold'
+                    : 'ArabicFont'
+                  : bold
                     ? 'Helvetica-Bold'
                     : 'Helvetica';
               doc.font(fontName).fontSize(8.5);
@@ -982,17 +1075,15 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
             }
 
             const y = doc.y;
-            let cursorX = leftX;
-            for (const cell of prepared) {
+            for (const [c, cell] of prepared.entries()) {
               doc
-                .rect(cursorX, y, cell.colW, rowHeight)
+                .rect(colX[c]!, y, cell.colW, rowHeight)
                 .fillAndStroke(isHeader ? accent : rowIdx % 2 === 1 ? '#f8fafc' : '#ffffff', '#cbd5e1');
-              cursorX += cell.colW;
             }
 
-            cursorX = leftX;
             const cellTextColor = isHeader ? '#ffffff' : '#1e293b';
-            for (const cell of prepared) {
+            for (const [c, cell] of prepared.entries()) {
+              const cellX = colX[c]!;
               doc
                 .font(cell.fontName)
                 .fontSize(8.5)
@@ -1002,7 +1093,7 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
               for (const ln of cell.rawLines) {
                 if (cell.cellHasArabic && containsArabic(ln)) {
                   renderRtlTokenLine(doc, ln, {
-                    x: cursorX + 5,
+                    x: cellX + 5,
                     width: cell.colW - 10,
                     y: lineY,
                     align: 'right',
@@ -1011,7 +1102,7 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
                     color: cellTextColor,
                   });
                 } else {
-                  doc.text(ln, cursorX + 5, lineY, {
+                  doc.text(ln, cellX + 5, lineY, {
                     width: cell.colW - 10,
                     align: cell.cellIsRtl ? 'right' : 'left',
                     lineBreak: false,
@@ -1019,7 +1110,6 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
                 }
                 lineY += step;
               }
-              cursorX += cell.colW;
             }
 
             doc.y = y + rowHeight;
@@ -1035,48 +1125,45 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
       doc.moveDown(0.5);
     }
 
-    // Commercial Summary — only in Commercial Proposal (or if a Technical template explicitly requires pricing)
-    const includePricing =
-      Boolean(params.estimate) && (params.documentType === 'commercial' || templateExplicitlyRequiresPricing(tpl));
-    if (includePricing && params.estimate) {
+    // Closing pages: only what the sections have not already shown. The internal margin is never printed.
+    const closing = closingPages(params);
+    const cash = (v: string) => formatLocalCurrency(v, params.currency, currStyle);
+    if (closing.prices) {
+      const est = closing.prices;
       doc.addPage();
-      doc.font('Helvetica-Bold').fillColor(accent).fontSize(15).text('Commercial Pricing Summary', leftX, doc.y, {
-        width: usableWidth,
-      });
-      doc.moveDown(0.6);
-      doc.font('Helvetica').fillColor('#334155').fontSize(10);
-      const summaryLines = [
-        `Subtotal: ${formatLocalCurrency(params.estimate.subtotal, params.currency, currStyle)}`,
-        `Discounts: ${formatLocalCurrency(params.estimate.discountTotal, params.currency, currStyle)}`,
-        `Configured VAT/Tax (Requires Finance Confirmation): ${formatLocalCurrency(params.estimate.taxAmount, params.currency, currStyle)}`,
-      ];
-      for (const line of summaryLines) {
-        doc.text(line, leftX, doc.y, { width: usableWidth, lineGap: 3 });
-        doc.moveDown(0.2);
-      }
-      doc.font('Helvetica-Bold').fillColor(accent).text(
-        `Total Proposed Price: ${formatLocalCurrency(params.estimate.totalPrice, params.currency, currStyle)}`,
-        leftX,
-        doc.y,
-        { width: usableWidth }
-      );
-      doc.moveDown(0.2);
-      doc.font('Helvetica').fillColor('#334155').text(
-        `Internal Gross Margin Snapshot: ${params.estimate.grossMarginPct}%`,
-        leftX,
-        doc.y,
-        { width: usableWidth }
-      );
+      say(labels.both('Commercial Pricing Summary', 'ملخص الأسعار'), { size: 15, bold: true, color: accent });
+      say(`${L('Subtotal', 'المجموع')}: ${cash(est.subtotal)}`);
+      if (Number(est.discountTotal) !== 0) say(`${L('Discounts', 'الخصومات')}: ${cash(est.discountTotal)}`);
+      say(`${L('VAT', 'ضريبة القيمة المضافة')}: ${cash(est.taxAmount)}`);
+      say(`${L('Total Proposed Price', 'إجمالي سعر العرض')}: ${cash(est.totalPrice)}`, { bold: true, color: accent });
+      const words = amountInWords(est.totalPrice, params.currency, labels.rtl ? 'ar' : 'en');
+      if (words) say(words);
+    }
+    if (closing.terms) {
       doc.moveDown(0.5);
-      doc.text(breakLongTokens(`Assumptions: ${params.estimate.assumptions || 'None specified'}`), leftX, doc.y, {
-        width: usableWidth,
-        lineGap: 3,
-      });
-      doc.moveDown(0.25);
-      doc.text(breakLongTokens(`Exclusions: ${params.estimate.exclusions || 'None specified'}`), leftX, doc.y, {
-        width: usableWidth,
-        lineGap: 3,
-      });
+      say(`${L('Assumptions', 'الافتراضات')}: ${closing.terms.assumptions || L('None specified', 'لا يوجد')}`);
+      say(`${L('Exclusions', 'الاستثناءات')}: ${closing.terms.exclusions || L('None specified', 'لا يوجد')}`);
+    }
+    if (closing.manpower) {
+      const cm = closing.manpower;
+      doc.moveDown(0.8);
+      say(labels.both('Manpower Rates', 'أسعار القوى العاملة'), { size: 13, bold: true, color: accent });
+      for (const m of cm.manpower) {
+        say(L(`${m.title}: ${m.headcount} × ${m.months} months at ${cash(m.monthlyRate)} a month = ${cash(m.total)}`, `${m.title}: العدد ${m.headcount}، الأشهر ${m.months}، السعر الشهري ${cash(m.monthlyRate)}، الإجمالي ${cash(m.total)}`));
+      }
+      if (cm.manpowerTotal) say(`${L('Manpower total', 'إجمالي القوى العاملة')}: ${cash(cm.manpowerTotal)}`);
+    }
+    if (closing.schedule) {
+      const cm = closing.schedule;
+      doc.moveDown(0.6);
+      say(labels.both('Payment Schedule', 'جدول الدفعات'), { size: 13, bold: true, color: accent });
+      for (const m of cm.schedule) say(`${m.label} (${m.pct}%)${m.trigger ? `${L(',', '،')} ${m.trigger}` : ''}: ${cash(m.amount)}`);
+      const terms = [
+        cm.advancePct ? `${L('Advance payment', 'الدفعة المقدمة')}: ${cm.advancePct}%` : null,
+        cm.retentionPct ? `${L('Retention', 'المحتجز')}: ${cm.retentionPct}%` : null,
+        cm.paymentDays !== null ? `${L('Payment period', 'مدة السداد')}: ${cm.paymentDays} ${L('days', 'يومًا')}` : null,
+      ].filter(Boolean);
+      if (terms.length) say(terms.join(' · '));
     }
 
     // Clean Deduplicated Endnotes / Source References
@@ -1084,21 +1171,9 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
     if (allCitations.length > 0) {
       doc.moveDown(1);
       if (doc.y + 80 > bottomLimit()) doc.addPage();
-      doc.font('Helvetica-Bold').fillColor(accent).fontSize(13).text('Source References & Traceability Notes', leftX, doc.y, {
-        width: usableWidth,
-      });
-      doc.moveDown(0.4);
-      doc.font('Helvetica').fontSize(9).fillColor('#334155');
-      for (const c of allCitations) {
-        const refText = breakLongTokens(`[${c.number}] ${c.detail}`);
-        const h = doc.heightOfString(refText, { width: usableWidth }) + 4;
-        if (doc.y + h > bottomLimit()) {
-          doc.addPage();
-          doc.font('Helvetica').fontSize(9).fillColor('#334155');
-        }
-        doc.text(refText, leftX, doc.y, { width: usableWidth, lineGap: 2 });
-        doc.moveDown(0.15);
-      }
+      say(labels.both('Source References & Traceability Notes', 'المراجع والمصادر'), { size: 13, bold: true, color: accent });
+      doc.moveDown(0.2);
+      for (const c of allCitations) say(`[${c.number}] ${c.detail}`, { size: 9 });
     }
 
     // Draw consistent headers and footers safely inside page margins (zero body collision)
@@ -1115,35 +1190,19 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
       doc.page.margins.bottom = 0;
 
       try {
+        const grey = '#64748b';
+        // Arabic pages mirror: the document name sits on the right, the page number on the left.
+        const wide = pUsable * 0.65;
+        const narrow = pUsable * 0.33;
+        const mainX = labels.rtl ? pLeft + pUsable - wide : pLeft;
+        const otherX = labels.rtl ? pLeft : pLeft + pUsable - narrow;
+        const other = labels.rtl ? 'left' : 'right';
         if (i > 0) {
-          const hdrText = `${docLabel} · ${b?.headerText || params.title}`;
-          doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(hdrText, pLeft, 24, {
-            width: pUsable * 0.65,
-            align: 'left',
-            lineBreak: false,
-            ellipsis: true,
-          });
-          if (params.watermark) {
-            doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#dc2626').text('DRAFT — NOT APPROVED', pLeft + pUsable * 0.65, 24, {
-              width: pUsable * 0.35,
-              align: 'right',
-              lineBreak: false,
-            });
-          }
+          sayLine(`${docLabel} · ${b?.headerText || params.title}`, mainX, 24, wide, side, { size: 8, color: grey });
+          if (params.watermark) sayLine(labels.draftTag, otherX, 24, narrow, other, { size: 7.5, bold: true, color: '#dc2626' });
         }
-
-        const footerLeft = `${docLabel} · ${b?.footerText || 'Confidential Proposal'}`;
-        doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(footerLeft, pLeft, pHeight - 32, {
-          width: pUsable * 0.75,
-          align: 'left',
-          lineBreak: false,
-          ellipsis: true,
-        });
-        doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(`Page ${i + 1} of ${pageRange.count}`, pLeft + pUsable * 0.75, pHeight - 32, {
-          width: pUsable * 0.25,
-          align: 'right',
-          lineBreak: false,
-        });
+        sayLine(`${docLabel} · ${b?.footerText || L('Confidential Proposal', 'عرض سري')}`, mainX, pHeight - 32, wide, side, { size: 8, color: grey });
+        sayLine(labels.page(i + 1, pageRange.count), otherX, pHeight - 32, narrow, other, { size: 8, color: grey });
       } finally {
         doc.page.margins.top = savedTop;
         doc.page.margins.bottom = savedBottom;
@@ -1154,22 +1213,54 @@ async function buildPdfBuffer(params: ExportRenderPayload): Promise<Buffer> {
   });
 }
 
-function toDocxRuns(runs: InlineRun[], fontFamily: string): TextRun[] {
+/**
+ * Inline runs for Word. In a right-to-left paragraph every run is marked right-to-left too, so Word lays
+ * out Arabic words, numbers and Latin terms in the right order (paragraph direction alone is not enough).
+ */
+function toDocxRuns(runs: InlineRun[], fontFamily: string, rtl = false): TextRun[] {
+  const rightToLeft = rtl || undefined;
   return runs.map((r) => {
     switch (r.type) {
       case 'bold':
-        return new TextRun({ text: r.text, bold: true, font: fontFamily });
+        return new TextRun({ text: r.text, bold: true, font: fontFamily, rightToLeft });
       case 'italic':
-        return new TextRun({ text: r.text, italics: true, font: fontFamily });
+        return new TextRun({ text: r.text, italics: true, font: fontFamily, rightToLeft });
       case 'code':
         return new TextRun({ text: r.text, font: 'Courier New' });
       case 'citation':
-        return new TextRun({ text: ` ${r.label}`, bold: true, superScript: true, color: '0369A1', font: fontFamily });
+        return new TextRun({ text: ` ${r.label}`, bold: true, superScript: true, color: '0369A1', font: fontFamily, rightToLeft });
       case 'needsConfirmation':
-        return new TextRun({ text: '[Requires Confirmation]', bold: true, color: 'B45309', font: fontFamily });
+        return new TextRun({ text: confirmationLabel(rtl), bold: true, color: 'B45309', font: fontFamily, rightToLeft });
       default:
-        return new TextRun({ text: r.text, font: fontFamily });
+        return new TextRun({ text: r.text, font: fontFamily, rightToLeft });
     }
+  });
+}
+
+/** A plain two-or-more column table for document control, revisions and commercial schedules. */
+function simpleDocxTable(headers: string[], rows: string[][], fontFamily: string, accentHex: string, rtl = false): Table {
+  const margins = { top: 60, bottom: 60, left: 100, right: 100 };
+  const cell = (text: string, header: boolean) =>
+    new TableCell({
+      margins,
+      shading: header ? { type: ShadingType.CLEAR, fill: accentHex } : undefined,
+      children: [
+        new Paragraph({
+          bidirectional: rtl,
+          alignment: rtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          children: [new TextRun({ text, bold: header, color: header ? 'FFFFFF' : undefined, font: fontFamily, rightToLeft: rtl || undefined })],
+        }),
+      ],
+    });
+  const border = { style: BorderStyle.SINGLE, size: 1, color: 'CBD5E1' };
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    visuallyRightToLeft: rtl,
+    borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
+    rows: [
+      new TableRow({ tableHeader: true, cantSplit: true, children: headers.map((h) => cell(h, true)) }),
+      ...rows.map((r) => new TableRow({ cantSplit: true, children: r.map((c) => cell(c, false)) })),
+    ],
   });
 }
 
@@ -1180,25 +1271,33 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
   const fontFamily = tpl?.fontFamily ?? 'Calibri';
   const dateFmt = tpl?.dateFormat ?? 'DD MMM YYYY';
   const currStyle = tpl?.currencyDisplay ?? 'prefix';
-  const formattedDeadline = formatLocalDate(params.deadline, dateFmt, tpl?.languageMode === 'ar' ? 'ar' : 'en');
+const language = params.language ?? 'en';
+  const labels = exportLabels(language, params.documentType, dateFmt);
+  const docRtl = labels.rtl;
+  const dc = labels.both;
+  const formattedDeadline = labels.date(params.deadline);
+  /** A paragraph of the document's own fixed text, in its direction. */
+  const line = (text: string, o: { bold?: boolean; color?: string; heading?: (typeof HeadingLevel)[keyof typeof HeadingLevel]; before?: number; after?: number; center?: boolean } = {}) =>
+    new Paragraph({
+      heading: o.heading,
+      keepNext: Boolean(o.heading),
+      bidirectional: docRtl,
+      alignment: o.center ? AlignmentType.CENTER : docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      spacing: { before: o.before, after: o.after ?? 80 },
+      children: [new TextRun({ text, bold: o.bold, color: o.color, font: fontFamily, rightToLeft: docRtl || undefined })],
+    });
   const margins = tpl?.marginsMm ?? { top: 20, right: 20, bottom: 20, left: 20 };
   const mmToTwip = (mm: number) => Math.round((mm / 25.4) * 1440);
 
-  const children: Array<Paragraph | Table> = [];
+  const children: Array<Paragraph | Table | TableOfContents> = [];
 
-  if (params.watermark) {
-    children.push(
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        children: [new TextRun({ text: params.watermark, bold: true, color: 'DC2626', font: fontFamily })],
-      })
-    );
-  }
+  if (params.watermark) children.push(line(params.watermark, { bold: true, color: 'DC2626', center: true }));
 
   const logo = loadRasterLogoBytes(b);
   if (logo) {
     children.push(
       new Paragraph({
+        alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         children: [
           new ImageRun({
             type: logo.type,
@@ -1210,111 +1309,103 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
     );
   }
 
-  if (b) {
-    children.push(
-      new Paragraph({
-        children: [
-          new TextRun({
-            text: `${b.displayName} (${b.legalName})`,
-            bold: true,
-            color: accentHex,
-            font: fontFamily,
-          }),
-        ],
-      })
-    );
+  const docLabel = labels.document;
+  if (b) children.push(line(b.displayName === b.legalName ? b.legalName : `${b.displayName} (${b.legalName})`, { bold: true, color: accentHex }));
+  children.push(line(`${params.title} — ${docLabel}`, { heading: HeadingLevel.TITLE }));
+  children.push(line(labels.subtitle, { color: '475569', after: 160 }));
+  for (const text of [
+    `${labels.t('Prepared For', 'مقدم إلى')}: ${params.customerName}`,
+    `${labels.t('Opportunity', 'رقم المنافسة')}: ${params.opportunityCode}`,
+    `${labels.t('Deadline', 'الموعد النهائي للتقديم')}: ${formattedDeadline}`,
+    `${labels.t('Version', 'الإصدار')}: v${params.versionNumber}${params.watermark ? ` (${params.versionHash.slice(0, 12)})` : ''}`,
+    b?.address ? `${labels.t('Address', 'العنوان')}: ${b.address}` : '',
+    b?.contactEmail || b?.contactPhone ? `${labels.t('Contact', 'التواصل')}: ${[b.contactEmail, b.contactPhone].filter(Boolean).join(' | ')}` : '',
+    b?.registrationId ? `${labels.t('Registration ID', 'رقم السجل')}: ${b.registrationId}` : '',
+    b?.taxId ? `${labels.t('Tax ID', 'الرقم الضريبي')}: ${b.taxId}` : '',
+  ]) {
+    if (text) children.push(line(text));
   }
-
-  const docLabel = params.documentType === 'commercial' ? 'Commercial Proposal' : 'Technical Proposal';
-  const docSubtitle =
-    params.documentType === 'commercial'
-      ? 'Commercial Proposal — Pricing, Rate Breakdown, Taxes & Payment Terms'
-      : 'Technical Proposal — Scope, Architecture, Delivery Plan & Compliance';
-
-  children.push(
-    new Paragraph({
-      text: `${params.title} — ${docLabel}`,
-      heading: HeadingLevel.TITLE,
-      keepNext: true,
-    })
-  );
-  children.push(
-    new Paragraph({
-      spacing: { after: 160 },
-      children: [new TextRun({ text: docSubtitle, color: '475569', font: fontFamily })],
-    })
-  );
-  children.push(
-    new Paragraph({
-      spacing: { after: 100 },
-      children: [
-        new TextRun({
-          text: `Prepared For: ${params.customerName} | Opportunity: ${params.opportunityCode} | Deadline: ${formattedDeadline} | Version v${params.versionNumber} (${params.versionHash.slice(0, 12)})`,
-          font: fontFamily,
-        }),
-      ],
-    })
-  );
-  if (b?.address) children.push(new Paragraph({ text: `Address: ${b.address}` }));
-  if (b?.contactEmail || b?.contactPhone) {
-    children.push(
-      new Paragraph({ text: `Contact: ${[b.contactEmail, b.contactPhone].filter(Boolean).join(' | ')}` })
-    );
-  }
-  if (b?.registrationId) children.push(new Paragraph({ text: `Registration ID: ${b.registrationId}` }));
-  if (b?.taxId) children.push(new Paragraph({ text: `Tax ID: ${b.taxId}` }));
 
   children.push(new Paragraph({ children: [new PageBreak()] }));
 
-  // Automatic Table of Contents
-  const language = params.language ?? 'en';
+  // Document control and revision history, so a reader knows which version this is and who it is for.
+  const classification = labels.classification(params.classification || 'confidential');
+  // The fingerprint, the approval status and the internal change notes are for the team, so only a draft has them.
   children.push(
     new Paragraph({
-      text: language === 'ar' ? TOC_TITLE_AR : 'Table of Contents',
-      heading: HeadingLevel.HEADING_1,
+      heading: HeadingLevel.HEADING_2,
       keepNext: true,
-      bidirectional: language === 'ar',
-      alignment: language === 'ar' ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      bidirectional: docRtl,
+      alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      children: [new TextRun({ text: dc('Document control', 'ضبط الوثيقة'), bold: true, color: accentHex, font: fontFamily, rightToLeft: docRtl || undefined })],
+    })
+  );
+  children.push(
+    simpleDocxTable(
+      [dc('Item', 'البند'), dc('Value', 'القيمة')],
+      [
+        [dc('Document', 'الوثيقة'), `${params.title} — ${docLabel}`],
+        [dc('Prepared for', 'مقدمة إلى'), params.customerName],
+        [dc('Reference', 'المرجع'), params.opportunityCode],
+        [dc('Version', 'الإصدار'), `v${params.versionNumber}`],
+        ...(params.watermark ? [[dc('Content fingerprint', 'بصمة المحتوى'), params.versionHash.slice(0, 16)]] : []),
+        [dc('Submission deadline', 'الموعد النهائي للتقديم'), formattedDeadline],
+        [dc('Classification', 'التصنيف'), classification],
+        ...(params.watermark ? [[dc('Status', 'الحالة'), dc('Draft, not approved for submission', 'مسودة غير معتمدة للتقديم')]] : []),
+      ],
+      fontFamily,
+      accentHex,
+      docRtl
+    )
+  );
+  const revisions = params.watermark ? (params.revisions ?? []) : [];
+  if (revisions.length > 0) {
+    children.push(
+      new Paragraph({
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 240 },
+        bidirectional: docRtl,
+        alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        children: [new TextRun({ text: dc('Revision history', 'سجل المراجعات'), bold: true, color: accentHex, font: fontFamily, rightToLeft: docRtl || undefined })],
+      })
+    );
+    children.push(
+      simpleDocxTable(
+        [dc('Version', 'الإصدار'), dc('Date', 'التاريخ'), dc('Change', 'التغيير'), dc('Fingerprint', 'البصمة')],
+        revisions.slice(0, 20).map((r) => [`v${r.version}`, formatLocalDate(r.date, dateFmt, docRtl ? 'ar' : 'en'), r.note || '—', r.hash.slice(0, 12)]),
+        fontFamily,
+        accentHex,
+        docRtl
+      )
+    );
+  }
+  children.push(new Paragraph({ children: [new PageBreak()] }));
+
+  // Table of contents as a Word field: it lists every heading with a link, and Word fills in the page
+  // numbers when it opens the file (it asks to update the table). Bilingual offers list the Arabic
+  // heading under each English one, since those are level-2 headings.
+  children.push(
+    new Paragraph({
+      keepNext: true,
+      bidirectional: docRtl,
+      alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
       spacing: { after: language === 'bilingual' ? 40 : 140 },
+      children: [new TextRun({ text: docRtl ? TOC_TITLE_AR : 'Table of Contents', bold: true, size: 32, color: accentHex, font: fontFamily, rightToLeft: docRtl || undefined })],
     })
   );
   if (language === 'bilingual') {
     children.push(
       new Paragraph({
-        heading: HeadingLevel.HEADING_2,
         keepNext: true,
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
         spacing: { after: 140 },
-        children: [new TextRun({ text: TOC_TITLE_AR, bold: true, font: fontFamily, rightToLeft: true })],
+        children: [new TextRun({ text: TOC_TITLE_AR, bold: true, size: 28, font: fontFamily, rightToLeft: true })],
       })
     );
   }
-  for (let sIdx = 0; sIdx < params.sections.length; sIdx++) {
-    const sec = params.sections[sIdx]!;
-    const numLabel = sec.sectionNumber || `${sIdx + 1}.`;
-    const tocEntry = sec.title.startsWith(numLabel) ? sec.title : `${numLabel} ${sec.title}`;
-    const entryRtl = language === 'ar' || sec.rtlDirection === 'rtl';
-    children.push(
-      new Paragraph({
-        spacing: { after: 70 },
-        bidirectional: entryRtl,
-        alignment: entryRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        children: [new TextRun({ text: tocEntry, font: fontFamily, rightToLeft: entryRtl })],
-      })
-    );
-    const arabicLine = bilingualArabicHeading(language, sec, numLabel);
-    if (arabicLine) {
-      children.push(
-        new Paragraph({
-          spacing: { after: 90 },
-          bidirectional: true,
-          alignment: AlignmentType.RIGHT,
-          children: [new TextRun({ text: arabicLine, font: fontFamily, color: '475569', rightToLeft: true })],
-        })
-      );
-    }
-  }
+  children.push(new TableOfContents(docRtl ? TOC_TITLE_AR : 'Table of Contents', { hyperlink: true, headingStyleRange: '1-2' }));
   children.push(new Paragraph({ children: [new PageBreak()] }));
 
   const registry = new CitationRegistry(params.sourceLookup);
@@ -1332,7 +1423,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 240, after: 140 },
-        children: [new TextRun({ text: headingTitle, bold: true, color: accentHex, font: fontFamily })],
+        children: [new TextRun({ text: headingTitle, bold: true, color: accentHex, font: fontFamily, rightToLeft: isRtl || undefined })],
       })
     );
     const arabicHeading = bilingualArabicHeading(params.language ?? 'en', sec, numLabel);
@@ -1349,7 +1440,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
       );
     }
 
-    const cleanText = registry.normalizeText(sec.content || 'Section content pending review.');
+    const cleanText = registry.normalizeText(sec.content || labels.emptySection);
     const blocks = parseRichBlocks(cleanText);
 
     for (const block of blocks) {
@@ -1363,7 +1454,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
             bidirectional: isRtl,
             alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
             spacing: { before: 180, after: 100 },
-            children: toDocxRuns(block.runs, fontFamily),
+            children: toDocxRuns(block.runs, fontFamily, isRtl),
           })
         );
       } else if (block.type === 'paragraph' || block.type === 'callout') {
@@ -1373,14 +1464,14 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
             alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
             keepLines: block.type === 'callout',
             spacing: { after: 140 },
-            children: toDocxRuns(block.runs, fontFamily),
+            children: toDocxRuns(block.runs, fontFamily, isRtl),
           })
         );
       } else if (block.type === 'list') {
         block.items.forEach((item, idx) => {
           const runs = block.ordered
-            ? [new TextRun({ text: `${idx + 1}. `, bold: true, font: fontFamily }), ...toDocxRuns(item.runs, fontFamily)]
-            : toDocxRuns(item.runs, fontFamily);
+            ? [new TextRun({ text: `${idx + 1}. `, bold: true, font: fontFamily, rightToLeft: isRtl || undefined }), ...toDocxRuns(item.runs, fontFamily, isRtl)]
+            : toDocxRuns(item.runs, fontFamily, isRtl);
           children.push(
             new Paragraph({
               bidirectional: isRtl,
@@ -1406,7 +1497,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
                   new Paragraph({
                     bidirectional: isRtl,
                     alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                    children: [new TextRun({ text: runsToPlainString(hRuns), bold: true, color: 'FFFFFF', font: fontFamily })],
+                    children: [new TextRun({ text: runsToPlainString(hRuns, isRtl), bold: true, color: 'FFFFFF', font: fontFamily, rightToLeft: isRtl || undefined })],
                   }),
                 ],
               })
@@ -1424,7 +1515,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
                       new Paragraph({
                         bidirectional: isRtl,
                         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                        children: toDocxRuns(cRuns, fontFamily),
+                        children: toDocxRuns(cRuns, fontFamily, isRtl),
                       }),
                     ],
                   })
@@ -1434,6 +1525,7 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
         children.push(
           new Table({
             width: { size: 100, type: WidthType.PERCENTAGE },
+            visuallyRightToLeft: isRtl,
             borders: {
               top: { style: BorderStyle.SINGLE, size: 1, color: 'CBD5E1' },
               bottom: { style: BorderStyle.SINGLE, size: 1, color: 'CBD5E1' },
@@ -1449,55 +1541,80 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
     }
   }
 
-  const includePricingDocx =
-    Boolean(params.estimate) && (params.documentType === 'commercial' || templateExplicitlyRequiresPricing(tpl));
-  if (includePricingDocx && params.estimate) {
+  const closing = closingPages(params);
+  const cash = (v: string) => formatLocalCurrency(v, params.currency, currStyle);
+  const H1 = { heading: HeadingLevel.HEADING_1, bold: true, color: accentHex, before: 240, after: 120 };
+  const H2 = { ...H1, heading: HeadingLevel.HEADING_2 };
+  if (closing.prices) {
+    const est = closing.prices;
+    const words = amountInWords(est.totalPrice, params.currency, docRtl ? 'ar' : 'en');
     children.push(new Paragraph({ children: [new PageBreak()] }));
-    children.push(new Paragraph({ text: 'Commercial Summary', heading: HeadingLevel.HEADING_1, keepNext: true }));
-    children.push(new Paragraph({ text: `Subtotal: ${formatLocalCurrency(params.estimate.subtotal, params.currency, currStyle)}` }));
-    children.push(new Paragraph({ text: `Discounts: ${formatLocalCurrency(params.estimate.discountTotal, params.currency, currStyle)}` }));
-    children.push(new Paragraph({ text: `Tax/VAT (Requires Confirmation): ${formatLocalCurrency(params.estimate.taxAmount, params.currency, currStyle)}` }));
+    children.push(line(dc('Commercial Summary', 'ملخص الأسعار'), H1));
     children.push(
-      new Paragraph({
-        spacing: { after: 120 },
-        children: [
-          new TextRun({
-            text: `Total Proposed Price: ${formatLocalCurrency(params.estimate.totalPrice, params.currency, currStyle)}`,
-            bold: true,
-            color: accentHex,
-            font: fontFamily,
-          }),
+      simpleDocxTable(
+        [dc('Item', 'البند'), dc('Amount', 'المبلغ')],
+        [
+          [dc('Subtotal', 'المجموع'), cash(est.subtotal)],
+          ...(Number(est.discountTotal) !== 0 ? [[dc('Discounts', 'الخصومات'), cash(est.discountTotal)]] : []),
+          [dc('VAT', 'ضريبة القيمة المضافة'), cash(est.taxAmount)],
+          [dc('Total Proposed Price', 'إجمالي سعر العرض'), cash(est.totalPrice)],
+          ...(words ? [[dc('Total in words', 'الإجمالي كتابةً'), words]] : []),
         ],
-      })
+        fontFamily,
+        accentHex,
+        docRtl
+      )
     );
-    children.push(new Paragraph({ text: `Assumptions: ${params.estimate.assumptions || 'None'}` }));
-    children.push(new Paragraph({ text: `Exclusions: ${params.estimate.exclusions || 'None'}` }));
+  }
+  if (closing.terms) {
+    children.push(line(`${dc('Assumptions', 'الافتراضات')}: ${closing.terms.assumptions || dc('None', 'لا يوجد')}`, { before: 160 }));
+    children.push(line(`${dc('Exclusions', 'الاستثناءات')}: ${closing.terms.exclusions || dc('None', 'لا يوجد')}`));
+  }
+  if (closing.manpower) {
+    const cm = closing.manpower;
+    children.push(line(dc('Manpower rates', 'أسعار القوى العاملة'), H2));
+    children.push(
+      simpleDocxTable(
+        [dc('Role', 'الوظيفة'), dc('Headcount', 'العدد'), dc('Months', 'الأشهر'), dc('Monthly rate', 'السعر الشهري'), dc('Total', 'الإجمالي')],
+        [
+          ...cm.manpower.map((m) => [m.title, String(m.headcount), m.months, cash(m.monthlyRate), cash(m.total)]),
+          ...(cm.manpowerTotal ? [[dc('Total', 'الإجمالي'), '', '', '', cash(cm.manpowerTotal)]] : []),
+        ],
+        fontFamily,
+        accentHex,
+        docRtl
+      )
+    );
+  }
+  if (closing.schedule) {
+    const cm = closing.schedule;
+    children.push(line(dc('Payment schedule', 'جدول الدفعات'), H2));
+    children.push(
+      simpleDocxTable(
+        [dc('Milestone', 'الدفعة'), '%', dc('When', 'موعد الاستحقاق'), dc('Amount', 'المبلغ')],
+        cm.schedule.map((m) => [m.label, m.pct, m.trigger || '—', cash(m.amount)]),
+        fontFamily,
+        accentHex,
+        docRtl
+      )
+    );
+    const terms = [
+      cm.advancePct ? `${dc('Advance payment', 'الدفعة المقدمة')}: ${cm.advancePct}%` : null,
+      cm.retentionPct ? `${dc('Retention', 'المحتجز')}: ${cm.retentionPct}%` : null,
+      cm.paymentDays !== null ? `${dc('Payment period', 'مدة السداد')}: ${cm.paymentDays} ${dc('days', 'يومًا')}` : null,
+    ].filter(Boolean);
+    if (terms.length) children.push(line(terms.join(' · '), { before: 120 }));
   }
 
   const allCitations = registry.getEntries();
   if (allCitations.length > 0) {
-    children.push(
-      new Paragraph({
-        text: 'Source References & Traceability Notes',
-        heading: HeadingLevel.HEADING_1,
-        keepNext: true,
-        spacing: { before: 240, after: 120 },
-      })
-    );
-    for (const c of allCitations) {
-      children.push(
-        new Paragraph({
-          spacing: { after: 80 },
-          children: [
-            new TextRun({ text: `[${c.number}] `, bold: true, color: '0369A1', font: fontFamily }),
-            new TextRun({ text: c.detail, font: fontFamily }),
-          ],
-        })
-      );
-    }
+    children.push(line(dc('Source References & Traceability Notes', 'المراجع والمصادر'), H1));
+    for (const c of allCitations) children.push(line(`[${c.number}] ${c.detail}`));
   }
 
   const doc = new Document({
+    // Word refreshes the table of contents and page fields when it opens the file.
+    features: { updateFields: true },
     sections: [
       {
         properties: {
@@ -1514,12 +1631,39 @@ async function buildDocxBuffer(params: ExportRenderPayload): Promise<Buffer> {
             },
           },
         },
-        headers: b?.headerText
-          ? { default: new Header({ children: [new Paragraph({ text: b.headerText })] }) }
-          : undefined,
-        footers: b?.footerText
-          ? { default: new Footer({ children: [new Paragraph({ text: b.footerText })] }) }
-          : undefined,
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                alignment: docRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+                bidirectional: docRtl,
+                children: [
+                  new TextRun({
+                    text: [b?.headerText || params.title, docLabel, classification.toUpperCase()].join(' · '),
+                    size: 16,
+                    color: '64748B',
+                    font: fontFamily,
+                    rightToLeft: docRtl || undefined,
+                  }),
+                ],
+              }),
+            ],
+          }),
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                bidirectional: docRtl,
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new TextRun({ text: b?.footerText ? `${b.footerText} · ` : '', size: 16, color: '64748B', font: fontFamily, rightToLeft: docRtl || undefined }),
+                  new TextRun({ children: [docRtl ? 'الصفحة ' : 'Page ', PageNumber.CURRENT, docRtl ? ' من ' : ' of ', PageNumber.TOTAL_PAGES], size: 16, color: '64748B', font: fontFamily, rightToLeft: docRtl || undefined }),
+                ],
+              }),
+            ],
+          }),
+        },
         children,
       },
     ],
@@ -1584,6 +1728,8 @@ export async function generateBidExport(params: {
   actorId: string;
   format: 'pdf' | 'docx';
   mode: 'final' | 'draft_preview';
+  /** False for roles that may not see prices: a technical template's pricing block is left out. */
+  includePrices: boolean;
 }): Promise<
   | {
       ok: true;
@@ -1626,8 +1772,13 @@ export async function generateBidExport(params: {
     technical_template_id: string | null;
     commercial_template_id: string | null;
     response_language: string | null;
+    confidentiality: string | null;
+    technical_output_language: string | null;
+    commercial_output_language: string | null;
   }>(
-    `SELECT id, title, customer_name, opportunity_code, deadline, currency, current_version_id, technical_version_id, commercial_version_id, company_profile_id, template_id, technical_template_id, commercial_template_id, response_language FROM bids WHERE id = ? AND tenant_id = ?`,
+    `SELECT id, title, customer_name, opportunity_code, deadline, currency, current_version_id, technical_version_id, commercial_version_id, company_profile_id, template_id, technical_template_id, commercial_template_id, response_language,
+            confidentiality, technical_output_language, commercial_output_language
+     FROM bids WHERE id = ? AND tenant_id = ?`,
     [bidId, tenantId]
   );
   if (!bid) {
@@ -1692,16 +1843,38 @@ export async function generateBidExport(params: {
       line_items_json: string;
     }>(
       `SELECT subtotal, discount_total, tax_amount, total_price, gross_margin_pct, assumptions, exclusions, line_items_json
-       FROM estimates WHERE tenant_id = ? AND bid_id = ? ORDER BY updated_at DESC LIMIT 1`,
+       FROM estimates WHERE tenant_id = ? AND bid_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1`,
       [tenantId, bidId]
     ),
     loadBidSourceLookup(db, tenantId, bidId),
     loadBidTemplateConfig(db, tenantId, chosenTplId),
   ]);
 
-  const watermark = isDraftWatermark
-    ? `DRAFT ${documentType.toUpperCase()} — NOT APPROVED FOR SUBMISSION (INTERNAL REVIEW ONLY)`
-    : null;
+  // Each document's own output language from the project setup wins over the bid's response language
+  // (instructions section 6: a technical proposal in Arabic and a commercial one in English).
+  const language = offerLanguage(
+    (documentType === 'commercial' ? bid.commercial_output_language : bid.technical_output_language) ?? bid.response_language
+  );
+  const watermark = isDraftWatermark ? exportLabels(language, documentType, 'DD MMM YYYY').watermark : null;
+
+  const revisions = await db.query<{ version_number: number; created_at: string; summary_note: string; content_hash: string }>(
+    `SELECT version_number, created_at, summary_note, content_hash FROM bid_versions
+     WHERE tenant_id = ? AND bid_id = ? AND document_type = ? ORDER BY version_number DESC LIMIT 20`,
+    [tenantId, bidId, documentType]
+  );
+  // Only the client-facing side of the commercial model: sell rates, totals and the schedule.
+  let commercialModel: ExportRenderPayload['commercialModel'] = null;
+  if (documentType === 'commercial') {
+    const view = await buildCommercialModelView(db, tenantId, bidId);
+    commercialModel = {
+      manpower: view.manpower.lines.map((l) => ({ title: l.title, headcount: l.headcount, months: l.months, monthlyRate: l.monthlySellRate, total: l.totalSell })),
+      manpowerTotal: view.manpower.lines.length ? view.manpower.totalSell : null,
+      schedule: (view.schedule?.milestones ?? []).map((m) => ({ label: m.label, pct: m.pct, amount: m.gross, trigger: m.trigger })),
+      advancePct: view.model.paymentTerms.advancePct,
+      retentionPct: view.model.paymentTerms.retentionPct,
+      paymentDays: view.model.paymentTerms.paymentDays,
+    };
+  }
 
   const renderPayload: ExportRenderPayload = {
     documentType,
@@ -1716,16 +1889,21 @@ export async function generateBidExport(params: {
     branding: brandingSnap?.payload ?? null,
     templateConfig,
     sourceLookup,
-    language: offerLanguage(bid.response_language),
+    language,
+    classification: bid.confidentiality ?? 'confidential',
+    revisions: revisions.map((r) => ({ version: Number(r.version_number), date: String(r.created_at), note: stripEstimateFigures(r.summary_note), hash: r.content_hash })),
+    commercialModel,
     sections: sections.map((s) => ({
+      key: s.section_key,
       title: cleanSectionTitle(s.title),
       titleAr: arabicSectionTitle(s),
       sectionNumber: s.section_number || '',
-      content: s.content ?? '',
+      // Notes for the team stay in the draft; an approved document never carries them.
+      content: isDraftWatermark ? (s.content ?? '') : stripDraftNotes(s.content ?? ''),
       rtlDirection: s.rtl_direction === 'rtl' ? 'rtl' : 'ltr',
       isOptional: Boolean(s.is_optional),
     })),
-    estimate: estRow
+    estimate: estRow && params.includePrices
       ? {
           subtotal: estRow.subtotal,
           discountTotal: estRow.discount_total,
@@ -1806,15 +1984,16 @@ export async function generateBidExport(params: {
   const cfg = getConfig();
   const storageKey = `${tenantId}/exports/${exportId}-${documentType}.${format}`;
   const fullPath = path.join(cfg.storageRoot, storageKey);
-  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-  fs.writeFileSync(fullPath, buffer);
 
   const now = new Date().toISOString();
   const bidVersionId = bidVersion?.id ?? gate.currentBidVersionId ?? 'unversioned';
   const brandingSnapshotId = !isDraftWatermark && brandingSnap ? brandingSnap.snapshotId : null;
 
-  if (bidVersion) {
-    await db.execute(
+  const store = async (tx: DatabaseAdapter) => {
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, buffer);
+    if (!bidVersion) return;
+    await tx.execute(
       `INSERT INTO export_artifacts (id, tenant_id, bid_id, document_type, bid_version_id, format, is_draft_watermark, content_hash, storage_key, exported_by, branding_snapshot_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -1832,14 +2011,45 @@ export async function generateBidExport(params: {
         now,
       ]
     );
-  }
+  };
 
-  if (!isDraftWatermark) {
-    const docStatusCol = documentType === 'commercial' ? 'commercial_status' : 'technical_status';
-    await db.execute(
-      `UPDATE bids SET ${docStatusCol} = 'exported', status = 'exported', updated_at = ? WHERE id = ? AND tenant_id = ?`,
-      [now, bidId, tenantId]
-    );
+  if (isDraftWatermark) {
+    await store(db);
+  } else {
+    // Rendering takes seconds, and someone may edit the bid or withdraw an approval meanwhile. The gate
+    // is therefore checked again with the bid row locked, and the file is released only if it passes for
+    // the very version that was rendered. A change that lands later waits for the lock.
+    const reasons = await db.transaction(async (tx) => {
+      if (tx.dialect === 'postgres') {
+        await tx.query(`SELECT id FROM bids WHERE id = ? AND tenant_id = ? FOR UPDATE`, [bidId, tenantId]);
+      }
+      const recheck = await evaluateExportGate({ db: tx, tenantId, bidId, documentType });
+      const sameVersion =
+        recheck.currentBidVersionId === gate.currentBidVersionId &&
+        recheck.currentVersionHash === gate.currentVersionHash &&
+        bidVersion?.id === gate.currentBidVersionId;
+      if (!recheck.canExportFinal || !sameVersion) {
+        return ['The bid changed while the file was being prepared, so no file was released. Export it again.', ...recheck.reasons];
+      }
+      await store(tx);
+      const docStatusCol = documentType === 'commercial' ? 'commercial_status' : 'technical_status';
+      await tx.execute(
+        `UPDATE bids SET ${docStatusCol} = 'exported', status = 'exported', updated_at = ? WHERE id = ? AND tenant_id = ?`,
+        [now, bidId, tenantId]
+      );
+      return null;
+    }, tenantId);
+    if (reasons) {
+      await recordAuditEvent(db, {
+        tenantId,
+        actorId,
+        eventType: 'export.denied',
+        resourceType: 'bid',
+        resourceId: bidId,
+        metadata: { documentType, format, mode, reasons },
+      });
+      return { ok: false, status: 409, reasons };
+    }
   }
 
   await recordAuditEvent(db, {

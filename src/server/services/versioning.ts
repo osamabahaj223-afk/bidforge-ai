@@ -93,6 +93,15 @@ export async function computeBidContentHash(
 
   const outputLanguage =
     documentType === 'commercial' ? bidMeta?.commercial_output_language ?? null : bidMeta?.technical_output_language ?? null;
+  // The commercial model (manpower costing and payment schedule, migration 0022) is part of the
+  // commercial document. Left out until one is saved, so existing hashes stay as they are.
+  const commercialModel =
+    documentType === 'commercial'
+      ? await db.queryOne<{ id: string }>(
+          `SELECT id FROM bid_commercial_models WHERE tenant_id = ? AND bid_id = ? ORDER BY version DESC LIMIT 1`,
+          [tenantId, bidId]
+        )
+      : null;
 
   return sha256Hex(
     JSON.stringify({
@@ -113,6 +122,7 @@ export async function computeBidContentHash(
       // The document's output language, once set in project setup (migration 0020). Left out while
       // unset so bids without a configuration keep the hashes their approvals were given on.
       ...(outputLanguage ? { outputLanguage } : {}),
+      ...(commercialModel ? { commercialModelId: commercialModel.id } : {}),
       reqs,
       sections,
       estimate: estimate

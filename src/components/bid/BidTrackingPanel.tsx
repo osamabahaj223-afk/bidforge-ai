@@ -93,7 +93,7 @@ function KeyDatesEditor({
     <form onSubmit={(e) => void save(e)} className="space-y-3 rounded-lg bg-slate-50 p-3">
       {rows.length === 0 && <p className="text-sm text-slate-600">{tr('No dates yet. Add the dates from the tender announcement.')}</p>}
       {rows.map((row, i) => (
-        <div key={i} className="grid gap-2 sm:grid-cols-[1.2fr_1fr_1.4fr_auto_auto] items-end">
+        <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1.2fr_1fr_1.4fr_auto_auto] items-end">
           <SelectField label={tr('What')} value={row.kind} onChange={(e) => update(i, { kind: e.target.value as KeyDateKind })}>
             {KEY_DATE_KINDS.map((k) => (
               <option key={k} value={k}>
@@ -175,7 +175,7 @@ function OutcomeEditor({
   }
 
   return (
-    <form onSubmit={(e) => void save(e)} className="grid gap-3 sm:grid-cols-2 rounded-lg bg-slate-50 p-3">
+    <form onSubmit={(e) => void save(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg bg-slate-50 p-3">
       <SelectField label={tr('Result')} value={draft.result} onChange={(e) => setDraft({ ...draft, result: e.target.value as OutcomeResult })}>
         {OUTCOME_RESULTS.map((r) => (
           <option key={r} value={r}>
@@ -226,7 +226,7 @@ function OutcomeEditor({
           )}
           <fieldset className="sm:col-span-2">
             <legend className="text-sm font-medium text-slate-800">{tr('Why we lost')}</legend>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {LOSS_REASONS.map((r) => (
                 <CheckboxField
                   key={r}
@@ -324,7 +324,7 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
   const nextOpen = data.keyDates.find((d) => d.urgency !== 'done' && d.urgency !== 'overdue');
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Card className="space-y-4">
         <CardHeader
           icon={<CalendarClock className="w-4 h-4" aria-hidden="true" />}
@@ -415,7 +415,7 @@ export function BidTrackingPanel({ bidId, canEdit }: { bidId: string; canEdit: b
           />
         ) : (
           <>
-            <dl className="grid gap-2 sm:grid-cols-2 text-start">
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-start">
               {o.submittedOn && (
                 <div>
                   <dt className="text-xs text-slate-500">{tr('Submitted on')}</dt>

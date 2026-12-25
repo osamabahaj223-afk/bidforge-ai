@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ApprovalDecisionSchema, type ApprovalStage } from '@/lib/types';
+import { latestDecisions, type StageDecision } from '@/lib/approvals';
+import { stripEstimateFigures } from '@/lib/estimate-figures';
+import { canSeePrices } from '@/server/auth/price-visibility';
 import { hasPermission, requireApiAuth, type Permission } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { randomId } from '@/server/security/crypto';
@@ -25,7 +28,7 @@ export async function GET(
   const { id: bidId } = await context.params;
   const docType = request.nextUrl.searchParams.get('documentType') === 'commercial' ? 'commercial' : 'technical';
   const db = await tenantDb(auth.session.tenantId);
-  const approvals = await db.query(
+  const approvals = await db.query<{ reason: string }>(
     `SELECT a.*, u.name AS reviewer_name
      FROM approvals a
      LEFT JOIN users u ON u.id = a.reviewer_id
@@ -39,7 +42,9 @@ export async function GET(
     evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: 'commercial' }),
   ]);
   return NextResponse.json({
-    approvals,
+    approvals: canSeePrices(auth.session.role)
+      ? approvals
+      : approvals.map((a) => ({ ...a, reason: stripEstimateFigures(a.reason) })),
     exportGate: gate,
     technicalExportGate: technicalGate,
     commercialExportGate: commercialGate,
@@ -116,32 +121,29 @@ export async function POST(
     );
   }
 
-  // Separation of duties: one person cannot sign more than one approval stage of the same
-  // document version, unless an admin explicitly records an out-of-office / leave delegate override.
-  if (d.decision === 'approved') {
-    const otherStage = await db.queryOne<{ stage: string }>(
-      `SELECT stage FROM approvals
-       WHERE tenant_id = ? AND bid_id = ? AND document_type = ? AND bid_version_id = ? AND version_hash = ?
-         AND reviewer_id = ? AND decision = 'approved' AND stage <> ?
-       LIMIT 1`,
-      [auth.session.tenantId, bidId, d.documentType, version.id, version.content_hash, auth.session.userId, d.stage]
-    );
-    const allowDelegate = auth.session.role === 'admin' && d.delegateOverride === true;
-    if (otherStage && !allowDelegate) {
-      return NextResponse.json(
-        {
-          error: `Separation of duties: you already approved the "${otherStage.stage}" stage for this version. A different person must sign "${d.stage}"${auth.session.role === 'admin' ? ', or tick Out-of-Office Delegate override' : ''}.`,
-        },
-        { status: 409 }
-      );
-    }
-  }
-
   const approvalId = randomId('apr');
   const now = new Date().toISOString();
   const docStatusCol = d.documentType === 'commercial' ? 'commercial_status' : 'technical_status';
 
-  await db.transaction(async (tx) => {
+  const signedStage = await db.transaction(async (tx) => {
+    // Separation of duties (D-033): one person signs one stage of a document version. No role can
+    // override this. The bid row is locked so two requests at once cannot each see no other signature.
+    if (d.decision === 'approved') {
+      if (tx.dialect === 'postgres') {
+        await tx.query(`SELECT id FROM bids WHERE id = ? AND tenant_id = ? FOR UPDATE`, [bidId, auth.session.tenantId]);
+      }
+      const decisions = await tx.query<StageDecision>(
+        `SELECT stage, decision, reviewer_id FROM approvals
+         WHERE tenant_id = ? AND bid_id = ? AND document_type = ? AND bid_version_id = ? AND version_hash = ?
+         ORDER BY decided_at DESC, CASE WHEN decision = 'approved' THEN 1 ELSE 0 END ASC`,
+        [auth.session.tenantId, bidId, d.documentType, version.id, version.content_hash]
+      );
+      const other = latestDecisions(decisions).find(
+        (a) => a.decision === 'approved' && a.reviewer_id === auth.session.userId && a.stage !== d.stage
+      );
+      if (other) return other.stage;
+    }
+
     await tx.execute(
       `INSERT INTO approvals (id, tenant_id, bid_id, document_type, bid_version_id, version_hash, stage, reviewer_id, decision, reason, is_exception_approval, decided_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -175,16 +177,20 @@ export async function POST(
         companyProfileId: bid.company_profile_id,
         freezeNew: true,
       });
+    } else {
+      // The document is no longer approved, so neither it nor the bid may keep saying so.
+      await tx.execute(
+        `UPDATE bids SET ${docStatusCol} = CASE WHEN ${docStatusCol} IN ('approved','exported') THEN 'in_review' ELSE ${docStatusCol} END,
+                status = CASE WHEN status IN ('approved','exported') THEN 'in_review' ELSE status END, updated_at = ?
+         WHERE id = ? AND tenant_id = ?`,
+        [now, bidId, auth.session.tenantId]
+      );
     }
 
     await recordAuditEvent(tx, {
       tenantId: auth.session.tenantId,
       actorId: auth.session.userId,
-      eventType: d.isExceptionApproval
-        ? 'approval.exception_recorded'
-        : d.delegateOverride
-          ? 'approval.delegate_override'
-          : 'approval.recorded',
+      eventType: d.isExceptionApproval ? 'approval.exception_recorded' : 'approval.recorded',
       resourceType: 'approval',
       resourceId: approvalId,
       metadata: {
@@ -197,7 +203,16 @@ export async function POST(
         isExceptionApproval: d.isExceptionApproval,
       },
     });
+    return null;
   }, auth.session.tenantId);
+  if (signedStage) {
+    return NextResponse.json(
+      {
+        error: `Separation of duties: you already approved the "${signedStage}" stage for this version. A different person must sign "${d.stage}".`,
+      },
+      { status: 409 }
+    );
+  }
 
   const [gate, otherGate] = await Promise.all([
     evaluateExportGate({ db, tenantId: auth.session.tenantId, bidId, documentType: d.documentType }),

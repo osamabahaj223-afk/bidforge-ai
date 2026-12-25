@@ -82,6 +82,13 @@ describe('Phase 2: Commercial Scenarios, Two-Envelope Leakage Gate, Bid/No-Bid &
     expect(clean.hasLeakage).toBe(false);
   });
 
+  it('does not read a content fingerprint that starts with "aed" and a digit as a price', () => {
+    // A rendered document prints its version hash; a hash such as aed9... once failed a final export.
+    expect(inspectTechnicalPriceLeakage('Version v3 (aed9c41b07f2) | Content fingerprint aed90f3c1b2e4d5a').hasLeakage).toBe(false);
+    expect(inspectTechnicalPriceLeakage('The fee is AED15000 a month.').hasLeakage).toBe(true);
+    expect(inspectTechnicalPriceLeakage('The fee is aed 15000.').hasLeakage).toBe(true);
+  });
+
   it('scores Bid/No-Bid qualification, records manager approval, and manages supplier quotes', async () => {
     const createRes = await createBid(
       buildAuthedRequest({

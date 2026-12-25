@@ -93,7 +93,10 @@ export interface SnapshotRequirement {
   mandatory: boolean;
   text: string;
   response: string;
+  /** The person's review status; compliant, exception (a declared deviation) and not applicable count as handled. */
+  status?: string;
 }
+const HANDLED_STATUSES = new Set(['compliant', 'exception', 'not_applicable']);
 export interface SnapshotParty {
   id: string;
   name: string;
@@ -138,12 +141,11 @@ const RESOURCE_HEADS = [
   'license',
   'server',
   'firewall',
-  'storage',
   'subscription',
   'workstation',
-  'router',
-  'switch',
 ];
+// Words such as "storage" or "switch" are left out: proposals use them in ordinary sentences
+// ("data storage", "switch over"), so they raised topics with nothing to price.
 const AR_RESOURCE_HEADS = ['مدير مشروع', 'مهندس', 'مطور', 'معماري', 'استشاري', 'محلل', 'مسؤول نظام', 'فني', 'أخصائي', 'مشرف', 'منسق', 'مشغل', 'ترخيص', 'رخصة', 'خادم', 'جدار حماية', 'اشتراك'];
 const QUALIFIER = '(?:senior|junior|lead|principal|chief|site|network|security|cloud|database|software|qa|test|devops|data|systems?|solution|field|support|hse|safety|civil|electrical|mechanical|planning|cost|quality)';
 const EN_RESOURCE_RE = new RegExp(`\\b((?:${QUALIFIER}\\s+){0,2}(?:${RESOURCE_HEADS.join('|')}))(?:e?s)?\\b`, 'gi');
@@ -285,7 +287,7 @@ function clauseTopics(s: CollaborationSnapshot): TopicDraft[] {
 function unansweredTopics(s: CollaborationSnapshot): TopicDraft[] {
   const groups = new Map<AgentKey, SnapshotRequirement[]>();
   for (const r of s.requirements) {
-    if (!r.mandatory || r.response.trim()) continue;
+    if (!r.mandatory || r.response.trim() || HANDLED_STATUSES.has(r.status ?? '')) continue;
     const agent = r.agent ?? 'technical';
     groups.set(agent, [...(groups.get(agent) ?? []), r]);
   }

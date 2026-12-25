@@ -294,7 +294,7 @@ export function BrandingPanel({
           description={tr('Create a profile so exported proposals carry your company name and logo.')}
         />
       ) : (
-        <ul className="grid md:grid-cols-2 gap-4">
+        <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {profiles.map((p) => (
             <ProfileCard
               key={p.id}
@@ -324,7 +324,7 @@ export function BrandingPanel({
           </>
         }
       >
-        <form id="new-profile-form" onSubmit={createProfile} noValidate className="grid sm:grid-cols-2 gap-x-4 gap-y-5">
+        <form id="new-profile-form" onSubmit={createProfile} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
           {formError && (
             <Alert tone="danger" className="sm:col-span-2">
               {formError}

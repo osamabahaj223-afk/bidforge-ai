@@ -24,6 +24,9 @@ RUN npm ci --no-audit --no-fund
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
+# Shows the English/Arabic switch. Read at build time, so changing it needs a rebuild.
+ARG NEXT_PUBLIC_ENABLE_ARABIC=false
+ENV NEXT_PUBLIC_ENABLE_ARABIC=$NEXT_PUBLIC_ENABLE_ARABIC
 RUN npm run build
 
 # ---- migration / seed job ----
@@ -59,6 +62,8 @@ RUN groupadd --gid 1001 bidforge && useradd --uid 1001 --gid 1001 --no-create-ho
 # Standalone output already contains only the production dependencies it needs.
 COPY --from=build --chown=1001:1001 /app/.next/standalone ./
 COPY --from=build --chown=1001:1001 /app/.next/static ./.next/static
+# Installable app files: service worker, offline page and icons (not part of the standalone bundle).
+COPY --from=build --chown=1001:1001 /app/public ./public
 COPY --from=build --chown=1001:1001 /app/migrations ./migrations
 COPY --from=build --chown=1001:1001 /app/assets ./assets
 USER 1001:1001

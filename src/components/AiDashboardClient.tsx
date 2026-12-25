@@ -275,7 +275,7 @@ export function AiDashboardClient({
         </p>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         <KeysCard isAdmin={isAdmin} state={keysState} onChange={(s) => void refreshModels(s)} />
         <GateCard state={keysState} models={models} />
       </div>
@@ -297,7 +297,7 @@ export function AiDashboardClient({
           <p className="text-sm text-slate-600">{tr('There are no bids yet. Create one on the dashboard, then come back to run the agents.')}</p>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] lg:items-end">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] lg:items-end">
               <SelectField label={tr('Bid')} value={bidId} onChange={(e) => setBidId(e.target.value)} disabled={busy}>
                 {bids.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -329,7 +329,7 @@ export function AiDashboardClient({
             {!canRun && <p className="text-sm text-slate-600">{tr('Your role can follow the agents but cannot start them.')}</p>}
             {error && <Alert tone="danger">{error}</Alert>}
 
-            <ol className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch" aria-label={tr('The three agents')}>
+            <ol className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch" aria-label={tr('The three agents')}>
               {PIPELINE_AGENT_KEYS.map((k, idx) => {
                 const a = agentOf(k);
                 const status = a?.status ?? 'idle';

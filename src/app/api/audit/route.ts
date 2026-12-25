@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auditEventsForRole } from '@/server/auth/price-visibility';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { verifyAuditChain } from '@/server/services/audit';
@@ -30,5 +31,5 @@ export async function GET(request: NextRequest) {
 
   const integrity = await verifyAuditChain(db, auth.session.tenantId);
 
-  return NextResponse.json({ events, integrity });
+  return NextResponse.json({ events: auditEventsForRole(auth.session.role, events), integrity });
 }

@@ -323,6 +323,21 @@ paths:
         '503':
           description: Database unreachable or migrations pending
 
+  /api/admin/system-health:
+    get:
+      tags: [System]
+      summary: System health for administrators
+      description: |
+        Database reachability, pending migrations, whether the web process's database role is subject to
+        Row-Level Security, storage writability, the workspace's audit chain, what file scanning actually runs,
+        the AI provider type and demo mode. Each check is ok, warning or error with a plain-English detail; no
+        secret, URL or password is returned.
+      x-permission: admin:manage
+      responses:
+        '200': { description: '`{ status, checkedAt, checks: [{ key, status, detail }] }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/auth/login:
     post:
       tags: [Auth]
@@ -385,9 +400,21 @@ paths:
   /api/auth/mfa/enroll:
     post:
       tags: [Auth]
-      summary: Start TOTP MFA enrollment for the current user
+      summary: Start TOTP MFA enrollment for the current user (needs the current password, and a current code to replace an active authenticator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword]
+              properties:
+                currentPassword: { type: string }
+                code: { type: string, description: Current authenticator code or a recovery code; required when MFA is already enabled }
       responses:
-        '200': { description: TOTP secret and otpauth URI }
+        '200': { description: TOTP secret and otpauth URI. The secret stays pending until confirmed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /api/auth/mfa/confirm:
     post:
@@ -931,6 +958,29 @@ paths:
         '201': { description: '`{ report }`' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/commercial-model:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Commercial]
+      summary: Manpower costing and payment schedule
+      description: |
+        The latest saved model with its computed lines, totals, contract value and schedule, and payment terms read from
+        the tender's payment clauses for confirmation. Roles that may not see prices get roles, headcount, months and
+        milestone percentages only.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ currency, canSeePrices, version, model, manpower, contractValue, schedule, detected }`' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Commercial]
+      summary: Save a new commercial model version
+      description: Body `{ model: { manpower, paymentTerms, contractValueSource, manualContractValue }, changeNote }`. A save that changes nothing keeps the version. Withdraws commercial approvals. Audited as `bid.commercial_model_saved` without figures.
+      x-permission: estimate:write
+      responses:
+        '200': { description: 'The saved model and its computed view' }
+        '400': { description: 'Invalid model or duplicate role id' }
+        '403': { description: 'Role may not edit estimates' }
   /api/bids/{id}/collaboration:
     parameters:
       - $ref: '#/components/parameters/BidId'
@@ -1149,6 +1199,82 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/readiness:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Proposal readiness dashboard (Part 15)
+      description: |
+        Ten checks and the final human approval, worked out from the bid as it is now: requirement coverage,
+        evidence traceability, mandatory compliance, BOQ reconciliation, pricing validation, technical-commercial
+        consistency, legal risk, document quality, Arabic-English consistency and submission completeness.
+        Not-applicable requirements are never counted as covered. A failed critical check makes the overall status
+        `not_ready`; `needs_attention` means nothing failed but a person must look at flagged items. Reads only;
+        returns counts and statuses, never amounts.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ overall, indicators, blocking, score, checkedAt }`; each indicator has key, status (pass, fail, attention, not_applicable), critical, done, total, messages (English keys with args), items and fixStep' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/sections/structure:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [Drafting]
+      summary: Saudi or international proposal structure for one document
+      description: |
+        Query `documentType` (technical or commercial) and optional `structure` (saudi or international). Without
+        `structure`, the project setup's jurisdiction suggests one; a setup with both or neither suggests none and the
+        Saudi structure is shown. Each entry says whether the bid already has it; cover, document control and table of
+        contents are produced by the document engine.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ structure, suggested, documentType, language, entries }`; each entry has key, titleEn, titleAr, level (required, if_applicable, generated), catalogue and present' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Drafting]
+      summary: Add picked sections of a structure; existing sections are never renamed, moved or changed
+      description: New sections take the document's output language for their title and are added after the existing ones, in the structure's order. Withdraws that document's approvals. Audited as `section.structure_added`.
+      x-permission: draft:edit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documentType, structure, keys]
+              properties:
+                documentType: { $ref: '#/components/schemas/DocumentType' }
+                structure: { type: string, enum: [saudi, international] }
+                keys: { type: array, items: { type: string }, minItems: 1, maxItems: 40 }
+      responses:
+        '200': { description: 'Nothing new to add' }
+        '201': { description: '`{ added, structure, suggested, documentType, language, entries }`' }
+        '400': { description: 'A key is not a section of the structure, or is a generated page' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/sections/requirement-responses:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    post:
+      tags: [Drafting]
+      summary: Write the six-step responses to the technical requirements
+      description: |
+        Builds one block per technical requirement (Requirement, Understanding, Proposed Solution, Implementation,
+        Evidence, Acceptance) from what the bid holds, without a model. Missing parts are written as confirmation or
+        evidence markers, which hold final export. Saved as a new version of the "Responses to Tender Requirements"
+        section (created if missing). Audited as `section.requirement_responses_written`. Rate limited.
+      x-permission: draft:edit
+      responses:
+        '201': { description: '`{ sectionId, versionNumber, requirements, openMarkers }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { description: 'Too many requests' }
   /api/bids/{id}/sections/{sectionId}:
     patch:
       tags: [Drafting]
@@ -1249,7 +1375,7 @@ paths:
 
   /api/bids/{id}/boq:
     post:
-      tags: [Estimates]
+      tags: [Commercial]
       summary: Extract BOQ line items from uploaded bid documents and mandatory requirements
       parameters: [{ $ref: '#/components/parameters/BidId' }]
       responses:

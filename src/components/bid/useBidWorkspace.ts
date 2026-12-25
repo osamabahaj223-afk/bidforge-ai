@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SessionContext } from '@/lib/types';
 import { useToast } from '../ui/Toast';
 import { apiErrorText, formatAmount, readJson } from '../ui/cx';
@@ -37,6 +37,10 @@ function uploadRejectionText(code: unknown, name: string, tr: TrFunction): strin
       return tr('“{0}” is identical to a file already uploaded under the same name, so nothing changed.', name);
     case 'zip_member_needs_cleaning':
       return tr('A PDF inside “{0}” has built-in scripts. Upload that PDF on its own so it can be cleaned.', name);
+    case 'antivirus_infected':
+      return tr('The virus scanner found malware in “{0}”, so it was not accepted. Don’t open the file; ask the sender for a clean copy.', name);
+    case 'antivirus_unavailable':
+      return tr('“{0}” couldn’t be checked for viruses right now, so it was not accepted. Try again in a few minutes; if it keeps happening, ask your administrator to check System health.', name);
     case 'dwg_convert_failed':
       return tr('“{0}” couldn’t be converted on this server. In AutoCAD, use Save As and pick DXF, or plot the sheets to PDF, then upload that copy.', name);
     default:
@@ -164,8 +168,9 @@ export function useBidWorkspace({
   const [withholdingTaxAmount, setWithholdingTaxAmount] = useState<string | null>(null);
   const [lastExport, setLastExport] = useState<{ fileName: string; url: string; docType: DocType } | null>(null);
 
-  // Keep the step in the URL hash so a reload or a shared link lands on the same step.
-  useEffect(() => {
+  // Keep the step in the URL hash so a reload or a shared link lands on the same step. Read before
+  // the first paint, so the Documents step does not flash up first.
+  useLayoutEffect(() => {
     const fromHash = stepFromHash();
     if (fromHash) setStepState(fromHash);
     const onHash = () => {
@@ -698,7 +703,6 @@ export function useBidWorkspace({
     decision: 'approved' | 'changes_requested';
     reason: string;
     isExceptionApproval: boolean;
-    delegateOverride?: boolean;
     docType: DocType;
   }): Promise<boolean> => {
     const version = (data.versions ?? []).find((v) => docTypeOf(v) === args.docType);
@@ -714,7 +718,6 @@ export function useBidWorkspace({
         decision: args.decision,
         reason: args.reason,
         isExceptionApproval: args.isExceptionApproval,
-        delegateOverride: Boolean(args.delegateOverride),
         bidVersionId: version.id,
         versionHash: version.content_hash,
       });
@@ -786,6 +789,9 @@ export function useBidWorkspace({
     draftRun: role === 'admin' || role === 'bid_owner' || role === 'contributor',
     draftEdit: role === 'admin' || role === 'bid_owner' || role === 'contributor' || role === 'technical_reviewer',
     estimate: role === 'admin' || role === 'bid_owner' || role === 'commercial_reviewer',
+    /** Mirrors canSeePrices on the server, which decides; this only hides controls that would be refused. */
+    seePrices:
+      role === 'admin' || role === 'bid_owner' || role === 'commercial_reviewer' || role === 'executive_approver',
     exportDraft: role !== 'auditor',
     exportFinal:
       role === 'admin' || role === 'bid_owner' || role === 'commercial_reviewer' || role === 'executive_approver',

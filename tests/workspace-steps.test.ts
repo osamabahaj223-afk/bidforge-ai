@@ -51,7 +51,10 @@ describe('Bid step status', () => {
         expect(step(workspace(), key, signals).state).toBe('todo');
       }
     }
-    expect(step(workspace(), 'analysis', null).summary).toBe('Not analysed yet');
+    // While the run is still loading the step must not claim the agents never ran.
+    expect(step(workspace(), 'analysis', null).summary).toBe('Loading…');
+    expect(step(workspace(), 'agents', null).summary).toBe('Loading…');
+    expect(step(workspace(), 'analysis', pipelineSignalsOf(null, true)).summary).toBe('Not analysed yet');
   });
 
   it('warns only when there is work on the screen waiting for a decision', () => {

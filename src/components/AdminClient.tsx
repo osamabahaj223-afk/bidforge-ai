@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Building2, ClipboardList, FileStack, ScrollText, SlidersHorizontal, Users } from 'lucide-react';
+import { Building2, ClipboardList, FileStack, ScrollText, Server, SlidersHorizontal, Users } from 'lucide-react';
 import type { SessionContext } from '@/lib/types';
 import { AuditPanel } from './admin/AuditPanel';
+import { SystemHealthPanel } from './admin/SystemHealthPanel';
 import { BrandingPanel } from './admin/BrandingPanel';
 import { PrivacyRegisterPanel, SettingsPanel } from './admin/GovernancePanel';
 import { TemplatesPanel } from './admin/TemplatesPanel';
@@ -32,7 +33,7 @@ export type {
   TemplateRow,
 } from './admin/types';
 
-type AdminTab = 'branding' | 'templates' | 'users' | 'settings' | 'privacy' | 'audit';
+type AdminTab = 'branding' | 'templates' | 'users' | 'settings' | 'privacy' | 'health' | 'audit';
 
 const ID_BASE = 'admin';
 
@@ -107,6 +108,7 @@ export function AdminClient({
         { key: 'users', label: tr('Users'), icon: <Users className="w-4 h-4" aria-hidden="true" /> },
         { key: 'settings', label: tr('Settings'), icon: <SlidersHorizontal className="w-4 h-4" aria-hidden="true" /> },
         { key: 'privacy', label: tr('Privacy register'), icon: <ClipboardList className="w-4 h-4" aria-hidden="true" /> },
+        { key: 'health', label: tr('System health'), icon: <Server className="w-4 h-4" aria-hidden="true" /> },
         { key: 'audit', label: tr('Audit trail'), icon: <ScrollText className="w-4 h-4" aria-hidden="true" /> },
       ]
     : [{ key: 'audit', label: tr('Audit trail'), icon: <ScrollText className="w-4 h-4" aria-hidden="true" /> }];
@@ -167,6 +169,9 @@ export function AdminClient({
                 await refreshAudit();
               }}
             />
+          </TabPanel>
+          <TabPanel idBase={ID_BASE} tabKey="health" active={tab === 'health'}>
+            {tab === 'health' && <SystemHealthPanel />}
           </TabPanel>
         </>
       )}

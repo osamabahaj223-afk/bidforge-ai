@@ -1,29 +1,68 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import type { SessionContext } from '@/lib/types';
-import { BidTrackingPanel } from './bid/BidTrackingPanel';
-import { ContractRiskAndEpcPanel } from './bid/ContractRiskAndEpcPanel';
-import { BidAgentPanel } from './bid/BidAgentPanel';
-import { AgentRiskList, ClarificationsView, ComplianceMatrixView, ReviewGapsSummary, TenderAnalysisView } from './bid/AnalysisViews';
 import { BidDetailsCard, BidIntelligencePanel } from './bid/BidIntelligencePanel';
-import { PipelinePanel } from './bid/PipelinePanel';
-import { CollaborationWorkspace } from './bid/CollaborationWorkspace';
 import { usePipeline } from './bid/usePipeline';
-import { DraftingTab } from './bid/DraftingTab';
-import { EnvelopeOverview, EnvelopePanel } from './bid/EnvelopePanel';
-import { EstimateTab } from './bid/EstimateTab';
 import { IntakeTab } from './bid/IntakeTab';
-import { PreviewDialog } from './bid/PreviewDialog';
-import { RequirementsTab } from './bid/RequirementsTab';
-import { ReviewTab } from './bid/ReviewTab';
-import { TenderAssistantPanel } from './bid/TenderAssistantPanel';
 import { NextActionBar, StepPanel, WorkflowSidebar, WorkflowStepper, WorkspaceHeader } from './bid/WorkspaceHeader';
 import type { KnowledgeAsset, WorkspaceData } from './bid/types';
 import { useBidWorkspace } from './bid/useBidWorkspace';
 import { pipelineSignalsOf } from './bid/workflow';
 import { ConfirmDialog } from './ui/Dialog';
+import { Skeleton } from './ui/Skeleton';
 import { useI18n } from '@/lib/i18n';
+
+function StepLoading() {
+  return (
+    <div aria-busy="true" className="space-y-3 rounded-card border border-line bg-surface p-5">
+      <Skeleton className="h-5 w-48" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  );
+}
+
+/*
+ * Each step's screen is its own download, so a bid opens without waiting for the other eleven.
+ * Once the page is idle the rest are fetched in the background, so changing step stays instant.
+ */
+const load = {
+  tracking: () => import('./bid/BidTrackingPanel'),
+  contract: () => import('./bid/ContractRiskAndEpcPanel'),
+  agent: () => import('./bid/BidAgentPanel'),
+  analysis: () => import('./bid/AnalysisViews'),
+  pipeline: () => import('./bid/PipelinePanel'),
+  collaboration: () => import('./bid/CollaborationWorkspace'),
+  commercial: () => import('./bid/CommercialModelPanel'),
+  drafting: () => import('./bid/DraftingTab'),
+  envelope: () => import('./bid/EnvelopePanel'),
+  estimate: () => import('./bid/EstimateTab'),
+  preview: () => import('./bid/PreviewDialog'),
+  requirements: () => import('./bid/RequirementsTab'),
+  review: () => import('./bid/ReviewTab'),
+  assistant: () => import('./bid/TenderAssistantPanel'),
+};
+const BidTrackingPanel = dynamic(() => load.tracking().then((m) => m.BidTrackingPanel), { loading: StepLoading });
+const ContractRiskAndEpcPanel = dynamic(() => load.contract().then((m) => m.ContractRiskAndEpcPanel), { loading: StepLoading });
+const BidAgentPanel = dynamic(() => load.agent().then((m) => m.BidAgentPanel), { loading: StepLoading });
+const AgentRiskList = dynamic(() => load.analysis().then((m) => m.AgentRiskList), { loading: StepLoading });
+const ClarificationsView = dynamic(() => load.analysis().then((m) => m.ClarificationsView), { loading: StepLoading });
+const ComplianceMatrixView = dynamic(() => load.analysis().then((m) => m.ComplianceMatrixView), { loading: StepLoading });
+const ReviewGapsSummary = dynamic(() => load.analysis().then((m) => m.ReviewGapsSummary), { loading: StepLoading });
+const TenderAnalysisView = dynamic(() => load.analysis().then((m) => m.TenderAnalysisView), { loading: StepLoading });
+const PipelinePanel = dynamic(() => load.pipeline().then((m) => m.PipelinePanel), { loading: StepLoading });
+const CollaborationWorkspace = dynamic(() => load.collaboration().then((m) => m.CollaborationWorkspace), { loading: StepLoading });
+const CommercialModelPanel = dynamic(() => load.commercial().then((m) => m.CommercialModelPanel), { loading: StepLoading });
+const DraftingTab = dynamic(() => load.drafting().then((m) => m.DraftingTab), { loading: StepLoading });
+const EnvelopeOverview = dynamic(() => load.envelope().then((m) => m.EnvelopeOverview), { loading: StepLoading });
+const EnvelopePanel = dynamic(() => load.envelope().then((m) => m.EnvelopePanel), { loading: StepLoading });
+const EstimateTab = dynamic(() => load.estimate().then((m) => m.EstimateTab), { loading: StepLoading });
+const PreviewDialog = dynamic(() => load.preview().then((m) => m.PreviewDialog));
+const RequirementsTab = dynamic(() => load.requirements().then((m) => m.RequirementsTab), { loading: StepLoading });
+const ReviewTab = dynamic(() => load.review().then((m) => m.ReviewTab), { loading: StepLoading });
+const TenderAssistantPanel = dynamic(() => load.assistant().then((m) => m.TenderAssistantPanel), { loading: StepLoading });
 
 interface BidWorkspaceProps {
   session: SessionContext;
@@ -55,18 +94,35 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
   // The side panel reloads whenever an agent runs or is decided, or the bid itself changes.
   const intelKey = `${pipeline.run?.id ?? ''}:${(pipeline.run?.agents ?? []).map((a) => `${a.status}${a.ranAt ?? ''}`).join(',')}:${bid.tender_fee ?? ''}:${bid.deadline}:${bid.reference_number ?? ''}`;
 
+  useEffect(() => {
+    // A failed background fetch is fine: the step fetches its screen again when it opens.
+    const timer = window.setTimeout(() => Object.values(load).forEach((fetchScreen) => void fetchScreen().catch(() => undefined)), 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // A step opened from further down the page ("Resolve", "Next step") starts at its top.
+  const workRef = useRef<HTMLDivElement>(null);
+  const shownStep = useRef(ws.step);
+  useEffect(() => {
+    if (shownStep.current === ws.step) return;
+    shownStep.current = ws.step;
+    const top = workRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0 || top > window.innerHeight * 0.6) workRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [ws.step]);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <WorkspaceHeader ws={ws} />
       <NextActionBar ws={ws} />
 
       {/* Below the large breakpoint the rail becomes a row of step chips above the content. */}
-      <div className="lg:hidden">
+      <div ref={workRef} className="scroll-mt-16" />
+      <div className="lg:hidden sticky top-16 z-20 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 bg-canvas">
         <WorkflowStepper ws={ws} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[15rem_minmax(0,1fr)_19rem] items-start">
-        <div className="hidden lg:block lg:row-span-2 lg:self-start lg:sticky lg:top-4">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[15rem_minmax(0,1fr)_19rem] items-start">
+        <div className="hidden lg:block lg:row-span-2 lg:self-start lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
           <WorkflowSidebar ws={ws} />
         </div>
 
@@ -75,7 +131,7 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
             <div className="space-y-6">
               <IntakeTab ws={ws} mode="overview" />
               <BidDetailsCard
-                key={`${bid.reference_number ?? ''}|${bid.client_department ?? ''}|${bid.tender_fee ?? ''}|${bid.contract_duration ?? ''}`}
+                key={`${bid.deadline}|${bid.reference_number ?? ''}|${bid.client_department ?? ''}|${bid.tender_fee ?? ''}|${bid.contract_duration ?? ''}`}
                 bidId={bid.id}
                 canEdit={ws.can.editBid}
                 onSaved={() => ws.refresh()}
@@ -85,6 +141,7 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
                   tenderFee: bid.tender_fee ?? '',
                   contractDuration: bid.contract_duration ?? '',
                   currency: bid.currency,
+                  deadline: bid.deadline,
                 }}
               />
               <BidAgentPanel bidId={bid.id} canRun={ws.can.editBid} />
@@ -136,7 +193,10 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
             </div>
           </StepPanel>
           <StepPanel ws={ws} stepKey="estimate">
-            <EstimateTab ws={ws} />
+            <div className="space-y-6">
+              <EstimateTab ws={ws} />
+              <CommercialModelPanel bidId={bid.id} canEdit={ws.can.estimate} />
+            </div>
           </StepPanel>
           <StepPanel ws={ws} stepKey="commercial">
             <div className="space-y-6">
@@ -153,7 +213,7 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
           </StepPanel>
         </div>
 
-        <div className="lg:col-start-2 2xl:col-start-3 2xl:row-start-1 2xl:sticky 2xl:top-4">
+        <div className="lg:col-start-2 2xl:col-start-3 2xl:row-start-1 2xl:sticky 2xl:top-20 2xl:max-h-[calc(100dvh-6rem)] 2xl:overflow-y-auto">
           <BidIntelligencePanel
             bidId={bid.id}
             refreshKey={intelKey}

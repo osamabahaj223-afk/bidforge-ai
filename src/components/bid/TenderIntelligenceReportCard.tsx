@@ -194,7 +194,7 @@ export function TenderIntelligenceReportCard({ bidId, canGenerate }: { bidId: st
             {REPORT_FIELD_ORDER.map((key) => {
               const f = report.fields[key];
               return (
-                <div key={key} className="grid gap-1 py-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
+                <div key={key} className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
                   <dt className="text-xs font-medium text-slate-600">{tr(FIELD_LABEL[key])}</dt>
                   <dd className="space-y-0.5 min-w-0">
                     {f.status === 'not_found' ? (

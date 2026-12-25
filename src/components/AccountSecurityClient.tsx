@@ -22,6 +22,8 @@ export function AccountSecurityClient({ session }: { session: SessionContext }) 
 
   const [mfaEnabled, setMfaEnabled] = useState(Boolean(session.mfaEnabled));
   const [enrollData, setEnrollData] = useState<{ secret: string; otpauthUri: string } | null>(null);
+  const [mfaPassword, setMfaPassword] = useState('');
+  const [mfaCurrentCode, setMfaCurrentCode] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [mfaMsg, setMfaMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
@@ -62,17 +64,24 @@ export function AccountSecurityClient({ session }: { session: SessionContext }) 
     }
   }
 
-  async function handleStartMfa() {
+  async function handleStartMfa(e: React.FormEvent) {
+    e.preventDefault();
     setMfaMsg(null);
     setMfaPending(true);
     try {
-      const res = await fetch('/api/auth/mfa/enroll', { method: 'POST' });
+      const res = await fetch('/api/auth/mfa/enroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: mfaPassword, ...(mfaEnabled ? { code: mfaCurrentCode } : {}) }),
+      });
       const data = (await readJson(res)) as { secret?: string; otpauthUri?: string } | null;
       if (!res.ok || !data?.secret || !data?.otpauthUri) {
         setMfaMsg({ tone: 'danger', text: apiErrorText(data, tr('Could not start MFA enrollment.')) });
         return;
       }
       setEnrollData({ secret: data.secret, otpauthUri: data.otpauthUri });
+      setMfaPassword('');
+      setMfaCurrentCode('');
       setRecoveryCodes(null);
     } catch {
       setMfaMsg({ tone: 'danger', text: 'Connection error starting MFA enrollment.' });
@@ -191,9 +200,36 @@ export function AccountSecurityClient({ session }: { session: SessionContext }) 
         {mfaMsg && <Alert tone={mfaMsg.tone}>{mfaMsg.text}</Alert>}
 
         {!enrollData && (
-          <Button type="button" onClick={handleStartMfa} loading={mfaPending}>
-            {mfaEnabled ? tr('Re-enroll authenticator app') : tr('Set up authenticator app')}
-          </Button>
+          <form onSubmit={handleStartMfa} className="space-y-4 max-w-md">
+            <p className="text-sm text-slate-600">
+              {mfaEnabled
+                ? tr('To replace your authenticator app, confirm it’s you. The current one keeps working until the new one is confirmed.')
+                : tr('Confirm your password to set up an authenticator app.')}
+            </p>
+            <TextField
+              id="mfa-password"
+              label={tr('Current password')}
+              type="password"
+              autoComplete="current-password"
+              required
+              value={mfaPassword}
+              onChange={(e) => setMfaPassword(e.target.value)}
+            />
+            {mfaEnabled && (
+              <TextField
+                id="mfa-current-code"
+                label={tr('Authenticator or recovery code')}
+                type="text"
+                autoComplete="one-time-code"
+                required
+                value={mfaCurrentCode}
+                onChange={(e) => setMfaCurrentCode(e.target.value)}
+              />
+            )}
+            <Button type="submit" loading={mfaPending}>
+              {mfaEnabled ? tr('Re-enroll authenticator app') : tr('Set up authenticator app')}
+            </Button>
+          </form>
         )}
 
         {enrollData && (

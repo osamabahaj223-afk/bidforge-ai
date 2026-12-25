@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import type { ProposalDocumentType } from '@/lib/types';
+import { canSeePrices, PRICES_FORBIDDEN } from '@/server/auth/price-visibility';
 import { requireApiAuth } from '@/server/auth/session';
 import { getConfig } from '@/server/config';
 import { tenantDb } from '@/server/db';
@@ -25,6 +26,10 @@ export async function GET(
   const { id: bidId } = await context.params;
   const docType: ProposalDocumentType =
     request.nextUrl.searchParams.get('documentType') === 'commercial' ? 'commercial' : 'technical';
+  const seesPrices = canSeePrices(auth.session.role);
+  if (docType === 'commercial' && !seesPrices) {
+    return NextResponse.json({ error: PRICES_FORBIDDEN }, { status: 403 });
+  }
   const db = await tenantDb(auth.session.tenantId);
 
   const bid = await db.queryOne<{
@@ -141,7 +146,8 @@ export async function GET(
       rtlDirection: s.rtl_direction === 'rtl' ? 'rtl' : 'ltr',
       isOptional: Boolean(s.is_optional),
     })),
-    estimate: estRow
+    // A technical template can ask for a pricing block; it stays out for roles that may not see prices.
+    estimate: estRow && seesPrices
       ? {
           subtotal: estRow.subtotal,
           discountTotal: estRow.discount_total,

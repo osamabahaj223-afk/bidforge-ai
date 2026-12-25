@@ -30,11 +30,12 @@ export async function POST(request: NextRequest) {
   }
 
   const root = await ensureDbReady();
-  const user = await root.queryOne<{ mfa_secret_enc: string | null }>(
-    `SELECT mfa_secret_enc FROM users WHERE id = ?`,
+  const user = await root.queryOne<{ mfa_pending_secret_enc: string | null }>(
+    `SELECT mfa_pending_secret_enc FROM users WHERE id = ?`,
     [auth.session.userId]
   );
-  const secret = user?.mfa_secret_enc ? decryptMfaSecret(user.mfa_secret_enc) : null;
+  const pending = user?.mfa_pending_secret_enc ?? null;
+  const secret = pending ? decryptMfaSecret(pending) : null;
   if (!secret) {
     return NextResponse.json({ error: 'Start MFA enrollment before confirming.' }, { status: 400 });
   }
@@ -53,12 +54,17 @@ export async function POST(request: NextRequest) {
   const { plainCodes, hashedCodes } = generateRecoveryCodes(8);
   const now = new Date().toISOString();
 
-  await root.execute(
+  // Only the secret this code was checked against becomes active, even if enrollment restarted meanwhile.
+  const activated = await root.execute(
     `UPDATE users
-     SET mfa_enabled = TRUE, mfa_recovery_hashes_json = ?, mfa_enrolled_at = ?
-     WHERE id = ?`,
-    [JSON.stringify(hashedCodes), now, auth.session.userId]
+     SET mfa_secret_enc = mfa_pending_secret_enc, mfa_pending_secret_enc = NULL,
+         mfa_enabled = TRUE, mfa_recovery_hashes_json = ?, mfa_enrolled_at = ?
+     WHERE id = ? AND mfa_pending_secret_enc = ?`,
+    [JSON.stringify(hashedCodes), now, auth.session.userId, pending]
   );
+  if (activated.changes !== 1) {
+    return NextResponse.json({ error: 'Start MFA enrollment before confirming.' }, { status: 409 });
+  }
 
   await recordAuditEvent(auth.db, {
     tenantId: auth.session.tenantId,

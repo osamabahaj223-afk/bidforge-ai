@@ -28,6 +28,7 @@ import type { BidWorkspace } from './useBidWorkspace';
 import { isApprovalReason, prettyReason, stepForFindingCategory, stepForReason } from './workflow';
 import { ContractRiskAndEpcPanel } from './ContractRiskAndEpcPanel';
 import { TenderAssistantPanel } from './TenderAssistantPanel';
+import { ReadinessDashboard } from './ReadinessDashboard';
 import { useI18n } from '@/lib/i18n';
 
 const STEP_LINK: Record<StepKey, string> = {
@@ -75,7 +76,7 @@ function ChecksCard({ ws }: { ws: BidWorkspace }) {
   // The export gate is evaluated live; stored findings can lag behind it until checks are re-run.
   const gateContentReasons = gate.canExportFinal ? [] : (gate.reasons ?? []).filter((r) => !isApprovalReason(r));
   return (
-    <Card id="approvals-card" className="space-y-4">
+    <Card className="space-y-4">
       <CardHeader
         icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
         title={tr('Readiness checks')}
@@ -217,32 +218,28 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
   const [draft, setDraft] = useState<DecisionDraft | null>(null);
   const [reason, setReason] = useState('');
   const [exception, setException] = useState(false);
-  const [delegateOverride, setDelegateOverride] = useState(false);
   const [reasonError, setReasonError] = useState<string | null>(null);
 
   const history: ApprovalRow[] = (ws.data.approvals ?? []).filter((a) => docTypeOf(a) === ws.docType);
   const latestFor = (stage: string): ApprovalRow | undefined => history.find((a) => a.stage === stage);
   const canException = ws.docType === 'commercial' && ws.can.signException && gate.belowFloor;
 
-  const alreadySignedOtherStage = (stage: string) =>
-    Boolean(
-      version &&
-        history.some(
-          (a) =>
-            a.bid_version_id === version.id &&
-            a.version_hash === version.content_hash &&
-            a.reviewer_id === ws.session.userId &&
-            a.decision === 'approved' &&
-            a.stage !== stage
-        )
-    );
+  /** One person signs one stage per version (D-033). The server decides; this explains it beforehand. */
+  const signedOtherStage = (stage: string) =>
+    gate.requiredStages.some((other) => {
+      const last = latestFor(other);
+      return (
+        other !== stage &&
+        last?.decision === 'approved' &&
+        last.reviewer_id === ws.session.userId &&
+        last.bid_version_id === version?.id &&
+        last.version_hash === version?.content_hash
+      );
+    });
 
   function open(next: DecisionDraft) {
-    const needsDelegate =
-      ws.session.role === 'admin' && next.decision === 'approved' && alreadySignedOtherStage(next.stage);
-    setReason(needsDelegate ? 'Approved as Admin Out-of-Office / Leave Delegate.' : '');
+    setReason('');
     setException(false);
-    setDelegateOverride(needsDelegate);
     setReasonError(null);
     setDraft(next);
   }
@@ -264,7 +261,6 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
       decision: draft.decision,
       reason: clean,
       isExceptionApproval: draft.decision === 'approved' && exception,
-      delegateOverride: draft.decision === 'approved' && delegateOverride,
       docType: ws.docType,
     });
     if (ok) setDraft(null);
@@ -296,6 +292,7 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
             const last = latestFor(stage);
             const lastIsCurrent = last && version && last.bid_version_id === version.id && last.version_hash === version.content_hash;
             const mine = ws.can.signStage(stage);
+            const needsSomeoneElse = mine && !approved && signedOtherStage(stage);
             const changesRequested = !approved && lastIsCurrent && last?.decision === 'changes_requested';
             return (
               <li
@@ -333,6 +330,10 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
                       <p className="text-xs text-slate-500">
                         {tr('An earlier decision no longer applies because the document changed.')}
                       </p>
+                    ) : needsSomeoneElse ? (
+                      <p className="text-xs text-slate-500">
+                        {tr('You signed another stage of this version. A different person must sign this one.')}
+                      </p>
                     ) : (
                       <p className="text-xs text-slate-500">{tr('Waiting for sign-off')}</p>
                     )}
@@ -350,7 +351,7 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
                     <Button
                       size="sm"
                       variant="success"
-                      disabled={ws.busy || !version || approved}
+                      disabled={ws.busy || !version || approved || needsSomeoneElse}
                       onClick={() => open({ stage, decision: 'approved' })}
                     >
                       {approved ? tr('Approved') : tr('Approve')}
@@ -417,16 +418,6 @@ function ApprovalsCard({ ws }: { ws: BidWorkspace }) {
                 : tr('Section 3.2 cites an expired reference; replace it')
             }
           />
-          {draft?.decision === 'approved' && ws.session.role === 'admin' && alreadySignedOtherStage(draft.stage) && (
-            <div className="rounded-lg border border-brand-200 bg-brand-50/60 p-3">
-              <CheckboxField
-                checked={delegateOverride}
-                onChange={(e) => setDelegateOverride(e.target.checked)}
-                label="Approve as Out-of-Office / Leave Delegate"
-                hint="Records an audited Admin delegation because the designated reviewer is unavailable."
-              />
-            </div>
-          )}
           {draft?.decision === 'approved' && canException && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
               <CheckboxField
@@ -468,7 +459,7 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
         </Alert>
       )}
 
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="rounded-lg border border-line p-4 space-y-3">
           <div>
             <h3 className="text-sm font-semibold text-slate-900">{tr('Draft copy')}</h3>
@@ -477,7 +468,7 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={ws.busy || !ws.can.exportDraft}
+              disabled={ws.busy || !ws.can.exportDraft || (ws.docType === 'commercial' && !ws.can.seePrices)}
               loading={ws.pending === 'export-draft_preview-pdf'}
               onClick={() => ws.exportDocument('pdf', 'draft_preview', ws.docType)}
               icon={<Download className="w-4 h-4" aria-hidden="true" />}
@@ -486,7 +477,7 @@ function ExportCard({ ws }: { ws: BidWorkspace }) {
             </Button>
             <Button
               size="sm"
-              disabled={ws.busy || !ws.can.exportDraft}
+              disabled={ws.busy || !ws.can.exportDraft || (ws.docType === 'commercial' && !ws.can.seePrices)}
               loading={ws.pending === 'export-draft_preview-docx'}
               onClick={() => ws.exportDocument('docx', 'draft_preview', ws.docType)}
               icon={<Download className="w-4 h-4" aria-hidden="true" />}
@@ -617,7 +608,9 @@ export function ReviewTab({ ws }: { ws: BidWorkspace }) {
         <p className="text-[13px] text-slate-600">{tr('Each document is checked, approved and exported on its own.')}</p>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-5 items-start">
+      <ReadinessDashboard ws={ws} />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <ChecksCard ws={ws} />
         <ApprovalsCard ws={ws} />
       </div>

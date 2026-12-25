@@ -158,6 +158,8 @@ function UploadCard({ ws }: { ws: BidWorkspace }) {
             loading={uploading}
             disabled={!file || ws.busy}
             icon={<FileUp className="w-4 h-4" aria-hidden="true" />}
+            // On phones the button takes the full width and its label may wrap, so it never spills.
+            className="max-sm:w-full max-sm:h-auto max-sm:min-h-10 max-sm:py-2 max-sm:whitespace-normal max-sm:text-center"
           >
             {uploading ? tr('Scanning and extracting') : tr('Upload and extract requirements')}
           </Button>
@@ -405,7 +407,7 @@ export function IntakeTab({
   if (mode === 'overview') {
     return (
       <div className="space-y-6">
-        <div className="grid lg:grid-cols-2 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           <SetupCard ws={ws} />
           <BidNoBidPanel
             bidId={ws.bid.id}
@@ -421,7 +423,7 @@ export function IntakeTab({
   if (mode === 'documents') {
     return (
       <div className="space-y-6">
-        <div className="grid lg:grid-cols-2 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           <UploadCard ws={ws} />
           <FilesCard ws={ws} />
         </div>
@@ -430,7 +432,7 @@ export function IntakeTab({
     );
   }
   return (
-    <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-6 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-6 items-start">
       <div className="space-y-6">
         <UploadCard ws={ws} />
         <FilesCard ws={ws} />

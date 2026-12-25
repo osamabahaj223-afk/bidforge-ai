@@ -148,10 +148,10 @@ function isArabicChar(ch: string): boolean {
 }
 
 const ARABIC_WORD_RE = /^[\u0600-\u06FF\uFE70-\uFEFC]+$/;
-const LTR_ATOM = '[A-Za-z0-9]+(?:[./:@+_-]+[A-Za-z0-9]+)*';
+const LTR_ATOM = '\\+?[A-Za-z0-9]+(?:[./:@+_-]+[A-Za-z0-9]+)*';
 const LTR_PARENS = '\\([A-Za-z0-9][A-Za-z0-9\\s./:@+_,-]*\\)';
 const LTR_BRACKETS = '\\[[A-Za-z0-9][A-Za-z0-9\\s./:@+_,-]*\\]';
-const LTR_PHRASE = `(?:${LTR_BRACKETS}|${LTR_PARENS}|${LTR_ATOM}(?:(?:[:/,;-]?\\s+|,\\s*)(?:${LTR_ATOM}|${LTR_PARENS}|${LTR_BRACKETS}))*)`;
+const LTR_PHRASE = `(?:${LTR_BRACKETS}|${LTR_PARENS}|${LTR_ATOM}(?:(?:[:/,;-]?\\s+|,\\s*|\\s+[&\u2013\u2014-]\\s+)(?:${LTR_ATOM}|${LTR_PARENS}|${LTR_BRACKETS}))*)`;
 const RTL_TOKEN_RE = new RegExp(
   `[\\u0600-\\u06FF\\uFE70-\\uFEFC]+|${LTR_PHRASE}|\\s+|[^\\s]`,
   'g'

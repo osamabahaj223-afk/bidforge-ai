@@ -8,6 +8,7 @@ import { ARABIC_UI_ENABLED, I18nProvider, useI18n } from '@/lib/i18n';
 import { ARABIC_REVIEW_STATUS } from '@/lib/i18n/ar-catalogue';
 import { DEFAULT_THEME, applyTheme, resolveTheme, type Theme } from '@/lib/theme';
 import type { SessionContext } from '@/lib/types';
+import { InstallAppMenuItem } from './InstallAppMenuItem';
 import { BrandMark } from './ui/BrandMark';
 import { ToastProvider } from './ui/Toast';
 import { cx, humanize } from './ui/cx';
@@ -131,21 +132,23 @@ function AppShellInner({
         )}
 
         <header className="sticky top-0 z-30 border-b border-line bg-canvas/75 backdrop-blur-xl backdrop-saturate-150">
-          <div className="max-w-[90rem] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="max-w-[90rem] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
             <div className="flex items-center min-w-0">
               <Link href="/dashboard" className="flex items-center gap-3 shrink-0 rounded-md">
                 <BrandMark />
-                <div className="flex flex-col leading-tight">
+                {/* The smallest phones (under 360px) show the mark alone so the header buttons fit. */}
+                <div className="flex flex-col leading-tight max-[359px]:sr-only">
                   <span className="font-display font-semibold tracking-tight text-base text-slate-900">
                     BidForge <span className="text-brand-700">AI</span>
                   </span>
-                  <span className="text-[11px] text-slate-500">{t.nav.brandSubtitle}</span>
+                  {/* Phones have no room for the subtitle beside the header buttons. */}
+                  <span className="hidden sm:inline text-[11px] text-slate-500">{t.nav.brandSubtitle}</span>
                 </div>
               </Link>
 
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-3">
               <span className="hidden md:inline-flex items-center gap-2 h-8 px-3 rounded-full text-xs border border-line bg-surface/60 text-slate-600">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 <span>{tr(humanize(session.role))}</span>
@@ -178,10 +181,12 @@ function AppShellInner({
                   type="button"
                   onClick={() => void toggleLanguage()}
                   aria-pressed={rtl}
-                  className={cx(chip, 'gap-1.5 px-2.5')}
+                  title={t.nav.switchLanguage}
+                  className={cx(chip, 'w-8 sm:w-auto sm:gap-1.5 sm:px-2.5')}
                 >
                   <Languages className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
-                  <span>{t.nav.switchLanguage}</span>
+                  {/* On phones only the icon shows; the name stays for screen readers. */}
+                  <span className="sr-only sm:not-sr-only">{t.nav.switchLanguage}</span>
                 </button>
               )}
 
@@ -230,6 +235,7 @@ function AppShellInner({
                         </Link>
                       );
                     })}
+                    <InstallAppMenuItem onDone={() => setMenuOpen(false)} />
                     <div className="my-1 border-t border-line" />
                     <button
                       type="button"

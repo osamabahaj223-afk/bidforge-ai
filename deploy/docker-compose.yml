@@ -86,6 +86,12 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Waits for ClamAV's signatures on start. `required: false` lets the app start without the clamav
+      # service when MALWARE_SCANNER=builtin_heuristic; with clamd selected, uploads are refused while
+      # ClamAV is down (fail closed).
+      clamav:
+        condition: service_healthy
+        required: false
     environment:
       NODE_ENV: production
       DB_DIALECT: postgres
@@ -108,6 +114,12 @@ services:
       # (start it with --profile dwg). docs/cad-uploads.md explains the GPL-3.0 terms.
       DWG_READER: ${DWG_READER:-off}
       DWG_SPOOL_DIR: /data/dwg-spool
+      # Virus scanning: every upload is scanned by the clamav service below after the built-in checks.
+      # Set MALWARE_SCANNER=builtin_heuristic (and do not start clamav) to use the built-in checks only.
+      MALWARE_SCANNER: ${MALWARE_SCANNER:-clamd}
+      CLAMD_HOST: clamav
+      CLAMD_PORT: "3310"
+      CLAMD_TIMEOUT_MS: ${CLAMD_TIMEOUT_MS:-60000}
     tmpfs:
       - /tmp
       # Next.js runtime cache; nothing durable is written here.
@@ -118,6 +130,30 @@ services:
     # Bound to loopback: publish it through your TLS reverse proxy, not directly.
     ports:
       - "127.0.0.1:${BIDFORGE_HTTP_PORT:-3000}:3000"
+    networks: [backend]
+
+  # ClamAV antivirus (clamd plus freshclam, the official image). Scans uploads streamed by the app on
+  # port 3310 inside the backend network; no port is published. freshclam downloads signatures from
+  # database.clamav.net on first start (a few minutes) and checks for updates every 2 hours, so this
+  # service needs outbound HTTPS. ClamAV needs about 2 GB of memory, and briefly double while it reloads
+  # signatures. Pin the version you have tested; 1.4 is ClamAV's long-term support line.
+  clamav:
+    image: clamav/clamav:${CLAMAV_IMAGE_TAG:-1.4}
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${CLAMAV_MEM_LIMIT:-4g}
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+      FRESHCLAM_CHECKS: "12"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      # The first signature download can take several minutes.
+      start_period: 600s
     networks: [backend]
 
   # Optional: converts uploaded DWG drawings to DXF with LibreDWG (GPL-3.0). Off unless started
@@ -146,6 +182,7 @@ volumes:
   pgdata:
   storage:
   dwgspool:
+  clamav-db:
 
 networks:
   backend:

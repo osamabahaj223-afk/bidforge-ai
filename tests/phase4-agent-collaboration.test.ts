@@ -212,4 +212,18 @@ describe('Phase 4: acceptance tests through the API', () => {
     const other = await getCollab(buildAuthedRequest({ url: `${base}/collaboration`, userId: 'usr_owner_b', tenantId: 'ten_demo_jeddah' }), params);
     expect(other.status).toBe(404);
   });
+
+  it('final export needs the agents to have reviewed the content as it is now', async () => {
+    const reasons = async () => (await evaluateExportGate({ db: ctx.db, tenantId: TENANT, bidId: BID, documentType: 'technical' })).reasons;
+    expect((await reasons()).some((r) => r.startsWith('The agents have not reviewed the Technical Proposal yet'))).toBe(true);
+    expect((await view()).reviewCurrent).toEqual({ technical: false, commercial: false });
+
+    await review();
+    expect((await reasons()).some((r) => r.includes('agents'))).toBe(false);
+    expect((await view()).reviewCurrent).toEqual({ technical: true, commercial: true });
+
+    await writeTechnicalSection('Updated delivery plan.');
+    expect((await reasons()).some((r) => r.startsWith('The Technical Proposal changed after the agents\' last review'))).toBe(true);
+    expect((await view()).reviewCurrent.technical).toBe(false);
+  });
 });

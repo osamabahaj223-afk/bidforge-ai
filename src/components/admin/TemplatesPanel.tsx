@@ -194,7 +194,7 @@ export function TemplatesPanel({
           description={tr('Upload a reference proposal in DOCX format to create the first template.')}
         />
       ) : (
-        <ul className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {templates.map((t) => {
             const cfg = parseConfig(t.layout_config_json);
             return (
@@ -283,7 +283,7 @@ export function TemplatesPanel({
       >
         {draft && (
           <div className="space-y-5">
-            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
               <TextField
                 wrapperClassName="sm:col-span-2"
                 label={tr('Template name')}

@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { inspectTechnicalPriceLeakage } from './leakage-guard';
-import { loadChecklistItems, buildSubmissionReadiness, riyadhDate, type StoredProfile } from './saudi-submission';
+import { loadChecklistItems, buildSubmissionReadiness, isAramcoBid, riyadhDate, type StoredProfile } from './saudi-submission';
 import { bidItemsWithCompanyDocuments } from './company-documents';
 import { COUNTRIES, isCountryCode, type CountryCode } from '@/lib/gulf-tender/countries';
 import {
@@ -112,12 +112,13 @@ export async function saveGulfSettings(
     );
     return;
   }
+  const sector = (await isAramcoBid(db, tenantId, bidId)) ? 'private' : 'government';
   await db.execute(
     `INSERT INTO bid_submission_profiles (
-       id, tenant_id, bid_id, country_code, opening_date, offer_value, estimated_value, bid_bond_pct,
+       id, tenant_id, bid_id, sector, country_code, opening_date, offer_value, estimated_value, bid_bond_pct,
        bid_bond_amount, bid_bond_valid_until, offer_validity_days, two_envelopes, updated_by, updated_at, created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [randomId('sbp'), tenantId, bidId, ...values, now]
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [randomId('sbp'), tenantId, bidId, sector, ...values, now]
   );
 }
 
@@ -234,7 +235,7 @@ export async function buildEnvelopes(
 
   if (country === 'SA') {
     const saudi = await buildSubmissionReadiness(db, tenantId, bid, now);
-    const result = evaluateEnvelopes({ country, today, saudi: saudi.readiness, content });
+    const result = evaluateEnvelopes({ country, today, saudi: saudi.readiness, aramco: saudi.profile.isAramco, content });
     if (!options.canSeePrices) result.bidBond.requiredAmount = null;
     const saudiProfile = options.canSeePrices ? saudi.profile : { ...saudi.profile, offerValueSar: null };
     return {

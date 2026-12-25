@@ -39,7 +39,8 @@ Each of these has code and automated tests (`tests/security/`, `tests/integratio
 
 ### Approvals, export and commercial integrity
 - Approvals are bound to a content hash; the export gate recomputes the hash from live data.
-- Separation of duties: one person cannot approve two stages of the same document version.
+- Separation of duties: one person cannot approve two stages of the same document version. No role can
+  override this, and the export gate counts one signature per person.
 - `[NEEDS CONFIRMATION]` markers, unreviewed mandatory requirements and empty sections block final export.
 - Cost rates are taken from the approved rate card on the server. Manually entered costs and below-floor
   margins need a signed executive exception.
@@ -91,7 +92,7 @@ State these to customers plainly:
 | SSO (OIDC/SAML) and MFA | Not built. `users.mfa_enabled` exists but is unused. |
 | Self-service password reset, password policy/expiry | Admin resets a password and passes on a one-time temporary password. |
 | Shared rate-limit store | In-memory only; a multi-instance deployment needs a gateway or shared store. |
-| Antivirus engine | Heuristic checks only. `MALWARE_SCANNER=clamav_icap` is read but not wired to anything. |
+| Antivirus engine | ClamAV (clamd) scans every upload when `MALWARE_SCANNER=clamd`, the default in `deploy/docker-compose.yml`; infected or unscannable files are refused. Without it, heuristic checks only. |
 | Encryption at rest by the application | Files and database rely on the storage layer (encrypted volumes / managed database). |
 | Object-storage adapter | Files live on a mounted volume. |
 | Central log shipping, alerting, SIEM export | Structured logs go to stdout only. |

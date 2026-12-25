@@ -22,6 +22,9 @@ export function middleware(request: NextRequest) {
     `img-src 'self' data: blob:`,
     `font-src 'self' data:`,
     `connect-src 'self'`,
+    // The installable app: its service worker (public/sw.js) and manifest come from this origin only.
+    `worker-src 'self'`,
+    `manifest-src 'self'`,
     `object-src 'none'`,
     `frame-ancestors 'none'`,
     `base-uri 'self'`,
@@ -39,9 +42,9 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Pages only: skip API routes, build assets and static files; skip router prefetches.
+    // Pages only: skip API routes, build assets, static and install files; skip router prefetches.
     {
-      source: '/((?!api/|_next/static|_next/image|favicon.ico|icon.svg).*)',
+      source: '/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|icons/|sw.js|offline.html|manifest.webmanifest).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

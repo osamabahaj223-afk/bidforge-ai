@@ -227,7 +227,7 @@ export function CommercialScenariosPanel({
         />
 
         {!disabled && (
-          <div className="grid sm:grid-cols-2 gap-3 pb-3 border-b border-line">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-line">
             <form onSubmit={handleAddSupplier} className="flex items-end gap-2">
               <div className="flex-1">
                 <label className="block text-[11px] font-medium text-slate-600 mb-1">{t.phase2.addSupplier}</label>

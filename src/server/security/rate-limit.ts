@@ -1,44 +1,46 @@
-interface Bucket {
-  timestamps: number[];
-}
+import crypto from 'node:crypto';
+import { getConfig } from '../config';
+import { ensureDbReady } from '../db';
 
-const buckets = new Map<string, Bucket>();
-
+/**
+ * Rate limits shared by every web process and kept across restarts (migration 0024). Each bucket counts
+ * hits in a fixed window; the count is one atomic upsert, so two requests at once cannot both slip past
+ * the limit. A fixed window can allow up to twice the limit across a window boundary, which is fine for
+ * slowing guessing; it is not a quota.
+ *
+ * Keys hold emails and addresses, so only a keyed hash of the key is stored.
+ */
 export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   resetAfterMs: number;
 }
 
-export function checkRateLimit(
-  key: string,
-  limit: number,
-  windowMs: number
-): RateLimitResult {
-  const now = Date.now();
-  const cutoff = now - windowMs;
-  const existing = buckets.get(key) ?? { timestamps: [] };
-  existing.timestamps = existing.timestamps.filter((ts) => ts > cutoff);
+const RETENTION_MS = 24 * 60 * 60 * 1000;
 
-  if (existing.timestamps.length >= limit) {
-    const oldest = existing.timestamps[0] ?? now;
-    buckets.set(key, existing);
-    return {
-      allowed: false,
-      remaining: 0,
-      resetAfterMs: Math.max(0, oldest + windowMs - now),
-    };
+function bucketKey(key: string): string {
+  return crypto.createHmac('sha256', getConfig().sessionSecret).update(`rate-limit:${key}`).digest('hex');
+}
+
+export async function checkRateLimit(key: string, limit: number, windowMs: number, now: number = Date.now()): Promise<RateLimitResult> {
+  const db = await ensureDbReady();
+  const windowStart = Math.floor(now / windowMs) * windowMs;
+  const row = await db.queryOne<{ hits: number }>(
+    `INSERT INTO rate_limit_hits (bucket_key, window_start, hits) VALUES (?, ?, 1)
+     ON CONFLICT (bucket_key, window_start) DO UPDATE SET hits = rate_limit_hits.hits + 1
+     RETURNING hits`,
+    [bucketKey(key), windowStart]
+  );
+  const hits = Number(row?.hits ?? 1);
+  // Old windows are cleared now and then, not on every request.
+  if (Math.random() < 0.02) {
+    await db.execute(`DELETE FROM rate_limit_hits WHERE window_start < ?`, [now - RETENTION_MS]).catch(() => undefined);
   }
-
-  existing.timestamps.push(now);
-  buckets.set(key, existing);
-  return {
-    allowed: true,
-    remaining: Math.max(0, limit - existing.timestamps.length),
-    resetAfterMs: windowMs,
-  };
+  const resetAfterMs = Math.max(0, windowStart + windowMs - now);
+  return hits > limit
+    ? { allowed: false, remaining: 0, resetAfterMs }
+    : { allowed: true, remaining: Math.max(0, limit - hits), resetAfterMs };
 }
 
-export function resetRateLimitsForTests(): void {
-  buckets.clear();
-}
+/** Kept for the test harness: each test starts on a new, empty database, so there is nothing to clear. */
+export function resetRateLimitsForTests(): void {}

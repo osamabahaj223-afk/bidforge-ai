@@ -29,10 +29,12 @@ import { ConfirmDialog } from '../ui/Dialog';
 import { EmptyState } from '../ui/EmptyState';
 import { controlClass } from '../ui/FormField';
 import { Segmented } from '../ui/Tabs';
+import { useToast } from '../ui/Toast';
 import { cx, formatDate } from '../ui/cx';
 import type { DocType, SectionRow } from './types';
 import { DOC_LABEL } from './types';
 import { GulfSectionsPanel } from './GulfSectionsPanel';
+import { ProposalStructurePanel } from './ProposalStructurePanel';
 import { BidContentsDialog } from './BidContentsDialog';
 import { ProposalBuilderPanel } from './ProposalBuilderPanel';
 import type { BidWorkspace } from './useBidWorkspace';
@@ -168,6 +170,7 @@ function SectionNav({
         </form>
       )}
       <GulfSectionsPanel ws={ws} sectionCount={ws.docSections.length} />
+      <ProposalStructurePanel ws={ws} sectionCount={ws.docSections.length} />
       <div className="mt-3">
         <BidContentsDialog bidId={ws.bidId} />
       </div>
@@ -235,6 +238,7 @@ function EvidencePanel({ ws }: { ws: BidWorkspace }) {
 
 function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => void }) {
   const { tr } = useI18n();
+  const toast = useToast();
   const section = ws.activeSection;
   const [renaming, setRenaming] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -267,12 +271,18 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
 
   async function confirmSingleStatement(lineIndex: number, itemId: string) {
     const updated = resolveConfirmationInContent(ws.sectionText, lineIndex, confDrafts[itemId]);
+    if (updated === ws.sectionText) {
+      toast.error(tr('This field is still blank. Type the answer first, then confirm it.'));
+      return;
+    }
     ws.setSectionText(updated);
     await ws.saveSection(undefined, updated);
   }
 
   async function confirmAllStatements() {
     const updated = resolveAllConfirmationsInContent(ws.sectionText);
+    if (extractPendingConfirmations(updated).length > 0) toast.error(tr('Some fields are still blank and need an answer.'));
+    if (updated === ws.sectionText) return;
     ws.setSectionText(updated);
     await ws.saveSection(undefined, updated);
   }
@@ -602,7 +612,7 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
                 {tr('Hide comparison')}
               </Button>
             </div>
-            <div className="grid md:grid-cols-2 gap-px bg-line">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-line">
               <div className="bg-surface p-4">
                 <p className="text-xs font-medium text-slate-500 mb-2">{tr('Before')}</p>
                 <RichSectionView content={ws.diff.prev} sourceLookup={ws.sourceLookup} framed={false} />
@@ -648,7 +658,7 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
           <Button
             onClick={() => ws.loadPreview(ws.docType)}
             loading={ws.pending === `preview-${ws.docType}`}
-            disabled={ws.busy}
+            disabled={ws.busy || (ws.docType === 'commercial' && !ws.can.seePrices)}
             icon={<Eye className="w-4 h-4" aria-hidden="true" />}
           >
             {tr('Preview document')}
@@ -697,7 +707,7 @@ export function DraftingTab({ ws }: { ws: BidWorkspace }) {
 
       <ProposalBuilderPanel ws={ws} />
 
-      <div className="grid lg:grid-cols-[17rem_minmax(0,1fr)] gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[17rem_minmax(0,1fr)] gap-5 items-start">
         <div className="space-y-4 lg:sticky lg:top-20">
           <SectionNav ws={ws} onSelect={(id) => guarded(() => ws.selectSection(id))} />
           <EvidencePanel ws={ws} />

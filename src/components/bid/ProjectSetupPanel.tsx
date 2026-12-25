@@ -559,7 +559,7 @@ export function ProjectSetupPanel({ bidId, canEdit }: { bidId: string; canEdit: 
 
         <fieldset className="space-y-2 border-t border-line pt-4">
           <legend className="text-[13px] font-semibold text-slate-800">{tr('Contract duration and renewal')}</legend>
-          <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
             <TextField
               label={tr('Months')}
               type="number"
@@ -591,7 +591,7 @@ export function ProjectSetupPanel({ bidId, canEdit }: { bidId: string; canEdit: 
         <fieldset className="space-y-2 border-t border-line pt-4">
           <legend className="text-[13px] font-semibold text-slate-800">{tr('Languages')}</legend>
           <p className="text-xs text-slate-500">{tr('The screen language is your own setting in the header. Changing it never changes a document.')}</p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {LANGUAGE_SETTINGS.map((key) => (
               <SelectField
                 key={key}

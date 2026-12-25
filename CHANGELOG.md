@@ -2,9 +2,127 @@
 
 ## [Unreleased]
 
+### Security
+- The commercial Word file no longer prints the margin and earlier totals in its revision history. Version
+  notes carry no figures, notes saved by earlier versions are cleaned when printed, and the last check
+  before a final commercial export also catches a bare "Margin 25%".
+- Prices, costs, margins and cost rates are hidden from contributors, technical reviewers and auditors in
+  the bid page and API, BOQ, rate cards, BOQ workbook, commercial preview and export, dashboard totals and
+  audit log (D-007). They still see that an estimate exists and whether it passes the margin rule.
+- The latest decision at each approval stage counts. A rejection or change request withdraws an earlier
+  approval or margin exception of the same version and puts the bid back in review.
+- A final export is checked again just before the file is released. If the bid was edited or an approval
+  was withdrawn while the file was being prepared, no file is released (409) and the export is run again.
+- Pages follow the same rule as the API: with a temporary password or a missing required authenticator,
+  every workspace page leads to the account page and loads no workspace data.
+- Setting up an authenticator app needs the current password, and replacing one also needs a current code
+  or a recovery code. The old authenticator stays active until the new one is confirmed (migration 0025).
+- Each approval stage of a document version needs a different person, admins included (D-033). The
+  "Out-of-Office / Leave Delegate" override is removed, and the export check counts one signature per person.
+- An erasure request no longer erases an account that also belongs to another workspace. Erasure also
+  clears the account's authenticator secret and recovery codes.
+
 ### Changed
 - Investor pitch deck: the team slide now names the founder, Osama Bahamam, Founder & CEO, with an
   approved one-line background in place of the placeholder.
+- The bid page loads each step's screen when it is needed, and fetches the rest in the background. Opening a
+  link to a step goes straight to that step, and changing step starts at the top of the new one.
+- On phones the bid header is about half as tall, the step list stays in reach while scrolling, and the
+  compliance list is readable without sideways scrolling. The step list and side panel no longer slide under
+  the top bar on desktop.
+- The submission deadline can be changed on the Bid details step, for example after an addendum. The change is
+  recorded, and approvals of the old date are withdrawn.
+- `scripts/prepare-demo.ts` gets the demo workspace ready for a presentation through the app's own API: three
+  fictional tenders at three stages, one of them approved and ready to export. It can be run again safely.
+- The local Docker stack shows the English/Arabic switch. Arabic screens keep the notice that the wording has not
+  been checked by a native speaker.
+- The agent steps say "Loading…" until the latest run has loaded, instead of "Not run yet".
+- Saudi bids follow one of two formats, in English and Arabic: government (EXPRO forms A to Y with the tender
+  letter) or Saudi Aramco (its technical and commercial envelopes). They replace the earlier Saudi and
+  international section lists (D-034). The customer decides which one a new bid starts from; "Use this format"
+  switches an existing document. It removes only empty sections and never written text.
+- Each form section is written with that form's own fields and table columns. What the app knows is filled in,
+  and every other field waits for an answer. Confirming a field that is still blank is refused.
+- The submission checklist of an Aramco bid follows Aramco: its e-bidding portal and two envelopes, without
+  Etimad, the tender booklet purchase or government-law rules. A buyer type already saved on a bid is kept.
+- An offer letter with firm-offer validity, addenda, commitments and a signature block, and the total in
+  words in English and Arabic.
+
+### Fixed
+- Notes for the bid team (draft notices, filling instructions, version fingerprint, approval status and
+  internal change history) appear only in drafts. An approved export has none of them.
+- Commercial sections no longer repeat the same price summary, and the price schedule lists every item.
+- Arabic exports are Arabic throughout: cover, contents, headers, footers, page numbers and price pages, with
+  tables running right to left and the deadline in both calendars.
+- A final commercial export is refused when a section shows a different total from the saved estimate.
+- "See approvals below" on the review step scrolls to the approvals; it stopped at the readiness checks.
+
+### Added
+- Install on phones. BidForge can be added to a phone's home screen and opens full screen like an app
+  (web app manifest, app icons, theme-coloured status bar, iPhone home screen tags). Android Chrome offers
+  "Install app" in the account menu; on iPhone the same item explains Share → Add to Home Screen. A service
+  worker shows a bilingual offline page when the server can't be reached and caches only public build files,
+  never pages, API responses or bid data. The container image now includes the `public/` folder.
+- Demo mode switch and network sharing on the local stack. `ENABLE_DEMO_MODE` in `.env` now turns the demo
+  workspaces off and on (default on locally). An optional `lan` profile serves BidForge over HTTPS on port
+  8443 to other computers on the same network through Caddy with a locally issued certificate; the
+  plain-HTTP port stays on `127.0.0.1`. New `windows/` folder with double-click files for Docker Desktop:
+  start, stop, status, demo mode on/off (refuses to turn demo off before a real workspace exists, and
+  offers to create one), create a workspace, and network sharing on/off.
+- ClamAV on the local stack: `compose.yaml` has an optional `antivirus` profile. With
+  `COMPOSE_PROFILES=antivirus` and `MALWARE_SCANNER=clamd` in `.env`, `docker compose up -d --build` starts
+  ClamAV with the app and every upload is scanned.
+- Virus scanning with ClamAV. With `MALWARE_SCANNER=clamd`, every upload (tender files, templates, logos)
+  is scanned by ClamAV's clamd daemon after the built-in checks; an infected file is quarantined and a file
+  ClamAV cannot scan is refused. Archives are scanned once as a whole (ClamAV looks inside). The production
+  stack runs the official ClamAV container with signature updates and uses it by default. Admin → System
+  health shows the ClamAV version and signature date, and an error while ClamAV does not answer.
+- Production hardening (phase 8). The web process refuses to start on a database connection that
+  Row-Level Security would not apply to (a superuser, a role with BYPASSRLS, a table owner, or a tenant
+  table without RLS), with the reason in the log. Login, MFA and API rate limits are kept in the database
+  (migration 0024) as a keyed hash of each bucket, so every instance shares them and a restart does not
+  clear them. Unhandled request errors are logged as structured JSON without bodies, headers, query
+  strings or email addresses. Admin → System health shows the database, schema, runtime role, storage,
+  audit chain, file scanning (built-in rules only; ClamAV is not connected) and AI status.
+- Proposal readiness dashboard (phase 7, Part 15) at the top of the Review step. Ten checks and the final
+  human approval, each worked out from the bid as it is now: requirement coverage, evidence traceability,
+  mandatory compliance, BOQ reconciliation (exact decimals), pricing validation, technical-commercial
+  consistency (the agents' review on current content and open critical topics), legal risk (open contract
+  risks and legal sources still to confirm), document quality (empty sections, confirmation markers, prices
+  in the technical proposal), Arabic-English consistency and submission completeness. Not-applicable
+  requirements are never counted as covered; a failed critical check keeps the bid "Not ready". Each check
+  links to the step where it is fixed. Shows counts only, never amounts.
+- Proposal structures (phase 6b). The technical and commercial documents can follow the Saudi or the
+  international structure of the master prompt (Parts 8 and 9), with English and Arabic headings. The
+  structure is suggested from the project setup's jurisdiction and a person picks the sections to add;
+  sections already there keep their names, order and text, and "if it applies" sections are added only when
+  picked. New sections take the document's output language. Cover, document control and table of contents
+  are made by the document engine.
+- Six-step requirement responses (Part 10). One click writes a "Responses to Tender Requirements" section
+  with a block per technical requirement: requirement (quoted, with file, page and clause), understanding,
+  proposed solution, implementation, evidence and acceptance. It uses only what the bid records; each gap is
+  a confirmation or evidence marker, so final export stays held until a person fills it.
+- Proposal documents (phase 6a). Word exports open with a document control table (document, client,
+  reference, version, content fingerprint, deadline, classification, status) and the revision history of
+  that document; the table of contents is now a Word field over the section headings with links, which
+  Word fills with page numbers when it opens the file; every page has a header with the classification and
+  a "Page X of Y" footer. Right-to-left text marks each run and table as right-to-left, not only the
+  paragraph. Commercial documents (Word and PDF) include the client-facing manpower rates and payment
+  schedule from the commercial model. Each document uses its own output language from the project setup.
+
+### Fixed
+- Phone layouts: the header subtitle no longer runs under the header buttons, the language button shows its
+  icon only on phones, the smallest phones show the logo mark alone, and the dashboard deadline list, tender
+  picker, AI page and documents step no longer spill past the screen edge at 320 to 390 pixels wide.
+- The commercial PDF printed the internal gross margin ("Internal Gross Margin Snapshot") in a client
+  document. It no longer does.
+
+### Changed
+- Final export now needs the agents' review (owner's decision, 2026-12-21). Each review stores the content
+  hash of both proposals (migration 0023); the export gate refuses a document the agents have not reviewed,
+  or one that changed after their last review, and the collaboration workspace says which proposal needs
+  another review. Resource detection no longer treats "storage" or "switch" as items to price, and
+  requirements a person marked compliant, an exception or not applicable no longer count as unanswered.
 - Investor pitch deck: the hiring plan now shows each hire's full employer cost, with medical insurance,
   family insurance (spouse SAR 5,000 and SAR 2,500 a child a year), iqama renewal and work permit fees for
   expat hires (SAR 10,350 a year), GOSI by nationality and end-of-service pay, in place of a flat 20%. An HR
