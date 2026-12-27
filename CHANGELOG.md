@@ -44,6 +44,8 @@
 - Drafts quote the requirement in the tender's own words in the traceability table, and the model gets the
   verbatim clause and its tender heading with an instruction to keep the tender's terms. The agents use the
   same matching for requirements whose section was replaced, without saving anything.
+- Investor pitch deck: the team slide now names the founder, Osama Bahamam, Founder & CEO, with an
+  approved one-line background in place of the placeholder.
 - The bid page loads each step's screen when it is needed, and fetches the rest in the background. Opening a
   link to a step goes straight to that step, and changing step starts at the top of the new one.
 - On phones the bid header is about half as tall, the step list stays in reach while scrolling, and the
