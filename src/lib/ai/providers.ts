@@ -20,6 +20,11 @@ export interface AiProviderPreset {
   defaultModel: string;
   /** Where the admin creates a key, shown as plain text (never fetched by the app). */
   keyPage: string;
+  /**
+   * The provider's own list of the models a key can use. Fixed here like the endpoint, so a key is
+   * only ever sent to its own provider. Every host is on the egress allowlist.
+   */
+  modelsEndpoint: string;
 }
 
 export const AI_PROVIDER_PRESETS: Record<AiKeyProvider, AiProviderPreset> = {
@@ -29,6 +34,7 @@ export const AI_PROVIDER_PRESETS: Record<AiKeyProvider, AiProviderPreset> = {
     endpoint: 'https://api.openai.com/v1/chat/completions',
     defaultModel: 'gpt-4.1-mini',
     keyPage: 'platform.openai.com',
+    modelsEndpoint: 'https://api.openai.com/v1/models',
   },
   anthropic: {
     id: 'anthropic',
@@ -36,18 +42,96 @@ export const AI_PROVIDER_PRESETS: Record<AiKeyProvider, AiProviderPreset> = {
     endpoint: 'https://api.anthropic.com/v1/chat/completions',
     defaultModel: 'claude-sonnet-5-5',
     keyPage: 'console.anthropic.com',
+    modelsEndpoint: 'https://api.anthropic.com/v1/models?limit=1000',
   },
   gemini: {
     id: 'gemini',
     label: 'Google Gemini',
     endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    defaultModel: 'gemini-2.5-flash',
+    // Google serves the 2.5 models only to accounts that used them before (deprecations page, read
+    // 27 Dec 2026) and recommends 3.8 Flash for new projects.
+    defaultModel: 'gemini-3.8-flash',
     keyPage: 'aistudio.google.com',
+    modelsEndpoint: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
   },
 };
 
 export function isAiKeyProvider(v: unknown): v is AiKeyProvider {
   return typeof v === 'string' && (AI_KEY_PROVIDERS as readonly string[]).includes(v);
+}
+
+/**
+ * Which provider a key belongs to, from the prefix each provider puts on its keys:
+ * Anthropic "sk-ant-", OpenAI "sk-" (including "sk-proj-"), Google "AIza".
+ * Null when the key has no known prefix: the admin then picks the provider. The key is never sent to
+ * a provider just to find out, because that would hand it to a company it does not belong to.
+ */
+export function detectProviderFromKey(raw: string): AiKeyProvider | null {
+  const k = raw.trim();
+  if (/^sk-ant-[A-Za-z0-9_-]{8,}$/.test(k)) return 'anthropic';
+  if (/^AIza[0-9A-Za-z_-]{30,}$/.test(k)) return 'gemini';
+  if (/^sk-(?!ant-)[A-Za-z0-9_-]{8,}$/.test(k)) return 'openai';
+  return null;
+}
+
+/** One model a key can use, as the provider's list names it. */
+export interface AiModelOption {
+  id: string;
+  /** The provider's display name, cleaned; the id when it gives none. */
+  label: string;
+  /** True for a model the provider still lists but serves only to accounts that used it before. */
+  olderAccountsOnly: boolean;
+}
+
+/**
+ * Models a provider still lists but no longer serves to new keys (Google's deprecations page, read
+ * 27 Dec 2026). They stay in the list for keys that can use them, marked, and are never suggested.
+ */
+export const OLDER_ACCOUNTS_ONLY_MODELS: Record<AiKeyProvider, readonly string[]> = {
+  openai: [],
+  anthropic: [],
+  gemini: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+};
+
+/** Models tried first when suggesting one, best first. The preset default always comes first. */
+const PREFERRED_MODELS: Record<AiKeyProvider, RegExp[]> = {
+  openai: [/^gpt-[\d.]+-mini$/, /^gpt-[\d.]+$/, /^gpt-/],
+  anthropic: [/sonnet/, /haiku/, /opus/],
+  gemini: [/^gemini-[\d.]+-flash$/, /^gemini-[\d.]+-flash-lite$/, /^gemini-[\d.]+-pro$/, /flash/],
+};
+
+/**
+ * The model to pick for a key when its saved model is not in the key's list: the preset default when
+ * the key has it, otherwise the first model matching the provider's preferred families (the list is
+ * newest first). Never a model served only to older accounts. Null for an empty list.
+ */
+export function suggestModel(provider: AiKeyProvider, models: AiModelOption[]): string | null {
+  const usable = models.filter((m) => !m.olderAccountsOnly);
+  if (usable.length === 0) return null;
+  const preset = AI_PROVIDER_PRESETS[provider].defaultModel;
+  if (usable.some((m) => m.id === preset)) return preset;
+  for (const re of PREFERRED_MODELS[provider]) {
+    const hit = usable.find((m) => re.test(m.id) && !/preview|exp|latest/.test(m.id));
+    if (hit) return hit.id;
+  }
+  return usable[0]?.id ?? null;
+}
+
+/** The answer of POST /api/ai/keys/models. */
+export interface AiModelsAnswer {
+  ok: boolean;
+  /** The provider the list is for, or null when it could not be told. */
+  provider: AiKeyProvider | null;
+  /** What the key's prefix says, or null when it has no known prefix. */
+  detectedProvider: AiKeyProvider | null;
+  models: AiModelOption[];
+  /** A model to pick when the current one is not in the list. */
+  suggested: string | null;
+  /** Why there is no list, as an English sentence the screens translate. */
+  note: string | null;
+  /** For a saved key: its model, and whether the key's list has it. */
+  savedModel?: string;
+  savedModelListed?: boolean;
 }
 
 /** A model name: letters, digits and . _ - : / only, so it cannot carry markup or a URL. */

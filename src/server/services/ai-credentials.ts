@@ -447,7 +447,7 @@ export async function testAiKey(db: DatabaseAdapter, tenantId: string, userId: s
 /** Turns a transport reason into a sentence an admin can act on. Never echoes provider text. */
 export function friendlyFailure(reason: string): string {
   if (/HTTP 401|HTTP 403/.test(reason)) return 'The provider refused the key. Check that it is correct and active.';
-  if (/HTTP 404/.test(reason)) return 'The provider does not know this model name. Check the model.';
+  if (/HTTP 404/.test(reason)) return 'The provider does not offer this model to this key. Choose Change to pick one from the key’s list of models.';
   if (/HTTP 400/.test(reason)) return 'The provider did not accept the request. Check the model name.';
   if (/HTTP 429/.test(reason)) return 'The provider says the key is over its rate or spending limit.';
   if (/HTTP 5\d\d/.test(reason)) return 'The provider had a server error. Try again later.';

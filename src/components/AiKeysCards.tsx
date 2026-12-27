@@ -12,8 +12,11 @@ import {
   KEY_NAME_PATTERN,
   MAX_AI_KEYS,
   MODEL_NAME_PATTERN,
+  detectProviderFromKey,
   maskedKey,
   type AgentModelInfo,
+  type AiModelOption,
+  type AiModelsAnswer,
   type AiAgentKey,
   type AiGateStatus,
   type AiKeyAssignment,
@@ -49,13 +52,15 @@ const AGENT_ICONS: Record<AiAgentKey, React.ReactNode> = {
 
 type Message = { tone: 'success' | 'danger' | 'info'; text: string } | null;
 
-async function send(url: string, method: string, body?: unknown): Promise<{ ok: boolean; json: (AiKeysState & { error?: string; result?: { ok: boolean; note: string } }) | null }> {
+type SendAnswer = AiKeysState & { id?: string; error?: string; result?: { ok: boolean; note: string } };
+
+async function send(url: string, method: string, body?: unknown): Promise<{ ok: boolean; json: SendAnswer | null }> {
   const res = await fetch(url, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const json = (await res.json().catch(() => null)) as (AiKeysState & { error?: string; result?: { ok: boolean; note: string } }) | null;
+  const json = (await res.json().catch(() => null)) as SendAnswer | null;
   return { ok: res.ok && Boolean(json?.keys), json };
 }
 
@@ -63,29 +68,110 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
 // The saved keys
 // ---------------------------------------------------------------------------------------------
 
+type ModelList =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; answer: AiModelsAnswer }
+  | { status: 'failed'; answer: AiModelsAnswer | null };
+
+/** Asks the server which provider a key is for and which models it can use. The key never comes back. */
+async function loadModels(body: { apiKey: string; provider?: AiKeyProvider } | { keyId: string }): Promise<AiModelsAnswer | null> {
+  try {
+    const res = await fetch('/api/ai/keys/models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = (await res.json().catch(() => null)) as AiModelsAnswer | null;
+    return json && Array.isArray(json.models) ? json : null;
+  } catch {
+    return null;
+  }
+}
+
+function modelOptionText(m: AiModelOption, tr: TrFunction): string {
+  const name = m.label && m.label !== m.id ? `${m.id} · ${m.label}` : m.id;
+  return m.olderAccountsOnly ? tr('{0} (older accounts only)', name) : name;
+}
+
 function KeyForm({
   editing,
   onSaved,
   onCancel,
 }: {
   editing: AiKeyView | null;
-  onSaved: (state: AiKeysState, text: string) => void;
+  onSaved: (state: AiKeysState, text: string, keyId: string) => void;
   onCancel: (() => void) | null;
 }) {
   const { tr } = useI18n();
   const [name, setName] = useState(editing?.name ?? '');
   const [provider, setProvider] = useState<AiKeyProvider>(editing?.provider ?? 'openai');
+  /** True once the admin picks the provider by hand; until then it follows the key. */
+  const [providerPicked, setProviderPicked] = useState(false);
   const [model, setModel] = useState(editing?.model ?? AI_PROVIDER_PRESETS.openai.defaultModel);
   const [apiKey, setApiKey] = useState('');
+  const [typingModel, setTypingModel] = useState(false);
+  const [list, setList] = useState<ModelList>({ status: 'idle' });
+  /** Set when the form picked a model for the admin because the one shown is not in the key's list. */
+  const [autoPicked, setAutoPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const trimmedKey = apiKey.trim();
+  const keyLooksValid = API_KEY_PATTERN.test(trimmedKey);
+  const detected = keyLooksValid ? detectProviderFromKey(trimmedKey) : null;
   const providerChanged = editing !== null && provider !== editing.provider;
   const needsKey = editing === null || providerChanged || !editing.readable;
   const nameInvalid = name.length > 0 && !KEY_NAME_PATTERN.test(name.trim());
-  const keyInvalid = apiKey.length > 0 && !API_KEY_PATTERN.test(apiKey.trim());
+  const keyInvalid = apiKey.length > 0 && !keyLooksValid;
   const modelInvalid = !MODEL_NAME_PATTERN.test(model.trim());
-  const blocked = !name.trim() || nameInvalid || keyInvalid || modelInvalid || (needsKey && !apiKey.trim());
+  const blocked = !name.trim() || nameInvalid || keyInvalid || modelInvalid || (needsKey && !trimmedKey);
+
+  // A pasted key picks its provider, unless the admin already chose one by hand.
+  useEffect(() => {
+    if (!detected || providerPicked || detected === provider) return;
+    setProvider(detected);
+    setModel(editing && detected === editing.provider ? editing.model : AI_PROVIDER_PRESETS[detected].defaultModel);
+  }, [detected, providerPicked, provider, editing]);
+
+  // The models list: for a typed key once it looks complete, otherwise for the saved key.
+  const useSavedKey = !trimmedKey && editing !== null && editing.readable && !providerChanged;
+  const sendProvider = providerPicked || detected !== null || editing !== null;
+  useEffect(() => {
+    if (!keyLooksValid && !useSavedKey) {
+      setList({ status: 'idle' });
+      return;
+    }
+    let cancelled = false;
+    setList({ status: 'loading' });
+    const timer = setTimeout(
+      () => {
+        const body = useSavedKey && editing ? { keyId: editing.id } : { apiKey: trimmedKey, ...(sendProvider ? { provider } : {}) };
+        void loadModels(body).then((answer) => {
+          if (cancelled) return;
+          setList(answer?.ok ? { status: 'ready', answer } : { status: 'failed', answer });
+        });
+      },
+      useSavedKey ? 0 : 600
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [keyLooksValid, useSavedKey, trimmedKey, provider, sendProvider, editing]);
+
+  const models = list.status === 'ready' ? list.answer.models : [];
+  const suggested = list.status === 'ready' ? list.answer.suggested : null;
+  const modelListed = models.some((m) => m.id === model.trim());
+  const showList = models.length > 0 && !typingModel;
+  // The saved key's own model is missing from its list: say so and offer the suggestion.
+  const savedModelMissing = list.status === 'ready' && useSavedKey && list.answer.savedModelListed === false && model.trim() === editing?.model;
+
+  // A new key gets a model it really has when the one shown is not in its list.
+  useEffect(() => {
+    if (list.status !== 'ready' || useSavedKey || typingModel) return;
+    const listed = list.answer.models.some((m) => m.id === model.trim());
+    if (!listed && list.answer.suggested) {
+      setModel(list.answer.suggested);
+      setAutoPicked(list.answer.suggested);
+    }
+  }, [list, useSavedKey, typingModel, model]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -93,9 +179,10 @@ function KeyForm({
     setBusy(true);
     setError(null);
     try {
-      const body = { name: name.trim(), provider, model: model.trim(), ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) };
+      const body = { name: name.trim(), provider, model: model.trim(), ...(trimmedKey ? { apiKey: trimmedKey } : {}) };
       const { ok, json } = editing ? await send(`/api/ai/keys/${encodeURIComponent(editing.id)}`, 'PUT', body) : await send('/api/ai/keys', 'POST', body);
-      if (!ok || !json) {
+      const savedId = editing?.id ?? json?.id;
+      if (!ok || !json || !savedId) {
         setError(tr(json?.error ?? 'The key could not be saved. Try again.'));
         return;
       }
@@ -104,15 +191,32 @@ function KeyForm({
       if (!editing) {
         setName('');
         setProvider('openai');
+        setProviderPicked(false);
         setModel(AI_PROVIDER_PRESETS.openai.defaultModel);
+        setAutoPicked(null);
+        setTypingModel(false);
       }
-      onSaved(json, tr('Saved. The key is stored encrypted and is never shown again.'));
+      onSaved(json, tr('Saved. The key is stored encrypted and is never shown again.'), savedId);
     } catch {
       setError(tr('The key could not be saved. Check your connection and try again.'));
     } finally {
       setBusy(false);
     }
   }
+
+  const providerHint = detected
+    ? detected === provider
+      ? tr('Found from the key: {0}.', AI_PROVIDER_PRESETS[detected].label)
+      : tr('The key looks like a {0} key.', AI_PROVIDER_PRESETS[detected].label)
+    : needsKey
+      ? tr('Found from the key when you paste it. You can also pick it.')
+      : null;
+
+  let modelHint: string;
+  if (list.status === 'loading') modelHint = tr('Loading the models this key can use…');
+  else if (showList) modelHint = autoPicked && autoPicked === model ? tr('Picked {0}, a model this key can use. You can choose another.', autoPicked) : tr('The models this key can use, newest first.');
+  else if (list.status === 'idle' && needsKey) modelHint = tr('Paste the key to see the models it can use.');
+  else modelHint = tr('Starts with a common model. Change it to any model your key can use.');
 
   return (
     <form onSubmit={(e) => void save(e)} className="space-y-4 rounded-lg border border-line p-3 sm:p-4" autoComplete="off" noValidate>
@@ -126,12 +230,35 @@ function KeyForm({
           error={nameInvalid ? tr('Use 1 to 60 characters, without < or >.') : null}
           hint={tr('A name you will recognise, for example “Writer key”.')}
         />
+        <TextField
+          wrapperClassName="sm:col-span-2"
+          label={tr('API key')}
+          type="password"
+          value={apiKey}
+          dir="ltr"
+          spellCheck={false}
+          autoComplete="new-password"
+          placeholder={editing && !providerChanged && editing.keyHint ? maskedKey(editing.keyHint) : ''}
+          onChange={(e) => {
+            setApiKey(e.target.value);
+            setAutoPicked(null);
+          }}
+          error={keyInvalid ? tr('The key should be 16 to 400 characters with no spaces.') : null}
+          hint={
+            needsKey
+              ? tr('Create a key on {0}, then paste it here.', AI_PROVIDER_PRESETS[provider].keyPage)
+              : tr('Leave empty to keep the saved key and only change the name or model.')
+          }
+        />
         <SelectField
           label={tr('Provider')}
           value={provider}
+          hint={providerHint}
           onChange={(e) => {
             const next = e.target.value as AiKeyProvider;
+            setProviderPicked(true);
             setProvider(next);
+            setAutoPicked(null);
             setModel(editing && next === editing.provider ? editing.model : AI_PROVIDER_PRESETS[next].defaultModel);
           }}
         >
@@ -141,32 +268,65 @@ function KeyForm({
             </option>
           ))}
         </SelectField>
-        <TextField
-          label={tr('Model')}
-          value={model}
-          dir="ltr"
-          spellCheck={false}
-          onChange={(e) => setModel(e.target.value)}
-          error={modelInvalid ? tr('Use letters, digits and . _ - : / only.') : null}
-          hint={tr('Starts with a common model. Change it to any model your key can use.')}
-        />
+        <div className="space-y-1 sm:col-span-2">
+          {showList ? (
+            <SelectField
+              label={tr('Model')}
+              value={model}
+              dir="ltr"
+              hint={modelHint}
+              onChange={(e) => {
+                setModel(e.target.value);
+                setAutoPicked(null);
+              }}
+            >
+              {!modelListed && model.trim() && <option value={model}>{tr('{0} (not in this key’s list)', model)}</option>}
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {modelOptionText(m, tr)}
+                </option>
+              ))}
+            </SelectField>
+          ) : (
+            <TextField
+              label={tr('Model')}
+              value={model}
+              dir="ltr"
+              spellCheck={false}
+              onChange={(e) => {
+                setModel(e.target.value);
+                setAutoPicked(null);
+              }}
+              error={modelInvalid ? tr('Use letters, digits and . _ - : / only.') : null}
+              hint={modelHint}
+            />
+          )}
+          {models.length > 0 && (
+            <Button type="button" variant="link" size="sm" onClick={() => setTypingModel((t) => !t)}>
+              {typingModel ? tr('Pick from the key’s list') : tr('Type a model name instead')}
+            </Button>
+          )}
+        </div>
       </div>
-      <TextField
-        label={tr('API key')}
-        type="password"
-        value={apiKey}
-        dir="ltr"
-        spellCheck={false}
-        autoComplete="new-password"
-        placeholder={editing && !providerChanged && editing.keyHint ? maskedKey(editing.keyHint) : ''}
-        onChange={(e) => setApiKey(e.target.value)}
-        error={keyInvalid ? tr('The key should be 16 to 400 characters with no spaces.') : null}
-        hint={
-          needsKey
-            ? tr('Create a key on {0}, then paste it here.', AI_PROVIDER_PRESETS[provider].keyPage)
-            : tr('Leave empty to keep the saved key and only change the name or model.')
-        }
-      />
+      {list.status === 'failed' && (
+        <Alert tone={list.answer?.detectedProvider === null && list.answer?.provider === null ? 'info' : 'warning'}>
+          {tr(list.answer?.note ?? 'The models could not be loaded. You can still type the model name.')}
+        </Alert>
+      )}
+      {savedModelMissing && (
+        <Alert tone="warning">
+          <span className="block">
+            {suggested
+              ? tr('The saved model “{0}” is not in this key’s list of models, so calls with it will fail. Switch to {1}?', model, suggested)
+              : tr('The saved model “{0}” is not in this key’s list of models, so calls with it will fail. Pick one from the list.', model)}
+          </span>
+          {suggested && (
+            <Button type="button" size="sm" className="mt-2" onClick={() => setModel(suggested)}>
+              {tr('Use {0}', suggested)}
+            </Button>
+          )}
+        </Alert>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" loading={busy} disabled={busy || blocked} icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}>
           {editing ? tr('Save changes') : tr('Save key')}
@@ -198,9 +358,10 @@ export function KeysCard({ isAdmin, state, onChange }: { isAdmin: boolean; state
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
 
-  async function test(k: AiKeyView) {
+  /** Tries a key. After a save, savedText leads the message so both show. */
+  async function test(k: AiKeyView, savedText?: string) {
     setBusy(`test:${k.id}`);
-    setMessage(null);
+    if (!savedText) setMessage(null);
     try {
       const { ok, json } = await send(`/api/ai/keys/${encodeURIComponent(k.id)}/test`, 'POST');
       if (!ok || !json?.result) {
@@ -208,9 +369,10 @@ export function KeysCard({ isAdmin, state, onChange }: { isAdmin: boolean; state
         return;
       }
       onChange(json);
-      setMessage({ tone: json.result.ok ? 'success' : 'danger', text: `${k.name}: ${tr(json.result.note)}` });
+      const lead = savedText ? `${savedText} ` : '';
+      setMessage({ tone: json.result.ok ? 'success' : 'danger', text: `${lead}${k.name}: ${tr(json.result.note)}` });
     } catch {
-      setMessage({ tone: 'danger', text: tr('The test could not run. Check your connection and try again.') });
+      setMessage({ tone: 'danger', text: `${savedText ? `${savedText} ` : ''}${tr('The test could not run. Check your connection and try again.')}` });
     } finally {
       setBusy(null);
     }
@@ -238,6 +400,16 @@ export function KeysCard({ isAdmin, state, onChange }: { isAdmin: boolean; state
     } finally {
       setBusy(null);
     }
+  }
+
+  /** After a save, the key is tried at once so a wrong model shows straight away. */
+  function afterSave(s: AiKeysState, text: string, id: string) {
+    onChange(s);
+    setEditingId(null);
+    setAdding(false);
+    setMessage({ tone: 'success', text });
+    const saved = s.keys.find((k) => k.id === id);
+    if (saved?.readable) void test(saved, text);
   }
 
   const full = state.keys.length >= MAX_AI_KEYS;
@@ -348,11 +520,7 @@ export function KeysCard({ isAdmin, state, onChange }: { isAdmin: boolean; state
                     key={k.id}
                     editing={k}
                     onCancel={() => setEditingId(null)}
-                    onSaved={(s, text) => {
-                      onChange(s);
-                      setEditingId(null);
-                      setMessage({ tone: 'success', text });
-                    }}
+                    onSaved={(s, text, id) => afterSave(s, text, id)}
                   />
                 )}
               </li>
@@ -366,11 +534,7 @@ export function KeysCard({ isAdmin, state, onChange }: { isAdmin: boolean; state
           <KeyForm
             editing={null}
             onCancel={state.keys.length > 0 ? () => setAdding(false) : null}
-            onSaved={(s, text) => {
-              onChange(s);
-              setAdding(false);
-              setMessage({ tone: 'success', text });
-            }}
+            onSaved={(s, text, id) => afterSave(s, text, id)}
           />
         ) : (
           <div className="flex flex-wrap items-center gap-3">

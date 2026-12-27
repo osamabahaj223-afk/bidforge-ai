@@ -10,6 +10,12 @@
   (D-037).
 
 ### Added
+- AI keys: the provider is found from a pasted key (OpenAI "sk-", Anthropic "sk-ant-", Google "AIza"),
+  and the Model field becomes a list of the models that key can really use, read live from the provider's
+  own model list. A new key gets a working model picked for it; a saved key whose model is not in its list
+  gets a warning with a one-click switch. A key with no known prefix is never sent to a provider to guess:
+  the admin picks the provider. After saving, the key is tested straight away. Google's default model is
+  now gemini-3.8-flash, because the 2.5 models are served only to accounts that used them before.
 - "Suggest with AI" on every requirement row suggests the interpretation, the evidence, the response note and
   a compliance position with its reason, from the tender, the bid record and approved knowledge only. Each
   suggestion sits under its field with Use, Edit first and Dismiss; nothing is saved until you use or edit it.
