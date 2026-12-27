@@ -1,0 +1,268 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Save, TriangleAlert } from 'lucide-react';
+import {
+  CONFIRMATION_DETAILS_MAX,
+  needsAnswer,
+  resolveConfirmationInContent,
+  resolveConfirmationsWithDetails,
+  statementKey,
+  type PendingConfirmation,
+} from '@/lib/confirmations';
+import { useI18n } from '@/lib/i18n';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import { controlClass } from '../ui/FormField';
+import { useToast } from '../ui/Toast';
+import { cx } from '../ui/cx';
+import type { BidWorkspace } from './useBidWorkspace';
+
+interface SavedRow {
+  id: string;
+  statement_key: string;
+  details: string;
+  status: 'provided' | 'confirmed';
+  updated_at: string;
+}
+
+/**
+ * The statements of one section that still need a person: each gets a details box. What is typed is saved
+ * per statement (so it survives a redraft and goes to the AI as the bid team's facts) and, on Confirm, is
+ * written into the section text with a citation to the saved details.
+ */
+export function SectionConfirmations({
+  ws,
+  sectionId,
+  items,
+  onJump,
+}: {
+  ws: BidWorkspace;
+  sectionId: string;
+  items: PendingConfirmation[];
+  onJump: (lineIndex: number) => void;
+}) {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const [saved, setSaved] = useState<Record<string, SavedRow>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [working, setWorking] = useState<string | null>(null);
+
+  const keyed = useMemo(() => items.map((item) => ({ item, key: statementKey(item.statement) })), [items]);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/bids/${ws.bidId}/sections/${sectionId}/confirmations`);
+      if (!res.ok) return;
+      const out = (await res.json()) as { details?: SavedRow[] };
+      const map: Record<string, SavedRow> = {};
+      for (const row of out.details ?? []) map[row.statement_key] = row;
+      setSaved(map);
+      setDrafts((prev) => {
+        const next = { ...prev };
+        for (const row of out.details ?? []) if (next[row.statement_key] === undefined) next[row.statement_key] = row.details ?? '';
+        return next;
+      });
+    } catch {
+      // The boxes still work without the saved details; they just start empty.
+    }
+  }, [ws.bidId, sectionId]);
+
+  useEffect(() => {
+    setSaved({});
+    setDrafts({});
+    void load();
+  }, [load]);
+
+  async function store(entries: Array<{ statement: string; details: string; confirm: boolean }>): Promise<SavedRow[] | null> {
+    const res = await fetch(`/api/bids/${ws.bidId}/sections/${sectionId}/confirmations`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: entries }),
+    });
+    if (!res.ok) {
+      toast.error(tr('We couldn’t save the details. Your text is still in the box.'));
+      return null;
+    }
+    const out = (await res.json()) as { details: SavedRow[] };
+    setSaved((prev) => {
+      const next = { ...prev };
+      for (const row of out.details) next[row.statement_key] = row;
+      return next;
+    });
+    return out.details;
+  }
+
+  async function saveOnly(item: PendingConfirmation, key: string) {
+    const details = (drafts[key] ?? '').trim();
+    if (!details) return;
+    setWorking(`save:${key}`);
+    try {
+      const rows = await store([{ statement: item.statement, details, confirm: false }]);
+      if (rows) toast.success(tr('Details saved. They are used when this section is drafted again.'));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function confirmOne(item: PendingConfirmation, key: string) {
+    const details = (drafts[key] ?? '').trim();
+    if (!details && needsAnswer(item.rawLine)) {
+      toast.error(tr('This field is still blank. Type the answer first, then confirm it.'));
+      return;
+    }
+    setWorking(`confirm:${key}`);
+    try {
+      const rows = await store([{ statement: item.statement, details, confirm: true }]);
+      if (!rows) return;
+      const row = rows[0];
+      const updated = details
+        ? resolveConfirmationInContent(ws.sectionText, item.lineIndex, details, row?.id)
+        : resolveConfirmationInContent(ws.sectionText, item.lineIndex);
+      if (updated === ws.sectionText) return;
+      ws.setSectionText(updated);
+      await ws.saveSection(undefined, updated);
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  const withDetails = keyed.filter(({ key }) => (drafts[key] ?? '').trim().length > 0);
+
+  async function confirmAllWithDetails() {
+    if (withDetails.length === 0) return;
+    setWorking('confirm-all');
+    try {
+      const rows = await store(
+        withDetails.map(({ item, key }) => ({ statement: item.statement, details: (drafts[key] ?? '').trim(), confirm: true }))
+      );
+      if (!rows) return;
+      const idByKey = new Map(rows.map((r) => [r.statement_key, r.id]));
+      const byLine = new Map(
+        withDetails.map(({ item, key }) => [item.lineIndex, { details: (drafts[key] ?? '').trim(), detailId: idByKey.get(key) }])
+      );
+      const result = resolveConfirmationsWithDetails(ws.sectionText, byLine);
+      if (result.content !== ws.sectionText) {
+        ws.setSectionText(result.content);
+        await ws.saveSection(undefined, result.content);
+      }
+      const open = items.length - result.confirmed;
+      if (open > 0) {
+        toast.error(
+          tr('{0, plural, one {# statement has} other {# statements have}} no details yet and stay open. Add details, or confirm each one yourself.', open)
+        );
+      }
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  const busy = ws.busy || working !== null;
+
+  return (
+    <section
+      aria-labelledby="section-confirmations-heading"
+      className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 sm:p-4 space-y-3"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1 min-w-0">
+          <h3 id="section-confirmations-heading" className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <TriangleAlert className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+            {tr('{0, plural, one {# statement needs} other {# statements need}} confirmation in this section', items.length)}
+          </h3>
+          <p className="text-xs text-slate-700">
+            {tr('Type the facts, names, figures or document reference that make each statement true. Details go into the section text, and the AI uses them when it drafts this section again.')}
+          </p>
+        </div>
+        {items.length > 1 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy || withDetails.length === 0}
+            loading={working === 'confirm-all'}
+            onClick={() => void confirmAllWithDetails()}
+            icon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
+            title={tr('Confirms only the statements that have details. Statements with an empty box stay open.')}
+          >
+            {tr('Confirm all with details ({0})', withDetails.length)}
+          </Button>
+        )}
+      </div>
+
+      <ol className="space-y-3">
+        {keyed.map(({ item, key }) => {
+          const fieldId = `conf-details-${item.id}`;
+          const helpId = `${fieldId}-help`;
+          const value = drafts[key] ?? '';
+          const savedRow = saved[key];
+          const dirty = value.trim() !== (savedRow?.details ?? '').trim();
+          const blank = needsAnswer(item.rawLine);
+          return (
+            <li key={item.id} className="rounded-md border border-line-strong bg-surface p-3 space-y-2.5 shadow-card">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="warning">
+                  {item.kind === 'required_evidence' ? tr('Required Evidence') : tr('Needs Confirmation')} · {tr('Line {0}', item.lineIndex + 1)}
+                </Badge>
+                {savedRow && !dirty && savedRow.details && <Badge tone="success">{tr('Details saved')}</Badge>}
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => onJump(item.lineIndex)} className="ms-auto">
+                  {tr('Jump to line')}
+                </Button>
+              </div>
+              <p dir="auto" className="text-sm text-slate-900 break-words leading-relaxed">
+                {item.statement}
+              </p>
+              <div className="space-y-1">
+                <label htmlFor={fieldId} className="block text-xs font-semibold text-slate-800">
+                  {blank ? tr('Answer for this field (required)') : tr('Details for this statement')}
+                </label>
+                <textarea
+                  id={fieldId}
+                  dir="auto"
+                  rows={3}
+                  maxLength={CONFIRMATION_DETAILS_MAX}
+                  aria-describedby={helpId}
+                  className={cx(controlClass, 'py-2 min-h-[5.5rem] leading-relaxed resize-y')}
+                  placeholder={tr('For example: the project manager’s name, certification and years on similar projects, with the CV reference.')}
+                  value={value}
+                  onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
+                />
+                <p id={helpId} className="flex flex-wrap justify-between gap-2 text-xs text-slate-600">
+                  <span>
+                    {blank
+                      ? tr('This line is a blank to fill in, so it needs an answer before you confirm it.')
+                      : tr('Leave it empty and press Confirm only if a person checked the statement as written.')}
+                  </span>
+                  <span aria-hidden="true">
+                    {value.length}/{CONFIRMATION_DETAILS_MAX}
+                  </span>
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || !value.trim() || !dirty}
+                  loading={working === `save:${key}`}
+                  onClick={() => void saveOnly(item, key)}
+                  icon={<Save className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  {tr('Save details')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy || (blank && !value.trim())}
+                  loading={working === `confirm:${key}`}
+                  onClick={() => void confirmOne(item, key)}
+                  icon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  {value.trim() ? tr('Confirm with these details') : tr('Confirm')}
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

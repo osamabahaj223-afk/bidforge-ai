@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- Every "needs confirmation" statement in a proposal section has a clear details box. What you type is saved
+  per section and statement, goes into the section text with a citation to the saved details, and is used
+  when the section is drafted again (D-035, migration 0026). The box is readable in the night and light
+  themes and in Arabic.
+
 ### Security
 - The commercial Word file no longer prints the margin and earlier totals in its revision history. Version
   notes carry no figures, notes saved by earlier versions are cleaned when printed, and the last check
@@ -23,6 +29,14 @@
   clears the account's authenticator secret and recovery codes.
 
 ### Changed
+- "Confirm all" now confirms only statements that have details. Statements with an empty box stay open
+  until you add details or confirm them one by one.
+- Section drafts reason from the bid: the model gets the tender reference, deadline and duration, and the
+  details your team entered, and must cite each fact or mark it as needing confirmation. A section with no
+  linked requirement shows the requirements that fit it by wording, or says why there are none, instead of
+  "No technical requirements are currently mapped". The opening line uses the section's own title.
+- Requirements linked to a section that a format change removed are linked again to the current sections
+  when sections change and before a section is drafted. Links to existing sections are kept.
 - The bid page loads each step's screen when it is needed, and fetches the rest in the background. Opening a
   link to a step goes straight to that step, and changing step starts at the top of the new one.
 - On phones the bid header is about half as tall, the step list stays in reach while scrolling, and the

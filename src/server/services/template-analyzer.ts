@@ -274,6 +274,36 @@ const STOP_WORDS = new Set([
  * Maps extracted tender requirements to the selected Technical and Commercial templates' sections.
  * Keeps technical requirements mapped to Technical Proposal and commercial requirements mapped to Commercial Proposal.
  */
+/**
+ * How well one requirement fits one section: 3 points for each category hint in the section's key or title,
+ * 2 for each meaningful word of the requirement found there. 3 or more counts as a match.
+ */
+export function scoreRequirementForSection(
+  req: { text: string; category: string },
+  sec: { section_key: string; title: string }
+): number {
+  const reqTokens = req.text
+    .toLowerCase()
+    .split(/[^a-z0-9\u0600-\u06FF]+/)
+    .filter((t) => t.length >= 4 && !STOP_WORDS.has(t));
+  const catHints = CATEGORY_HINTS[req.category] ?? [];
+  const secText = `${sec.section_key} ${sec.title}`.toLowerCase();
+  let score = 0;
+  for (const h of catHints) {
+    if (secText.includes(h)) score += 3;
+  }
+  for (const tok of reqTokens) {
+    if (secText.includes(tok)) score += 2;
+  }
+  return score;
+}
+
+export const REQUIREMENT_MATCH_THRESHOLD = 3;
+
+/**
+ * Maps extracted tender requirements to the selected Technical and Commercial templates' sections.
+ * Keeps technical requirements mapped to Technical Proposal and commercial requirements mapped to Commercial Proposal.
+ */
 export function computeRequirementSectionMappings(
   requirements: Array<{ id: string; text: string; category: string }>,
   sections: Array<{ section_key: string; title: string; document_type?: ProposalDocumentType }>
@@ -288,27 +318,12 @@ export function computeRequirementSectionMappings(
     );
     const candidatePool = domainSections.length > 0 ? domainSections : mainSections;
 
-    const reqTokens = req.text
-      .toLowerCase()
-      .split(/[^a-z0-9\u0600-\u06FF]+/)
-      .filter((t) => t.length >= 4 && !STOP_WORDS.has(t));
-    const catHints = CATEGORY_HINTS[req.category] ?? [];
-
     let bestKey: string | null = null;
     let bestDocType: ProposalDocumentType = preferredDocType;
     let bestScore = 0;
 
     for (const sec of candidatePool) {
-      const secText = `${sec.section_key} ${sec.title}`.toLowerCase();
-      let score = 0;
-
-      for (const h of catHints) {
-        if (secText.includes(h)) score += 3;
-      }
-      for (const tok of reqTokens) {
-        if (secText.includes(tok)) score += 2;
-      }
-
+      const score = scoreRequirementForSection(req, sec);
       if (score > bestScore) {
         bestScore = score;
         bestKey = sec.section_key;
@@ -316,7 +331,7 @@ export function computeRequirementSectionMappings(
       }
     }
 
-    if (bestScore >= 3 && bestKey) {
+    if (bestScore >= REQUIREMENT_MATCH_THRESHOLD && bestKey) {
       return {
         requirementId: req.id,
         mappedSectionKey: bestKey,

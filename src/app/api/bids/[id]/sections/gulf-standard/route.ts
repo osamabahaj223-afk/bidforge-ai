@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { remapOrphanedRequirements } from '@/server/services/confirmation-details';
 import { z } from 'zod';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
@@ -148,6 +149,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
 
     if (added.length === 0) return { added, snapshot: null };
+    // New sections can take requirements that had no section, or whose section was removed.
+    await remapOrphanedRequirements(tx, tenantId, bidId);
 
     await recordAuditEvent(tx, {
       tenantId,

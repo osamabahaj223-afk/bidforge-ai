@@ -1,6 +1,7 @@
 import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { recordAuditEvent } from './audit';
+import { remapOrphanedRequirements } from './confirmation-details';
 import { snapshotBidAndInvalidateApprovals } from './versioning';
 import { extractPendingConfirmations } from '@/lib/confirmations';
 import { proposalStructure, structureOfBid, type DocumentKind, type StructureEntry, type StructureKey } from '@/lib/proposal-templates/structures';
@@ -96,6 +97,8 @@ export async function addStructureSections(params: {
       added.push({ sectionId, sectionKey: e.key, title });
     }
     if (added.length > 0) {
+      // New sections can take requirements that had no section, or whose section was removed.
+      await remapOrphanedRequirements(tx, tenantId, bidId);
       await recordAuditEvent(tx, {
         tenantId,
         actorId,
@@ -167,6 +170,8 @@ export async function applyStructure(params: {
       order += 1;
       await tx.execute(`UPDATE draft_sections SET section_number = ?, sort_order = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`, [`${order}.`, order, now, row.id, tenantId]);
     }
+    // Requirements linked to a section this format removed, or to none, are linked to the new sections.
+    await remapOrphanedRequirements(tx, tenantId, bidId);
     await recordAuditEvent(tx, {
       tenantId,
       actorId,
