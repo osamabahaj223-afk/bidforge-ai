@@ -149,9 +149,10 @@ describe('AI dashboard: the workspace API keys', () => {
   });
 
   it('uses the key only with consent from both the server and the workspace, and only at the provider', async () => {
+    process.env.AI_ALLOW_EXTERNAL_INFERENCE = 'false';
     await saveFirstKey({ provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: FAKE_KEY, allowExternal: true });
 
-    // The server flag is off: agents keep the built-in rules and say why.
+    // The server flag is set to false: agents keep the built-in rules and say why.
     let policy = await getTenantProviderPolicy(db, TENANT);
     expect(resolveLlmTarget(policy).kind).toBe('none');
     const offList = await (await pipelineGet(buildAuthedRequest({ url: `${BASE}/pipeline`, userId: 'usr_owner_a', tenantId: TENANT }), { params: Promise.resolve({ id: BID }) })).json();
@@ -177,14 +178,17 @@ describe('AI dashboard: the workspace API keys', () => {
     const testUrl = `${KEY_URL}/${id}/test`;
     const keyTest = () => keyTestRoute(keyReq('usr_admin_a', 'POST', {}, TENANT, testUrl), keyParams(id));
 
-    // Without the server flag nothing goes out.
+    // With the server flag set to false nothing goes out.
+    process.env.AI_ALLOW_EXTERNAL_INFERENCE = 'false';
     globalThis.fetch = vi.fn() as unknown as typeof fetch;
     const off = await (await keyTest()).json();
     expect(off.result.ok).toBe(false);
-    expect(off.result.note).toMatch(/does not allow external AI/);
+    expect(off.result.note).toMatch(/switched off on this server/);
+    expect(off.result.note).not.toMatch(/operator/);
     expect(globalThis.fetch).not.toHaveBeenCalled();
 
-    process.env.AI_ALLOW_EXTERNAL_INFERENCE = 'true';
+    // With the setting left out (the default) the key is tried.
+    delete process.env.AI_ALLOW_EXTERNAL_INFERENCE;
     const calls: Array<{ url: string; init: RequestInit }> = [];
     globalThis.fetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
       calls.push({ url: String(url), init: init ?? {} });
@@ -312,7 +316,7 @@ describe('Agent activity log', () => {
     for (const text of [
       'Connected. The provider answered with this model.',
       'The saved key could not be read. Save the key again.',
-      'This server does not allow external AI, so the key was not tried. The operator sets AI_ALLOW_EXTERNAL_INFERENCE=true.',
+      'External AI is switched off on this server, so the key was not tried. Remove AI_ALLOW_EXTERNAL_INFERENCE=false from the .env file and restart BidForge.',
       'Check the name, provider, model and key.',
       'Enter the API key for the new provider.',
       'This key was not found.',

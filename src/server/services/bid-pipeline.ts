@@ -104,7 +104,7 @@ interface AgentModel {
 
 /** Turns a resolver's technical reason into a sentence for the screen (translated there). */
 function friendlyModelReason(reason: string, hadKey: boolean): string {
-  if (/AI_ALLOW_EXTERNAL_INFERENCE/.test(reason)) return 'This server does not allow external AI yet. The operator sets AI_ALLOW_EXTERNAL_INFERENCE=true.';
+  if (/AI_ALLOW_EXTERNAL_INFERENCE/.test(reason)) return 'External AI is switched off on this server. Remove AI_ALLOW_EXTERNAL_INFERENCE=false from the .env file and restart BidForge.';
   if (/not allowed for this workspace/.test(reason)) return 'External AI is not allowed for this workspace yet. An admin ticks the box on the AI dashboard.';
   if (/egress/.test(reason)) return 'The provider is blocked by this server’s network rules.';
   return hadKey ? 'The key cannot be used with the current settings.' : 'No AI key is set for this agent.';

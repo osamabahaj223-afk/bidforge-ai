@@ -103,7 +103,7 @@ function GateCard({ state, models }: { state: AiKeysState; models: ModelOption[]
         <GateRow
           ok={gate.serverAllowsExternal}
           label={tr('Server allows external AI')}
-          detail={gate.serverAllowsExternal ? tr('Switched on by the operator.') : tr('The operator sets AI_ALLOW_EXTERNAL_INFERENCE=true on the server.')}
+          detail={gate.serverAllowsExternal ? tr('On by default on this server.') : tr('Switched off by AI_ALLOW_EXTERNAL_INFERENCE=false. Remove that line from the .env file and restart BidForge.')}
         />
         <GateRow
           ok={gate.workspaceAllowsExternal}

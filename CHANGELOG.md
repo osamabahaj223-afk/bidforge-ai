@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+- External AI is allowed on the server by default: a saved OpenAI, Anthropic or Gemini key now works
+  with no `.env` edit, and "Test connection" tries it. `AI_ALLOW_EXTERNAL_INFERENCE=false` still switches
+  every outside AI call off. Each workspace still needs its admin to allow external AI, and tender text
+  then goes to the provider whose key is saved. The AI dashboard no longer tells you to ask an operator
+  (D-037).
+
 ### Added
 - "Suggest with AI" on every requirement row suggests the interpretation, the evidence, the response note and
   a compliance position with its reason, from the tender, the bid record and approved knowledge only. Each

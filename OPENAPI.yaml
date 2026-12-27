@@ -844,7 +844,7 @@ paths:
       summary: Add a key (up to 10 per workspace). The first key becomes the main key
       description: |
         The key is encrypted with AES-256-GCM before it is stored and is never logged or audited. It goes
-        only to the fixed endpoint of its provider, and only when AI_ALLOW_EXTERNAL_INFERENCE is true and
+        only to the fixed endpoint of its provider, and only when AI_ALLOW_EXTERNAL_INFERENCE is not false (the default) and
         the workspace allows external AI.
       x-permission: admin:manage
       requestBody:

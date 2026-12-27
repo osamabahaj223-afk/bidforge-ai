@@ -102,7 +102,7 @@ export function normalizeProviderType(raw: string | null | undefined): LlmProvid
 
 /**
  * A workspace's own key goes only to its provider's fixed endpoint, and only with consent at both
- * levels: the operator's AI_ALLOW_EXTERNAL_INFERENCE flag and the workspace admin's switch. It is
+ * levels: the server's AI_ALLOW_EXTERNAL_INFERENCE flag (on unless set to false) and the workspace admin's switch. It is
  * the admin's explicit choice, so it takes the place of the deployment's provider for this workspace.
  */
 export function resolveWorkspaceKeyTarget(policy: LlmTenantPolicy): LlmTarget | null {
@@ -110,7 +110,7 @@ export function resolveWorkspaceKeyTarget(policy: LlmTenantPolicy): LlmTarget | 
   if (!key) return null;
   const cfg = getConfig();
   if (!cfg.aiAllowExternalInference) {
-    return { kind: 'none', reason: 'This server does not allow external AI (AI_ALLOW_EXTERNAL_INFERENCE is off)' };
+    return { kind: 'none', reason: 'External AI is switched off on this server (AI_ALLOW_EXTERNAL_INFERENCE=false)' };
   }
   if (!policy.allowExternalInference) {
     return { kind: 'none', reason: 'External AI is not allowed for this workspace yet' };
