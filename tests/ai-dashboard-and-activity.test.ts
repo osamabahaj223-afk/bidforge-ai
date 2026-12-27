@@ -63,7 +63,7 @@ describe('Encrypting a workspace API key at rest', () => {
 
   it('turns provider failures into sentences an admin can act on, without echoing the provider', () => {
     expect(friendlyFailure('Model endpoint returned HTTP 401')).toMatch(/refused the key/);
-    expect(friendlyFailure('Model endpoint returned HTTP 404')).toMatch(/model name/);
+    expect(friendlyFailure('Model endpoint returned HTTP 404')).toMatch(/does not offer this model/);
     expect(friendlyFailure('Model endpoint returned HTTP 429')).toMatch(/limit/);
     expect(friendlyFailure('Model request timed out')).toMatch(/in time/);
   });
