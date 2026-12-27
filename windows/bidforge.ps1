@@ -85,8 +85,18 @@ function Test-SharingOn { return (Get-Profiles) -contains 'lan' }
 
 # ---------------------------------------------------------------- Docker helpers
 
+function Invoke-Native([scriptblock]$Block) {
+  # Windows PowerShell 5.1 turns every line a program writes to stderr into an error record once that
+  # stream is redirected, and with $ErrorActionPreference = 'Stop' the first one ends the script.
+  # Docker writes ordinary progress there ("Copying ...", "Container ... Started", warnings), so every
+  # docker call runs through here with 'Continue' and is judged by its exit code alone.
+  $saved = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { & $Block } finally { $ErrorActionPreference = $saved }
+}
+
 function Assert-Docker {
-  & docker info *> $null
+  Invoke-Native { & docker info *> $null }
   if ($LASTEXITCODE -ne 0) {
     Fail 'Docker Desktop is not running. Open Docker Desktop, wait until it says "Engine running", then try again.'
   }
@@ -94,12 +104,12 @@ function Assert-Docker {
 
 function Invoke-Compose([string[]]$Arguments) {
   # Out-Host keeps Docker's output on screen and out of any function's return value.
-  & docker compose @Arguments | Out-Host
+  Invoke-Native { & docker compose @Arguments | Out-Host }
   if ($LASTEXITCODE -ne 0) { Fail "Docker could not finish 'docker compose $($Arguments -join ' ')'. The lines above say why." }
 }
 
 function Test-AppRunning {
-  $id = & docker compose ps -q --status running app 2>$null
+  $id = Invoke-Native { & docker compose ps -q --status running app 2>$null }
   return [bool]$id
 }
 
@@ -116,7 +126,7 @@ function Wait-ForApp {
 
 function Get-RealWorkspaceCount {
   # Runs as the database superuser inside the postgres container; prints a number only.
-  $out = & docker compose exec -T postgres psql -U postgres -d bidforge -tAc 'SELECT count(*) FROM tenants WHERE is_demo = false' 2>$null
+  $out = Invoke-Native { & docker compose exec -T postgres psql -U postgres -d bidforge -tAc 'SELECT count(*) FROM tenants WHERE is_demo = false' 2>$null }
   if ($LASTEXITCODE -ne 0) { return -1 }
   $n = 0
   if ([int]::TryParse(("$out").Trim(), [ref]$n)) { return $n }
@@ -186,7 +196,7 @@ function Do-Stop {
 function Do-Status {
   Assert-Docker
   Step 'Parts of BidForge (app, postgres and clamav should say Up; migrate runs once and exits):'
-  & docker compose --profile lan --profile antivirus ps -a --format 'table {{.Service}}\t{{.Status}}' | Out-Host
+  Invoke-Native { & docker compose --profile lan --profile antivirus ps -a --format 'table {{.Service}}\t{{.Status}}' | Out-Host }
   Show-Addresses
 }
 
@@ -249,8 +259,10 @@ function Do-CreateWorkspace {
   $margin = Read-Required 'Margin floor %' '^\d{1,2}(\.\d{1,2})?$' 'Enter a percentage such as 15 or 22.5.'
 
   Step 'Creating the workspace...'
-  & docker compose run --rm --no-TTY migrate npx tsx scripts/create-tenant.ts `
-    --name $name --slug $slug --admin-email $email --admin-name $adminName --margin-floor $margin | Out-Host
+  Invoke-Native {
+    & docker compose run --rm --no-TTY migrate npx tsx scripts/create-tenant.ts `
+      --name $name --slug $slug --admin-email $email --admin-name $adminName --margin-floor $margin | Out-Host
+  }
   if ($LASTEXITCODE -ne 0) { Say 'The workspace was not created. The lines above say why.' 'Red'; return $false }
   Say ''
   Say 'Write down the temporary password shown above now: it is not shown again.' 'Yellow'
@@ -289,7 +301,7 @@ function Do-ShareOn {
   Step 'Saving the network certificate...'
   $saved = $false
   for ($i = 0; $i -lt 20 -and -not $saved; $i++) {
-    & docker compose cp "lan-proxy:$CertInContainer" $CertOnDisk *> $null
+    Invoke-Native { & docker compose cp "lan-proxy:$CertInContainer" $CertOnDisk *> $null }
     if ($LASTEXITCODE -eq 0 -and (Test-Path $CertOnDisk)) { $saved = $true } else { Start-Sleep -Seconds 2 }
   }
 
