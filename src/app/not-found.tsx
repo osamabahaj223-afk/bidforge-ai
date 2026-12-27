@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Page not found' };
 
 export default async function NotFound() {
   // Same rule as the root layout: Arabic only when the Arabic switch is turned on.
-  const lang = process.env.NEXT_PUBLIC_ENABLE_ARABIC === 'true' ? resolveLanguage((await cookies()).get(LANGUAGE_COOKIE)?.value) : 'en';
+  const lang = process.env.NEXT_PUBLIC_ENABLE_ARABIC !== 'false' ? resolveLanguage((await cookies()).get(LANGUAGE_COOKIE)?.value) : 'en';
   const tr = makeTr(lang);
   return (
     <main id="main-content" className="min-h-dvh bg-canvas flex items-center justify-center px-4 py-16">

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+- Every "needs confirmation" statement in a proposal section has a clear details box. What you type is saved
+  per section and statement, goes into the section text with a citation to the saved details, and is used
+  when the section is drafted again (D-035, migration 0026). The box is readable in the night and light
+  themes and in Arabic.
+- "Suggest with AI" on each confirmation writes a draft for the details box from the tender, its requirements,
+  approved knowledge and the bid record only, and lists what is still needed from you. A model's sentences
+  without a source are dropped; with no model connected, the suggestion is assembled from the same sources.
+  Nothing is saved until you press Save details or Confirm.
+- The English/Arabic switch shows at the top of every screen, sign-in included, on phones too. Build with
+  `NEXT_PUBLIC_ENABLE_ARABIC=false` to hide it.
+
 ### Security
 - The commercial Word file no longer prints the margin and earlier totals in its revision history. Version
   notes carry no figures, notes saved by earlier versions are cleaned when printed, and the last check
@@ -23,6 +35,24 @@
   clears the account's authenticator secret and recovery codes.
 
 ### Changed
+- "Other documents the tender booklet asks for" in the Saudi document checklist is optional. It no longer
+  shows as Required or blocks readiness, and marking it not applicable raises no warning. A tender pack that
+  mentions documents to submit still gets a gentle note until the item is ready or marked not applicable.
+- "Confirm all" now confirms only statements that have details. Statements with an empty box stay open
+  until you add details or confirm them one by one.
+- Section drafts reason from the bid: the model gets the tender reference, deadline and duration, and the
+  details your team entered, and must cite each fact or mark it as needing confirmation. A section with no
+  linked requirement shows the requirements that fit it by wording, or says why there are none, instead of
+  "No technical requirements are currently mapped". The opening line uses the section's own title.
+- Requirements linked to a section that a format change removed are linked again to the current sections
+  when sections change and before a section is drafted. Links to existing sections are kept.
+- Requirements are matched to sections by the tender's own wording: the heading each requirement sits
+  under in the tender and its quoted clause, against topic words for every section in English and Arabic
+  (for example staffing, key personnel, safety, technical data). Letter and appendix sections no longer
+  collect requirements by accident.
+- Drafts quote the requirement in the tender's own words in the traceability table, and the model gets the
+  verbatim clause and its tender heading with an instruction to keep the tender's terms. The agents use the
+  same matching for requirements whose section was replaced, without saving anything.
 - Investor pitch deck: the team slide now names the founder, Osama Bahamam, Founder & CEO, with an
   approved one-line background in place of the placeholder.
 - The bid page loads each step's screen when it is needed, and fetches the rest in the background. Opening a

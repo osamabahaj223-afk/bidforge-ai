@@ -1,3 +1,4 @@
+import { effectiveSectionKeys } from './confirmation-details';
 import Decimal from 'decimal.js';
 import { isManualReviewMarker } from './text-quality';
 import type { DatabaseAdapter } from '../db/adapter';
@@ -290,6 +291,9 @@ async function loadPagesWithFiles(
 interface RequirementRow {
   stable_code: string;
   text: string;
+  category: string;
+  location_section: string | null;
+  citation_quote: string | null;
   mandatory: unknown;
   review_status: string;
   response_text: string | null;
@@ -299,7 +303,7 @@ interface RequirementRow {
 
 async function loadRequirements(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<RequirementRow[]> {
   return db.query<RequirementRow>(
-    `SELECT stable_code, text, mandatory, review_status, response_text, mapped_section_key, mapped_document_type
+    `SELECT stable_code, text, category, location_section, citation_quote, mandatory, review_status, response_text, mapped_section_key, mapped_document_type
      FROM extracted_requirements WHERE tenant_id = ? AND bid_id = ? ORDER BY stable_code`,
     [tenantId, bidId]
   );
@@ -604,11 +608,15 @@ async function runProposalWriter(ctx: AgentContext, bid: PipelineBid, analyst: P
   ]);
   const openBySection = new Map<string, string[]>();
   const textBySection = new Map<string, string[]>();
+  // A requirement whose section was replaced still counts for the section that fits it now, read from the
+  // tender's own wording. Nothing is saved here: the agents only propose.
+  const sectionOf = effectiveSectionKeys(reqs, sections);
   for (const r of reqs) {
-    if (!r.mapped_section_key) continue;
-    textBySection.set(r.mapped_section_key, [...(textBySection.get(r.mapped_section_key) ?? []), r.text]);
+    const key = sectionOf.get(r.stable_code);
+    if (!key) continue;
+    textBySection.set(key, [...(textBySection.get(key) ?? []), r.text]);
     if (isTrue(r.mandatory) && !(r.response_text ?? '').trim()) {
-      openBySection.set(r.mapped_section_key, [...(openBySection.get(r.mapped_section_key) ?? []), r.stable_code]);
+      openBySection.set(key, [...(openBySection.get(key) ?? []), r.stable_code]);
     }
   }
 

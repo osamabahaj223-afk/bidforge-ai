@@ -45,7 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const jar = await cookies();
   const theme = resolveTheme(jar.get(THEME_COOKIE)?.value);
   // The last chosen language is kept in a cookie too, so Arabic pages arrive right to left.
-  const lang = process.env.NEXT_PUBLIC_ENABLE_ARABIC === 'true' ? resolveLanguage(jar.get(LANGUAGE_COOKIE)?.value) : 'en';
+  const lang = process.env.NEXT_PUBLIC_ENABLE_ARABIC !== 'false' ? resolveLanguage(jar.get(LANGUAGE_COOKIE)?.value) : 'en';
   const tr = makeTr(lang);
   return (
     <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-scroll-behavior="smooth" data-theme={theme}>

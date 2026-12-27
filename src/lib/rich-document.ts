@@ -271,6 +271,16 @@ export class CitationRegistry {
       return this.register(friendly, friendly);
     });
 
+    // Details a person on the bid team confirmed for a statement, and facts from the bid's own record.
+    text = text.replace(/\[Team:\s*(cd_[a-zA-Z0-9_-]+)\]/g, (_m, id: string) => {
+      const friendly = this.sourceLookup.get(id.trim()) ?? this.sourceLookup.get('team') ?? 'Confirmed by the bid team';
+      return this.register(friendly, friendly);
+    });
+    text = text.replace(/\[Bid record\]/g, () => {
+      const friendly = this.sourceLookup.get('bid_record') ?? 'Bid record';
+      return this.register(friendly, friendly);
+    });
+
     return text;
   }
 

@@ -182,11 +182,12 @@ function AppShellInner({
                   onClick={() => void toggleLanguage()}
                   aria-pressed={rtl}
                   title={t.nav.switchLanguage}
-                  className={cx(chip, 'w-8 sm:w-auto sm:gap-1.5 sm:px-2.5')}
+                  lang={rtl ? 'en' : 'ar'}
+                  className={cx(chip, 'gap-1.5 px-2.5 font-semibold')}
                 >
                   <Languages className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
-                  {/* On phones only the icon shows; the name stays for screen readers. */}
-                  <span className="sr-only sm:not-sr-only">{t.nav.switchLanguage}</span>
+                  {/* The other language's name, on every screen size, so the switch is easy to find. */}
+                  <span>{t.nav.switchLanguage}</span>
                 </button>
               )}
 

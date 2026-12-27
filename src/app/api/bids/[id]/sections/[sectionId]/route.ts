@@ -5,6 +5,7 @@ import { tenantDb } from '@/server/db';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { extractCitations } from '@/server/services/grounding';
+import { confirmedDetailIds } from '@/server/services/confirmation-details';
 import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
 
 export async function PATCH(
@@ -44,7 +45,7 @@ export async function PATCH(
   // A human edit keeps its evidence trail: citations are re-derived from the edited text and
   // limited to assets and source files this tenant/bid can actually use. Citing anything else is
   // refused, so a reviewer cannot (even by a typo) attach a claim to evidence that does not exist.
-  const [assetRows, sourceRows] = await Promise.all([
+  const [assetRows, sourceRows, teamDetailIds] = await Promise.all([
     db.query<{ id: string }>(
       `SELECT id FROM knowledge_assets WHERE tenant_id = ? AND lifecycle_status = 'approved'`,
       [auth.session.tenantId]
@@ -53,15 +54,18 @@ export async function PATCH(
       auth.session.tenantId,
       bidId,
     ]),
+    // A [Team: id] citation must name details a person confirmed for this section.
+    confirmedDetailIds(db, auth.session.tenantId, sectionId),
   ]);
   const citations = extractCitations(parsed.data.content, {
     accessibleAssetIds: new Set(assetRows.map((r) => r.id)),
     accessibleSourceFileIds: new Set(sourceRows.map((r) => r.id)),
+    accessibleTeamDetailIds: teamDetailIds,
   });
   if (citations.unknownIds.length > 0) {
     return NextResponse.json(
       {
-        error: `The text cites evidence that is not available to this bid: ${citations.unknownIds.slice(0, 5).join(', ')}. Cite an approved knowledge asset or an uploaded source file, or mark the statement [NEEDS CONFIRMATION].`,
+        error: `The text cites evidence that is not available to this bid: ${citations.unknownIds.slice(0, 5).join(', ')}. Cite an approved knowledge asset, an uploaded source file or details confirmed for this section, or mark the statement [NEEDS CONFIRMATION].`,
       },
       { status: 400 }
     );

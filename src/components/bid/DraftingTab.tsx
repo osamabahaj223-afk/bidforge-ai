@@ -5,7 +5,6 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
-  CheckCircle2,
   Eye,
   FilePlus2,
   PencilLine,
@@ -15,11 +14,8 @@ import {
   TriangleAlert,
   WandSparkles,
 } from 'lucide-react';
-import {
-  extractPendingConfirmations,
-  resolveAllConfirmationsInContent,
-  resolveConfirmationInContent,
-} from '@/lib/confirmations';
+import { extractPendingConfirmations } from '@/lib/confirmations';
+import { SectionConfirmations } from './SectionConfirmations';
 import { RichSectionView } from '../RichSectionView';
 import { Alert } from '../ui/Alert';
 import { Badge } from '../ui/Badge';
@@ -29,7 +25,6 @@ import { ConfirmDialog } from '../ui/Dialog';
 import { EmptyState } from '../ui/EmptyState';
 import { controlClass } from '../ui/FormField';
 import { Segmented } from '../ui/Tabs';
-import { useToast } from '../ui/Toast';
 import { cx, formatDate } from '../ui/cx';
 import type { DocType, SectionRow } from './types';
 import { DOC_LABEL } from './types';
@@ -238,15 +233,12 @@ function EvidencePanel({ ws }: { ws: BidWorkspace }) {
 
 function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => void }) {
   const { tr } = useI18n();
-  const toast = useToast();
   const section = ws.activeSection;
   const [renaming, setRenaming] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [confDrafts, setConfDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setRenaming(false);
-    setConfDrafts({});
   }, [section?.id]);
 
   if (!section) {
@@ -268,24 +260,6 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
   const optional = Boolean(section.is_optional);
   const rtl = section.rtl_direction === 'rtl';
   const pendingConfirmations = extractPendingConfirmations(ws.sectionText);
-
-  async function confirmSingleStatement(lineIndex: number, itemId: string) {
-    const updated = resolveConfirmationInContent(ws.sectionText, lineIndex, confDrafts[itemId]);
-    if (updated === ws.sectionText) {
-      toast.error(tr('This field is still blank. Type the answer first, then confirm it.'));
-      return;
-    }
-    ws.setSectionText(updated);
-    await ws.saveSection(undefined, updated);
-  }
-
-  async function confirmAllStatements() {
-    const updated = resolveAllConfirmationsInContent(ws.sectionText);
-    if (extractPendingConfirmations(updated).length > 0) toast.error(tr('Some fields are still blank and need an answer.'));
-    if (updated === ws.sectionText) return;
-    ws.setSectionText(updated);
-    await ws.saveSection(undefined, updated);
-  }
 
   function jumpToConfirmationLine(lineIndex: number) {
     ws.setViewMode('edit');
@@ -495,75 +469,7 @@ function SectionEditor({ ws, ask }: { ws: BidWorkspace; ask: (c: Confirm) => voi
       {/* Body */}
       <div className="px-4 sm:px-6 py-5 bg-slate-50/50 space-y-4" dir={section.rtl_direction}>
         {pendingConfirmations.length > 0 && ws.can.draftEdit && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50/80 p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-amber-950">
-                <TriangleAlert className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
-                <span className="text-xs font-semibold">
-                  {tr('{0, plural, one {# statement needs} other {# statements need}} confirmation in this section', pendingConfirmations.length)}
-                </span>
-              </div>
-              {pendingConfirmations.length > 1 && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={ws.busy}
-                  loading={ws.pending === 'save-section'}
-                  onClick={() => void confirmAllStatements()}
-                  icon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                >
-                  {tr('Confirm all ({0})', pendingConfirmations.length)}
-                </Button>
-              )}
-            </div>
-            <ul className="space-y-2">
-              {pendingConfirmations.map((item) => (
-                <li
-                  key={item.id}
-                  className="rounded-md border border-amber-200 bg-white p-2.5 space-y-2 text-xs"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1 flex-1 min-w-0">
-                      <Badge tone="warning">
-                        {item.kind === 'required_evidence' ? tr('Required Evidence') : tr('Needs Confirmation')} ·{' '}
-                        {tr('Line {0}', item.lineIndex + 1)}
-                      </Badge>
-                      <p dir="auto" className="text-slate-800 break-words">
-                        {item.statement}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={ws.busy}
-                        onClick={() => jumpToConfirmationLine(item.lineIndex)}
-                      >
-                        {tr('Jump to line')}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        disabled={ws.busy}
-                        loading={ws.pending === 'save-section'}
-                        onClick={() => void confirmSingleStatement(item.lineIndex, item.id)}
-                        icon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                      >
-                        {tr('Confirm')}
-                      </Button>
-                    </div>
-                  </div>
-                  <input
-                    type="text"
-                    className={cx(controlClass, 'text-xs')}
-                    placeholder={tr('Optional: enter verified wording or evidence reference before confirming…')}
-                    value={confDrafts[item.id] ?? ''}
-                    onChange={(e) => setConfDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
+          <SectionConfirmations ws={ws} sectionId={section.id} items={pendingConfirmations} onJump={jumpToConfirmationLine} />
         )}
 
         {ws.viewMode === 'edit' && ws.can.draftEdit ? (

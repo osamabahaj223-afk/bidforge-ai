@@ -24,8 +24,8 @@ RUN npm ci --no-audit --no-fund
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-# Shows the English/Arabic switch. Read at build time, so changing it needs a rebuild.
-ARG NEXT_PUBLIC_ENABLE_ARABIC=false
+# The English/Arabic switch shows unless this is false. Read at build time, so changing it needs a rebuild.
+ARG NEXT_PUBLIC_ENABLE_ARABIC=true
 ENV NEXT_PUBLIC_ENABLE_ARABIC=$NEXT_PUBLIC_ENABLE_ARABIC
 RUN npm run build
 

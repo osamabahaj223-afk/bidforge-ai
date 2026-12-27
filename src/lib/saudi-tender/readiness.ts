@@ -84,6 +84,8 @@ export interface EvaluatedItem {
   validity?: ValidityRule;
   /** What the rules say for this tender, before the bidder's own status. */
   applicability: 'mandatory' | 'recommended' | 'not_applicable';
+  /** Only some tenders ask for it: shown as "Optional", and "Not applicable" raises nothing. */
+  optional?: boolean;
   state: ChecklistItemState;
   /** Date the document stops being usable, from its expiry date or its issue date and validity rule. */
   effectiveExpiry: string | null;
@@ -299,6 +301,7 @@ function evaluateItem(
     sources: req.sources,
     validity: req.validity,
     applicability,
+    ...(req.optional ? { optional: true } : {}),
     state,
     effectiveExpiry,
     mentionedInTender: mentions,

@@ -66,6 +66,8 @@ export interface SaudiRequirement {
   sources: SourceRef[];
   /** Decides whether the item applies to this tender, and whether it is mandatory there. */
   applies: (p: SubmissionProfileInput) => 'mandatory' | 'recommended' | 'not_applicable';
+  /** Shown as "Optional": only some tenders ask for it, so "Not applicable" raises no warning. */
+  optional?: boolean;
 }
 
 export const SOURCES = {
@@ -344,12 +346,15 @@ export const SAUDI_REQUIREMENTS: readonly SaudiRequirement[] = [
     titleEn: 'Other documents the tender booklet asks for',
     titleAr: 'المستندات الأخرى المطلوبة في كراسة الشروط',
     guidance:
-      'For example method statements, schedules, CVs, prior experience or samples. Check the booklet and every addendum; the requirement matrix in this bid lists what was extracted.',
+      'Only when the booklet asks for documents beyond this list, for example method statements, schedules, CVs, prior experience or samples. Check the booklet and every addendum; the requirement matrix in this bid lists what was extracted. Mark it not applicable when the booklet asks for nothing more.',
     issuedBy: 'Prepared by the bidder',
     tenderKeywords: /shall\s+submit|must\s+submit|يجب\s+(?:على\s+المتنافس\s+)?تقديم|على\s+المتنافس\s+أن\s+يقدم/i,
     verification: 'confirmed',
     sources: [src('gtplRegs1441', `${REGS_ART_13}(1)(j)`)],
-    applies: () => 'mandatory',
+    // Art. 13(1)(j) lets a booklet add documents; it does not add any by itself, so the item is optional.
+    // A tender pack that mentions documents to submit still gets a gentle note (see readiness.ts).
+    applies: () => 'recommended',
+    optional: true,
   },
 
   // ------------------------------------------------------------------ guarantees

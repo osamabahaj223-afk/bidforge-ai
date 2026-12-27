@@ -22,8 +22,8 @@ export async function POST(
   if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
 
   const [reqs, sections] = await Promise.all([
-    db.query<{ id: string; text: string; category: string }>(
-      `SELECT id, text, category FROM extracted_requirements WHERE bid_id = ? AND tenant_id = ?`,
+    db.query<{ id: string; text: string; category: string; location_section: string | null; citation_quote: string | null }>(
+      `SELECT id, text, category, location_section, citation_quote FROM extracted_requirements WHERE bid_id = ? AND tenant_id = ?`,
       [bidId, auth.session.tenantId]
     ),
     db.query<{ section_key: string; title: string; document_type: 'technical' | 'commercial' }>(

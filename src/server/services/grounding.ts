@@ -17,6 +17,10 @@ export const REQUIRED_EVIDENCE_PLACEHOLDER = '[REQUIRED – COMPANY TO PROVIDE V
 const ASSET_CITATION = /\[(ka_[A-Za-z0-9_-]+)\]/g;
 const SOURCE_CITATION = /\[Source:\s*([A-Za-z0-9_-]+)[^\]]*\]/g;
 const REQUIREMENT_CODE = /\bREQ-\d{3,}\b/;
+/** Details a person on the bid team entered and confirmed against a statement (section_confirmation_details). */
+const TEAM_CITATION = /\[Team:\s*(cd_[A-Za-z0-9_-]+)\]/g;
+/** A fact from the bid's own record: tender reference, customer, deadline, duration. */
+const BID_RECORD_CITATION = '[Bid record]';
 const PRICING_PATTERN =
   /(?:\b(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)\s?\d|\d[\d,.]*\s?(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)\b|[$€£]\s?\d|ريال|درهم|دينار|ر\.\s?[سقع]|د\.\s?[إكب])/i;
 
@@ -27,11 +31,17 @@ export interface GroundingContext {
   allowPricing: boolean;
   /** Optional map of accessible citation ID -> excerpt text for semantic overlap verification. */
   citedTextsById?: ReadonlyMap<string, string>;
+  /**
+   * Confirmed details the bid team entered for this section. When given, a [Team: id] citation must name
+   * one of them; when left out, [Team: ...] citations are not checked (callers that never see them).
+   */
+  accessibleTeamDetailIds?: ReadonlySet<string>;
 }
 
 export interface ExtractedCitations {
   citedAssetIds: string[];
   citedSourceFileIds: string[];
+  citedTeamDetailIds: string[];
   unknownIds: string[];
   needsConfirmationCount: number;
 }
@@ -48,6 +58,7 @@ export function countNeedsConfirmation(content: string): number {
 export function extractCitations(content: string, ctx: Omit<GroundingContext, 'allowPricing'>): ExtractedCitations {
   const assets = new Set<string>();
   const sources = new Set<string>();
+  const team = new Set<string>();
   const unknown = new Set<string>();
 
   for (const m of content.matchAll(ASSET_CITATION)) {
@@ -60,10 +71,18 @@ export function extractCitations(content: string, ctx: Omit<GroundingContext, 'a
     if (ctx.accessibleSourceFileIds.has(id)) sources.add(id);
     else unknown.add(id);
   }
+  if (ctx.accessibleTeamDetailIds) {
+    for (const m of content.matchAll(TEAM_CITATION)) {
+      const id = m[1]!;
+      if (ctx.accessibleTeamDetailIds.has(id)) team.add(id);
+      else unknown.add(id);
+    }
+  }
 
   return {
     citedAssetIds: [...assets],
     citedSourceFileIds: [...sources],
+    citedTeamDetailIds: [...team],
     unknownIds: [...unknown],
     needsConfirmationCount: countNeedsConfirmation(content),
   };
@@ -138,9 +157,14 @@ export function enforceGrounding(rawContent: string, ctx: GroundingContext): Gro
 
     const assetMatch = line.match(new RegExp(ASSET_CITATION.source));
     const sourceMatch = line.match(new RegExp(SOURCE_CITATION.source));
+    // A [Team: id] citation counts only when the caller passed the section's confirmed details, so it
+    // has already been checked against them above.
+    const teamMatch = ctx.accessibleTeamDetailIds ? line.match(new RegExp(TEAM_CITATION.source)) : null;
     const hasToken =
       line.includes(NEEDS_CONFIRMATION) ||
       REQUIREMENT_CODE.test(line) ||
+      line.includes(BID_RECORD_CITATION) ||
+      Boolean(teamMatch) ||
       Boolean(assetMatch) ||
       Boolean(sourceMatch);
 

@@ -100,6 +100,20 @@ describe('Saudi submission readiness evaluation', () => {
     expect(r.counts.blockers).toBe(r.counts.mandatory);
   });
 
+  it('treats other documents the booklet asks for as optional: no blocker, and no warning when marked not applicable', () => {
+    const open = evaluateSubmissionReadiness({ profile: profile(), items: [], today: TODAY });
+    const item = open.items.find((i) => i.key === 'tender_specific_documents')!;
+    expect(item.applicability).toBe('recommended');
+    expect(item.optional).toBe(true);
+    expect(open.issues.filter((i) => i.itemKey === 'tender_specific_documents')).toEqual([]);
+    const na = evaluateSubmissionReadiness({
+      profile: profile(),
+      items: [{ itemKey: 'tender_specific_documents', status: 'not_applicable', referenceNo: '', issueDate: null, expiryDate: null, notes: '' }],
+      today: TODAY,
+    });
+    expect(na.issues.filter((i) => i.itemKey === 'tender_specific_documents')).toEqual([]);
+  });
+
   it('adds optional items only when the tender calls for them', () => {
     const r = evaluateSubmissionReadiness({
       profile: profile({ requiresClassification: true, localContentRequired: true, includesSupplyItems: true }),

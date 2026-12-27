@@ -41,9 +41,10 @@ const I18nContext = createContext<I18nContextValue>({
 });
 
 /**
- * English-only by default. Set NEXT_PUBLIC_ENABLE_ARABIC=true to show the Arabic/RTL switch.
+ * The English/Arabic switch shows on every screen. Build with NEXT_PUBLIC_ENABLE_ARABIC=false to hide it
+ * and keep the screens in English (Arabic and bilingual proposal documents work either way).
  */
-export const ARABIC_UI_ENABLED = process.env.NEXT_PUBLIC_ENABLE_ARABIC === 'true';
+export const ARABIC_UI_ENABLED = process.env.NEXT_PUBLIC_ENABLE_ARABIC !== 'false';
 
 function rememberLanguage(lang: AppLanguage): void {
   if (typeof document === 'undefined') return;
