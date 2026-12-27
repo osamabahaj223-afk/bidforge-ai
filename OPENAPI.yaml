@@ -628,6 +628,36 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/requirements/suggest:
+    post:
+      tags: [Files and requirements]
+      summary: Suggest interpretation, evidence, response note and compliance position for requirement rows
+      description: |
+        From the tender, the bid record and approved knowledge only; nothing is saved. Evidence only names
+        approved knowledge. A model's text passes the grounding check with prices refused; without a model,
+        or for a refused field, the suggestion is built by rules. With `onlyEmpty`, fields that already have
+        text, and positions of reviewed rows, come back as null.
+      x-permission: draft:run
+      x-rate-limit: 30/min
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requirementIds]
+              properties:
+                requirementIds: { type: array, minItems: 1, maxItems: 10, items: { type: string } }
+                onlyEmpty: { type: boolean, default: false }
+                lang: { type: string, enum: [en, ar], default: en }
+      responses:
+        '200': { description: '`{ suggestions: [{ requirementId, code, interpretation, evidence, responseNote, compliance: { position, reason }, missing, sources, generator }] }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/bids/{id}/requirements/{requirementId}:
     patch:
       tags: [Files and requirements]
@@ -1434,6 +1464,31 @@ paths:
       parameters: [{ $ref: '#/components/parameters/BidId' }]
       responses:
         '200': { description: Extracted BOQ line items }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/bids/{id}/estimates/suggest:
+    post:
+      tags: [Commercial]
+      summary: Suggest assumptions and exclusions from the tender's own conditions
+      description: One condition per line, each with its requirement code; no figures. Nothing is saved.
+      x-permission: estimate:write
+      x-rate-limit: 20/min
+      parameters:
+        - $ref: '#/components/parameters/BidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fields]
+              properties:
+                fields: { type: array, minItems: 1, maxItems: 2, items: { type: string, enum: [assumptions, exclusions] } }
+                lang: { type: string, enum: [en, ar], default: en }
+      responses:
+        '200': { description: '`{ suggestions: [{ field, suggestion, missing, sources, generator }] }`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

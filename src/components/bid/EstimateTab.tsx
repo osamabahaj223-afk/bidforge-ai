@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Calculator, Plus, Trash2 } from 'lucide-react';
+import { Calculator, Plus, Trash2, WandSparkles } from 'lucide-react';
 import { Alert } from '../ui/Alert';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -14,6 +14,63 @@ import type { BidWorkspace } from './useBidWorkspace';
 import { NormalizedBoqPanel } from './NormalizedBoqPanel';
 import { CommercialScenariosPanel } from './CommercialScenariosPanel';
 import { useI18n } from '@/lib/i18n';
+import { useToast } from '../ui/Toast';
+import { FieldSuggestion, SuggestionFootnote } from './FieldSuggestion';
+
+type TermsField = 'assumptions' | 'exclusions';
+interface TermsSuggestion {
+  field: TermsField;
+  suggestion: string;
+  missing: string[];
+  sources: Array<{ label: string }>;
+  generator: 'model' | 'rules';
+}
+
+/**
+ * "Suggest with AI" for Assumptions and Exclusions: the conditions the tender itself states, each with its
+ * requirement code. The text only goes into the form; "Calculate and save" stores it.
+ */
+function useTermsSuggestions(bidId: string) {
+  const { tr, lang } = useI18n();
+  const toast = useToast();
+  const [working, setWorking] = useState<TermsField | 'both' | null>(null);
+  const [byField, setByField] = useState<Partial<Record<TermsField, TermsSuggestion>>>({});
+  async function ask(fields: TermsField[], key: TermsField | 'both') {
+    setWorking(key);
+    try {
+      const res = await fetch(`/api/bids/${bidId}/estimates/suggest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields, lang }),
+      });
+      if (!res.ok) {
+        toast.error(
+          res.status === 429
+            ? tr('Too many suggestions in a short time. Wait a minute, then try again.')
+            : tr('We couldn’t get a suggestion just now. You can still type the details yourself.')
+        );
+        return;
+      }
+      const out = (await res.json()) as { suggestions: TermsSuggestion[] };
+      setByField((prev) => {
+        const next = { ...prev };
+        for (const s of out.suggestions) next[s.field] = s;
+        return next;
+      });
+    } catch {
+      toast.error(tr('We couldn’t get a suggestion just now. You can still type the details yourself.'));
+    } finally {
+      setWorking(null);
+    }
+  }
+  const dismiss = (f: TermsField) =>
+    setByField((prev) => {
+      const next = { ...prev };
+      delete next[f];
+      return next;
+    });
+  return { working, byField, ask, dismiss };
+}
 
 const DECIMAL = /^\d+(\.\d{1,4})?$/;
 const UNITS = ['day', 'hour', 'unit', 'milestone'];
@@ -111,6 +168,8 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
   const [showErrors, setShowErrors] = useState(false);
   const floor = estimate?.margin_floor_pct ?? data.approvalPolicy?.margin_floor_pct ?? null;
   const commGate = ws.gate('commercial');
+  const terms = useTermsSuggestions(ws.bidId);
+  const canSuggestTerms = !readOnly;
 
   const lineErrors = ws.lineItems.map(validateLine);
   const discountError = !DECIMAL.test(ws.overallDiscountPct)
@@ -379,27 +438,84 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
               inputClassName="nums"
               hint={tr('Applied after line discounts.')}
             />
-            <TextAreaField
-              label={tr('Assumptions')}
-              rows={3}
-              dir="auto"
-              maxLength={5000}
-              value={ws.assumptions}
-              disabled={disabled}
-              onChange={(e) => ws.setAssumptions(e.target.value)}
-              placeholder={tr('What the price depends on, e.g. client provides staging access within 5 business days')}
-            />
-            <TextAreaField
-              label={tr('Exclusions')}
-              rows={3}
-              dir="auto"
-              maxLength={5000}
-              value={ws.exclusions}
-              disabled={disabled}
-              onChange={(e) => ws.setExclusions(e.target.value)}
-              placeholder={tr('What the price does not cover, e.g. third-party licences, hardware, travel')}
-            />
+            {(
+              [
+                {
+                  field: 'assumptions' as const,
+                  label: tr('Assumptions'),
+                  value: ws.assumptions,
+                  set: ws.setAssumptions,
+                  placeholder: tr('What the price depends on, e.g. client provides staging access within 5 business days'),
+                },
+                {
+                  field: 'exclusions' as const,
+                  label: tr('Exclusions'),
+                  value: ws.exclusions,
+                  set: ws.setExclusions,
+                  placeholder: tr('What the price does not cover, e.g. third-party licences, hardware, travel'),
+                },
+              ]
+            ).map((f) => {
+              const s = terms.byField[f.field];
+              const has = f.value.trim().length > 0;
+              return (
+                <div key={f.field} className="min-w-0">
+                  <TextAreaField
+                    label={f.label}
+                    rows={3}
+                    dir="auto"
+                    maxLength={5000}
+                    value={f.value}
+                    disabled={disabled}
+                    onChange={(e) => f.set(e.target.value)}
+                    placeholder={f.placeholder}
+                  />
+                  {canSuggestTerms && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="mt-1"
+                      disabled={ws.busy || terms.working !== null}
+                      loading={terms.working === f.field}
+                      onClick={() => void terms.ask([f.field], f.field)}
+                      icon={<WandSparkles className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />}
+                      title={tr('Lists the conditions the tender states, each with its requirement code. Nothing is saved until you calculate and save.')}
+                    >
+                      {tr('Suggest with AI')}
+                    </Button>
+                  )}
+                  {s && s.suggestion.trim() && (
+                    <FieldSuggestion
+                      text={s.suggestion}
+                      generator={s.generator}
+                      useLabel={has ? tr('Add to the field') : tr('Put in the field')}
+                      busy={disabled}
+                      onUse={() => {
+                        f.set(has ? `${f.value.trimEnd()}\n${s.suggestion}` : s.suggestion);
+                        terms.dismiss(f.field);
+                      }}
+                      onDismiss={() => terms.dismiss(f.field)}
+                    />
+                  )}
+                  {s && <SuggestionFootnote className="mt-1.5" missing={s.missing} sources={s.sources} />}
+                </div>
+              );
+            })}
           </div>
+          {canSuggestTerms && !ws.assumptions.trim() && !ws.exclusions.trim() && (
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={ws.busy || terms.working !== null}
+                loading={terms.working === 'both'}
+                onClick={() => void terms.ask(['assumptions', 'exclusions'], 'both')}
+                icon={<WandSparkles className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />}
+              >
+                {tr('Suggest for both')}
+              </Button>
+            </div>
+          )}
 
           {!readOnly && (
             <div className="flex flex-wrap items-center justify-end gap-3">

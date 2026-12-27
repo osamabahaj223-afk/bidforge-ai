@@ -530,6 +530,10 @@ export async function parseDocumentBuffer(
         const cells: ParsedSheetCell[] = [];
         const rowTexts: string[] = [];
         row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+          // ExcelJS gives every cell of a merged range the value of its top-left cell. Reading them all
+          // repeated a merged note once per column ("DISCLAIMER: … | DISCLAIMER: …"), so only the
+          // top-left cell keeps the text; the range itself is still listed in `merges`.
+          if (cell.isMerged && cell.master && cell.master.address !== cell.address) return;
           const text = cellValueToText(cell.value).trim();
           const valObj = cell.value as { formula?: string } | null;
           const formula =

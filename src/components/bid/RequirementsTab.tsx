@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { ListChecks, Quote, Search, Wand2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { CheckCheck, ListChecks, Quote, Search, Square, Wand2, WandSparkles } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -13,6 +13,32 @@ import type { DocType, RequirementRow, SectionRow } from './types';
 import { docTypeOf } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
 import { useI18n } from '@/lib/i18n';
+import { collapseRepeatedCells } from '@/lib/sheet-text';
+import { useToast } from '../ui/Toast';
+import { FieldSuggestion, SuggestionFootnote } from './FieldSuggestion';
+
+/** What "Suggest with AI" returned for one row. A field is null when it was not asked for. */
+export interface RowSuggestion {
+  requirementId: string;
+  code: string;
+  interpretation: string | null;
+  evidence: string | null;
+  responseNote: string | null;
+  compliance: { position: string | null; reason: string } | null;
+  missing: string[];
+  sources: Array<{ kind: string; label: string }>;
+  generator: 'model' | 'rules';
+}
+
+type SuggestField = 'interpretation' | 'evidence' | 'responseNote' | 'compliance';
+
+/** Rows the screen asks for in one request; each row can take one model call. */
+const SUGGEST_CHUNK = 5;
+
+/** A row with something left to fill: an empty text field or no compliance position yet. */
+function hasGaps(r: RequirementRow): boolean {
+  return !(r.interpretation ?? '').trim() || !(r.evidence_text ?? '').trim() || !(r.response_text ?? '').trim() || r.review_status === 'unreviewed';
+}
 
 type Filter = 'all' | 'review' | 'unmapped' | 'stale';
 
@@ -33,18 +59,44 @@ function isUnmapped(req: RequirementRow): boolean {
   return Boolean(req.unmapped_review_required) || !req.mapped_section_key;
 }
 
-function RequirementItem({
+export function RequirementItem({
   ws,
   req,
   sections,
   readOnly,
+  suggestion,
+  suggesting,
+  canSuggest,
+  onSuggest,
+  onDismiss,
 }: {
   ws: BidWorkspace;
   req: RequirementRow;
   sections: SectionRow[];
   readOnly: boolean;
+  suggestion?: RowSuggestion;
+  suggesting: boolean;
+  canSuggest: boolean;
+  onSuggest: () => void;
+  onDismiss: (field: SuggestField | 'all') => void;
 }) {
   const { tr } = useI18n();
+  const interpRef = useRef<HTMLInputElement>(null);
+  const evidRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLInputElement>(null);
+  /** "Edit first": the suggestion goes into the field unsaved; leaving the field saves it, like typing. */
+  function editFirst(ref: React.RefObject<HTMLInputElement | null>, text: string, field: SuggestField) {
+    onDismiss(field);
+    const el = ref.current;
+    if (!el) return;
+    el.value = text;
+    el.focus();
+  }
+  const sugText = (v: string | null | undefined) => (v && v.trim() ? v : null);
+  const sInterp = sugText(suggestion?.interpretation);
+  const sEvid = sugText(suggestion?.evidence);
+  const sNote = sugText(suggestion?.responseNote);
+  const sComp = suggestion?.compliance ?? null;
   const docType = reqDocType(req);
   const mandatory = Boolean(req.mandatory);
   const needsReview = mandatory && req.review_status === 'unreviewed';
@@ -87,14 +139,14 @@ function RequirementItem({
       </div>
 
       <p dir="auto" className="text-[15px] text-slate-900 leading-relaxed max-w-[85ch]">
-        {req.text}
+        {collapseRepeatedCells(req.text)}
       </p>
 
       <figure className="flex gap-2.5 rounded-lg bg-slate-50 border border-line px-3 py-2.5 max-w-[85ch]">
         <Quote className="w-4 h-4 mt-0.5 shrink-0 text-slate-400 rtl:-scale-x-100" aria-hidden="true" />
         <div className="min-w-0">
           <blockquote dir="auto" className="text-[13px] text-slate-700 leading-relaxed break-words">
-            {req.citation_quote}
+            {collapseRepeatedCells(req.citation_quote ?? '')}
           </blockquote>
           <figcaption dir="auto" className="mt-1 text-xs text-slate-500">
             {sourceName}{tr(', page')} {req.location_page}
@@ -199,23 +251,111 @@ function RequirementItem({
         </div>
       </div>
 
+      {canSuggest && !readOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">
+            {tr('Suggestions use only the tender, this bid and approved knowledge. Nothing is saved until you use or edit it.')}
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled || suggesting}
+            loading={suggesting}
+            onClick={onSuggest}
+            icon={<WandSparkles className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />}
+          >
+            {tr('Suggest with AI')}
+          </Button>
+        </div>
+      )}
+
+      {sComp && (
+        <div role="status" className="rounded-md border border-dashed border-brand-300 bg-brand-50/60 px-2.5 py-2 text-[13px] space-y-1.5">
+          <p className="text-xs font-medium text-brand-900">
+            {sComp.position
+              ? tr('Suggested compliance position: {0}', tr(STATUS_HELP[sComp.position] ?? sComp.position))
+              : tr('No compliance position suggested')}
+          </p>
+          <p dir="auto" className="text-slate-800">
+            {sComp.reason}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {sComp.position && sComp.position !== req.review_status && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={disabled}
+                onClick={() => {
+                  onDismiss('compliance');
+                  void ws.updateRequirement(req.id, { reviewStatus: sComp.position! }, req.stable_code);
+                }}
+              >
+                {tr('Use this position')}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onDismiss('compliance')}>
+              {tr('Dismiss')}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <TracingField
-          id={`interp-${req.id}`}
-          label={tr('Interpretation')}
-          placeholder={tr('What the client is asking for, in plain words')}
-          value={req.interpretation ?? ''}
-          readOnly={readOnly}
-          onSave={(v) => ws.updateRequirement(req.id, { interpretation: v }, req.stable_code)}
-        />
-        <TracingField
-          id={`evid-${req.id}`}
-          label={tr('Evidence')}
-          placeholder={tr('Certificate, reference project or document that proves it')}
-          value={req.evidence_text ?? ''}
-          readOnly={readOnly}
-          onSave={(v) => ws.updateRequirement(req.id, { evidenceText: v }, req.stable_code)}
-        />
+        <div>
+          <TracingField
+            id={`interp-${req.id}`}
+            inputRef={interpRef}
+            label={tr('Interpretation')}
+            placeholder={tr('What the client is asking for, in plain words')}
+            value={req.interpretation ?? ''}
+            readOnly={readOnly}
+            onSave={(v) => ws.updateRequirement(req.id, { interpretation: v }, req.stable_code)}
+          />
+          {sInterp && sInterp !== (req.interpretation ?? '') && (
+            <FieldSuggestion
+              text={sInterp}
+              generator={suggestion!.generator}
+              replaces={Boolean((req.interpretation ?? '').trim())}
+              busy={disabled}
+              onUse={() => {
+                onDismiss('interpretation');
+                void ws.updateRequirement(req.id, { interpretation: sInterp }, req.stable_code);
+              }}
+              onEdit={() => editFirst(interpRef, sInterp, 'interpretation')}
+              onDismiss={() => onDismiss('interpretation')}
+            />
+          )}
+        </div>
+        <div>
+          <TracingField
+            id={`evid-${req.id}`}
+            inputRef={evidRef}
+            label={tr('Evidence')}
+            placeholder={tr('Certificate, reference project or document that proves it')}
+            value={req.evidence_text ?? ''}
+            readOnly={readOnly}
+            onSave={(v) => ws.updateRequirement(req.id, { evidenceText: v }, req.stable_code)}
+          />
+          {sEvid && sEvid !== (req.evidence_text ?? '') && (
+            <FieldSuggestion
+              text={sEvid}
+              generator={suggestion!.generator}
+              replaces={Boolean((req.evidence_text ?? '').trim())}
+              busy={disabled}
+              onUse={() => {
+                onDismiss('evidence');
+                void ws.updateRequirement(req.id, { evidenceText: sEvid }, req.stable_code);
+              }}
+              onEdit={() => editFirst(evidRef, sEvid, 'evidence')}
+              onDismiss={() => onDismiss('evidence')}
+            />
+          )}
+          {suggestion && suggestion.evidence === '' && !(req.evidence_text ?? '').trim() && (
+            <p className="mt-1.5 text-xs text-amber-800">
+              {tr('Nothing in the approved knowledge library proves this yet, so no evidence was suggested.')}
+            </p>
+          )}
+        </div>
       </div>
 
       <div>
@@ -224,6 +364,7 @@ function RequirementItem({
         </label>
         <input
           id={`note-${req.id}`}
+          ref={noteRef}
           key={`${req.id}:${req.response_text}`}
           type="text"
           dir="auto"
@@ -242,10 +383,28 @@ function RequirementItem({
           }}
           className={cx(controlClass, 'h-9 text-[13px]')}
         />
+        {sNote && sNote !== (req.response_text ?? '') && (
+          <FieldSuggestion
+            text={sNote}
+            generator={suggestion!.generator}
+            replaces={Boolean((req.response_text ?? '').trim())}
+            busy={disabled}
+            onUse={() => {
+              onDismiss('responseNote');
+              void ws.updateRequirement(req.id, { responseText: sNote }, req.stable_code);
+            }}
+            onEdit={() => editFirst(noteRef, sNote, 'responseNote')}
+            onDismiss={() => onDismiss('responseNote')}
+          />
+        )}
         <p id={`note-hint-${req.id}`} className="mt-1 text-xs text-slate-500">
           {tr('Saved when you press Enter or leave the field.')}
         </p>
       </div>
+
+      {suggestion && (
+        <SuggestionFootnote missing={suggestion.missing} sources={suggestion.sources} />
+      )}
     </li>
   );
 }
@@ -258,6 +417,7 @@ const AGENT_LABEL: Record<'technical' | 'commercial' | 'compliance', string> = {
 
 function TracingField({
   id,
+  inputRef,
   label,
   placeholder,
   value,
@@ -265,6 +425,7 @@ function TracingField({
   onSave,
 }: {
   id: string;
+  inputRef?: React.Ref<HTMLInputElement>;
   label: string;
   placeholder: string;
   value: string;
@@ -278,6 +439,7 @@ function TracingField({
       </label>
       <input
         id={id}
+        ref={inputRef}
         key={`${id}:${value}`}
         type="text"
         dir="auto"
@@ -298,12 +460,121 @@ function TracingField({
 }
 
 export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
-  const { tr } = useI18n();
+  const { tr, lang } = useI18n();
+  const toast = useToast();
   const reqs = useMemo(() => ws.data.requirements ?? [], [ws.data.requirements]);
   const sections = ws.data.sections ?? [];
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const readOnly = ws.session.role === 'auditor';
+  const canSuggest = ws.can.draftRun && !readOnly;
+  const [suggestions, setSuggestions] = useState<Record<string, RowSuggestion>>({});
+  const [suggestingRow, setSuggestingRow] = useState<string | null>(null);
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
+  const stopRef = useRef(false);
+
+  /** Asks for suggestions in small batches. Returns false when the server refused, so a run can stop. */
+  async function fetchSuggestions(ids: string[], onlyEmpty: boolean): Promise<boolean> {
+    const res = await fetch(`/api/bids/${ws.bidId}/requirements/suggest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requirementIds: ids, onlyEmpty, lang }),
+    });
+    if (!res.ok) {
+      toast.error(
+        res.status === 429
+          ? tr('Too many suggestions in a short time. Wait a minute, then try again.')
+          : tr('We couldn’t get a suggestion just now. You can still type the details yourself.')
+      );
+      return false;
+    }
+    const out = (await res.json()) as { suggestions: RowSuggestion[] };
+    setSuggestions((prev) => {
+      const next = { ...prev };
+      for (const s of out.suggestions) next[s.requirementId] = s;
+      return next;
+    });
+    return true;
+  }
+
+  async function suggestRow(id: string) {
+    setSuggestingRow(id);
+    try {
+      await fetchSuggestions([id], false);
+    } catch {
+      toast.error(tr('We couldn’t get a suggestion just now. You can still type the details yourself.'));
+    } finally {
+      setSuggestingRow(null);
+    }
+  }
+
+  async function suggestAll(rows: RequirementRow[]) {
+    const ids = rows.filter(hasGaps).map((r) => r.id);
+    if (ids.length === 0) {
+      toast.success(tr('Every requirement in this list is already filled in.'));
+      return;
+    }
+    stopRef.current = false;
+    setBulk({ done: 0, total: ids.length });
+    try {
+      for (let i = 0; i < ids.length; i += SUGGEST_CHUNK) {
+        if (stopRef.current) break;
+        const ok = await fetchSuggestions(ids.slice(i, i + SUGGEST_CHUNK), true);
+        if (!ok) break;
+        setBulk({ done: Math.min(i + SUGGEST_CHUNK, ids.length), total: ids.length });
+      }
+    } catch {
+      toast.error(tr('We couldn’t get a suggestion just now. You can still type the details yourself.'));
+    } finally {
+      setBulk(null);
+    }
+  }
+
+  function dismiss(id: string, field: SuggestField | 'all') {
+    setSuggestions((prev) => {
+      const cur = prev[id];
+      if (!cur) return prev;
+      const next = { ...prev };
+      if (field === 'all') delete next[id];
+      else next[id] = { ...cur, [field]: null };
+      return next;
+    });
+  }
+
+  /** Suggested text for fields that are still empty. Compliance positions are left for row-by-row choice. */
+  const usable = useMemo(() => {
+    const out: Array<{ reqId: string; patch: { interpretation?: string; evidenceText?: string; responseText?: string } }> = [];
+    for (const r of reqs) {
+      const s = suggestions[r.id];
+      if (!s) continue;
+      const patch: { interpretation?: string; evidenceText?: string; responseText?: string } = {};
+      if (s.interpretation?.trim() && !(r.interpretation ?? '').trim()) patch.interpretation = s.interpretation;
+      if (s.evidence?.trim() && !(r.evidence_text ?? '').trim()) patch.evidenceText = s.evidence;
+      if (s.responseNote?.trim() && !(r.response_text ?? '').trim()) patch.responseText = s.responseNote;
+      if (Object.keys(patch).length > 0) out.push({ reqId: r.id, patch });
+    }
+    return out;
+  }, [reqs, suggestions]);
+
+  async function applyAllSuggested() {
+    if (usable.length === 0) return;
+    const applied = usable;
+    await ws.updateRequirements(applied);
+    setSuggestions((prev) => {
+      const next = { ...prev };
+      for (const a of applied) {
+        const cur = next[a.reqId];
+        if (!cur) continue;
+        next[a.reqId] = {
+          ...cur,
+          interpretation: a.patch.interpretation ? null : cur.interpretation,
+          evidence: a.patch.evidenceText ? null : cur.evidence,
+          responseNote: a.patch.responseText ? null : cur.responseNote,
+        };
+      }
+      return next;
+    });
+  }
   const { unreviewedMandatory, unmapped, stale } = ws.workflow.counts;
   const reviewed = reqs.filter((r) => r.review_status !== 'unreviewed').length;
   const pct = reqs.length > 0 ? Math.round((reviewed / reqs.length) * 100) : 0;
@@ -347,16 +618,61 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
             </p>
           </div>
           {!readOnly && (
-            <Button
-              onClick={() => ws.autoMapRequirements()}
-              loading={ws.pending === 'automap'}
-              disabled={ws.busy}
-              icon={<Wand2 className="w-4 h-4" aria-hidden="true" />}
-            >
-              {tr('Map to sections automatically')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                onClick={() => ws.autoMapRequirements()}
+                loading={ws.pending === 'automap'}
+                disabled={ws.busy || bulk !== null}
+                icon={<Wand2 className="w-4 h-4" aria-hidden="true" />}
+              >
+                {tr('Map to sections automatically')}
+              </Button>
+              {canSuggest &&
+                (bulk ? (
+                  <Button
+                    onClick={() => {
+                      stopRef.current = true;
+                    }}
+                    icon={<Square className="w-3.5 h-3.5" aria-hidden="true" />}
+                  >
+                    {tr('Stop ({0} of {1} done)', bulk.done, bulk.total)}
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => void suggestAll(visible)}
+                    disabled={ws.busy || suggestingRow !== null}
+                    icon={<WandSparkles className="w-4 h-4" aria-hidden="true" />}
+                    title={tr('Suggests text for the empty fields of every requirement in this list. Fields you already filled are left as they are, and nothing is saved until you use it.')}
+                  >
+                    {tr('Suggest for all')}
+                  </Button>
+                ))}
+            </div>
           )}
         </div>
+
+        {usable.length > 0 && !readOnly && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-brand-50/60 px-3 py-2.5 text-[13px] text-slate-800">
+            <span>
+              {tr('{0, plural, one {# requirement has} other {# requirements have}} suggested text for empty fields. Read it, then use it row by row or all at once. Compliance positions are chosen row by row.', usable.length)}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="ghost" disabled={ws.busy} onClick={() => setSuggestions({})}>
+                {tr('Dismiss all')}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={ws.busy || bulk !== null}
+                loading={ws.pending === 'req-bulk'}
+                onClick={() => void applyAllSuggested()}
+                icon={<CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />}
+              >
+                {tr('Use all suggested text ({0})', usable.length)}
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div>
           <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5 nums">
@@ -438,7 +754,18 @@ export function RequirementsTab({ ws }: { ws: BidWorkspace }) {
       ) : (
         <ul className="divide-y divide-line">
           {visible.map((req) => (
-            <RequirementItem key={req.id} ws={ws} req={req} sections={sections} readOnly={readOnly} />
+            <RequirementItem
+              key={req.id}
+              ws={ws}
+              req={req}
+              sections={sections}
+              readOnly={readOnly}
+              suggestion={suggestions[req.id]}
+              suggesting={suggestingRow === req.id}
+              canSuggest={canSuggest && bulk === null}
+              onSuggest={() => void suggestRow(req.id)}
+              onDismiss={(field) => dismiss(req.id, field)}
+            />
           ))}
         </ul>
       )}
