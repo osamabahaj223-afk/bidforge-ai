@@ -106,7 +106,7 @@ services:
       STORAGE_ROOT: /data/storage
       # Drafting engine. Default: deterministic templates, no model call.
       AI_PROVIDER: ${AI_PROVIDER:-demo_deterministic}
-      AI_ALLOW_EXTERNAL_INFERENCE: ${AI_ALLOW_EXTERNAL_INFERENCE:-false}
+      AI_ALLOW_EXTERNAL_INFERENCE: ${AI_ALLOW_EXTERNAL_INFERENCE:-true}
       AI_ENDPOINT_URL: ${AI_ENDPOINT_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_API_KEY: ${AI_API_KEY:-}

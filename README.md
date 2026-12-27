@@ -137,7 +137,7 @@ docker compose up --build
 own network; anything else is refused. Then sign in as the admin and choose **Local model** under Admin →
 provider settings.
 
-**External provider.** Needs all of: `AI_PROVIDER=openai_compatible`, `AI_ALLOW_EXTERNAL_INFERENCE=true`,
+**External provider.** Needs all of: `AI_PROVIDER=openai_compatible`, `AI_ALLOW_EXTERNAL_INFERENCE` not set to `false` (it is on by default),
 `AI_API_KEY`, an HTTPS endpoint on the built-in host allowlist (`src/server/security/ssrf.ts`), and the
 tenant admin enabling external inference in Admin. Tender content then leaves your deployment; confirm
 that is permitted first.

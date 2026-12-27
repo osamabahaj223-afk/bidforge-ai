@@ -412,7 +412,7 @@ export async function testAiKey(db: DatabaseAdapter, tenantId: string, userId: s
       workspaceKey: key,
     });
     if (!target || target.kind === 'none') {
-      result = { ok: false, note: 'This server does not allow external AI, so the key was not tried. The operator sets AI_ALLOW_EXTERNAL_INFERENCE=true.' };
+      result = { ok: false, note: 'External AI is switched off on this server, so the key was not tried. Remove AI_ALLOW_EXTERNAL_INFERENCE=false from the .env file and restart BidForge.' };
     } else {
       const res = await callChatCompletion({
         target,

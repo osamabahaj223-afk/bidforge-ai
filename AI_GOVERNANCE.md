@@ -30,7 +30,7 @@ redirects are not followed. Every run is recorded in `ai_runs`; a run can never 
 |---|---|---|
 | `demo_deterministic` (default) | Nowhere | None |
 | `local_openai_compatible` | A model server inside the deployment | `AI_PROVIDER`, `AI_ENDPOINT_URL` (must be loopback, private or a service name; taken from server configuration only), `AI_MODEL`; tenant admin selects it |
-| `openai_compatible` | An external HTTPS provider | `AI_PROVIDER`, `AI_ALLOW_EXTERNAL_INFERENCE=true`, `AI_API_KEY`, endpoint host on the allowlist in `src/server/security/ssrf.ts`, **and** the tenant setting `allow_external_inference` |
+| `openai_compatible` | An external HTTPS provider | `AI_PROVIDER`, `AI_ALLOW_EXTERNAL_INFERENCE` not `false` (on by default), `AI_API_KEY`, endpoint host on the allowlist in `src/server/security/ssrf.ts`, **and** the tenant setting `allow_external_inference` |
 
 A tenant can only select a provider the operator has enabled for the deployment. The tenant kill switch
 (`provider_configs.kill_switch`) stops extraction and drafting immediately.

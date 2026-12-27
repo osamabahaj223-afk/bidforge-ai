@@ -104,6 +104,7 @@ describe('Several AI keys, and a key per agent', () => {
   });
 
   it('gives each agent its own key and model, and each agent calls only its own provider with its own key', async () => {
+    process.env.AI_ALLOW_EXTERNAL_INFERENCE = 'false';
     const res = await assign({
       mode: 'per_agent',
       mainKeyId: b,
@@ -116,7 +117,7 @@ describe('Several AI keys, and a key per agent', () => {
     expect(saved.keys.find((k) => k.id === b)!.usedBy).toEqual(['main']);
     expect(saved.keys.find((k) => k.id === c)!.usedBy).toEqual(['compliance_reviewer']);
 
-    // The server flag is still off: every agent says why it uses the built-in rules.
+    // The server flag is set to false: every agent says why it uses the built-in rules.
     expect(saved.agents.every((i) => i.source === 'rules')).toBe(true);
     expect(byAgent(saved.agents).proposal_writer!.reason).toBe('Set to the built-in rules on the AI dashboard.');
 
@@ -260,7 +261,7 @@ describe('Arabic for the per-agent key texts', () => {
       'AI is switched off for this workspace (kill switch).',
       'Set to the built-in rules on the AI dashboard.',
       'Its key can no longer be read on this server. An admin enters the key again.',
-      'This server does not allow external AI yet. The operator sets AI_ALLOW_EXTERNAL_INFERENCE=true.',
+      'External AI is switched off on this server. Remove AI_ALLOW_EXTERNAL_INFERENCE=false from the .env file and restart BidForge.',
       'External AI is not allowed for this workspace yet. An admin ticks the box on the AI dashboard.',
       'The provider is blocked by this server’s network rules.',
       'The key cannot be used with the current settings.',

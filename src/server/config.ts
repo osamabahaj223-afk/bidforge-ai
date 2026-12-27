@@ -66,6 +66,15 @@ function positiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
+/**
+ * External AI is allowed by default. Only an explicit "false" (or "0", "no", "off") switches it off,
+ * so a fresh or existing local install works with a saved key and no .env edit.
+ */
+export function externalInferenceAllowed(raw: string | undefined): boolean {
+  const value = raw?.trim().toLowerCase();
+  return !(value === 'false' || value === '0' || value === 'no' || value === 'off');
+}
+
 export function getConfig(): AppConfig {
   const nodeEnv =
     process.env.NODE_ENV === 'production'
@@ -142,7 +151,9 @@ export function getConfig(): AppConfig {
     dbAutoMigrate: process.env.DB_AUTO_MIGRATE !== 'false',
     trustedProxyHops: Math.max(0, Math.floor(Number(process.env.TRUSTED_PROXY_HOPS || 0)) || 0),
     aiProvider,
-    aiAllowExternalInference: process.env.AI_ALLOW_EXTERNAL_INFERENCE === 'true',
+    // On unless the operator writes AI_ALLOW_EXTERNAL_INFERENCE=false. A workspace still needs its
+    // admin's own switch (provider_configs.allow_external_inference) before tender text leaves.
+    aiAllowExternalInference: externalInferenceAllowed(process.env.AI_ALLOW_EXTERNAL_INFERENCE),
     aiDataRegion: process.env.AI_DATA_REGION || 'configurable-pending-review',
     aiApiKey: process.env.AI_API_KEY || undefined,
     aiEndpointUrl: process.env.AI_ENDPOINT_URL || undefined,
