@@ -18,6 +18,17 @@ import { useToast } from '../ui/Toast';
 import { cx } from '../ui/cx';
 import type { BidWorkspace } from './useBidWorkspace';
 
+/** The statement as a person reads it: a table row as its cells, without source tokens. */
+function readableStatement(statement: string): string {
+  const noSources = statement.replace(/\s*\[Source:[^\]]*\]/gi, '');
+  if (!noSources.trim().startsWith('|')) return noSources.trim();
+  return noSources
+    .split('|')
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .join(' · ');
+}
+
 interface SavedRow {
   id: string;
   statement_key: string;
@@ -209,7 +220,7 @@ export function SectionConfirmations({
                 </Button>
               </div>
               <p dir="auto" className="text-sm text-slate-900 break-words leading-relaxed">
-                {item.statement}
+                {readableStatement(item.statement)}
               </p>
               <div className="space-y-1">
                 <label htmlFor={fieldId} className="block text-xs font-semibold text-slate-800">
@@ -222,7 +233,7 @@ export function SectionConfirmations({
                   maxLength={CONFIRMATION_DETAILS_MAX}
                   aria-describedby={helpId}
                   className={cx(controlClass, 'py-2 min-h-[5.5rem] leading-relaxed resize-y')}
-                  placeholder={tr('For example: the project manager’s name, certification and years on similar projects, with the CV reference.')}
+                  placeholder={tr('For example: names, numbers, dates, or the document and page that prove it.')}
                   value={value}
                   onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
                 />

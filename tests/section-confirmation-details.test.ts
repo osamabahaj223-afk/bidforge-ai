@@ -249,3 +249,75 @@ describe('details saved per section and used by the drafter', () => {
     expect(c.unknownIds).toEqual([]);
   });
 });
+
+describe('details in a table row', () => {
+  it('fills the cell that holds the marker and keeps the other columns', () => {
+    const row = '| REQ-003 | Complete Phase 1 in 12 weeks. [Source: sf_1, p.1, S 2.1] | [NEEDS CONFIRMATION] Confirm technical approach. |';
+    const out = resolveConfirmationInContent(row, 0, 'Phase 1 in 10 weeks | two sprints', 'cd_t');
+    expect(out).toBe('| REQ-003 | Complete Phase 1 in 12 weeks. [Source: sf_1, p.1, S 2.1] | Phase 1 in 10 weeks / two sprints [Team: cd_t] |');
+  });
+});
+
+describe('mapping by the tender’s own wording', () => {
+  it('uses the tender heading and clause, so form sections get their requirements', async () => {
+    const { computeRequirementSectionMappings } = await import('@/server/services/template-analyzer');
+    const sections = [
+      { section_key: 'technical_cover_letter', title: 'Letter of Submission', document_type: 'technical' as const },
+      { section_key: 'resource_manpower_plan', title: 'Form H: Staffing Plan', document_type: 'technical' as const },
+      { section_key: 'team_cvs', title: 'Form M: Resumes of Key Personnel', document_type: 'technical' as const },
+      { section_key: 'hse_plan', title: 'Forms L and L-1: Safety Program and Questionnaire', document_type: 'technical' as const },
+      { section_key: 'technical_architecture', title: 'Form O: Technical Data', document_type: 'technical' as const },
+    ];
+    const reqs = [
+      { id: 'a', text: 'The contractor shall provide a project manager with at least 10 years of experience.', category: 'General', location_section: 'Key Personnel', citation_quote: '' },
+      { id: 'b', text: 'Provide the number of workers per trade for each month.', category: 'General', location_section: '5.2 Manpower', citation_quote: '' },
+      { id: 'c', text: 'يجب تقديم خطة السلامة والصحة المهنية قبل بدء الأعمال', category: 'Compliance', location_section: 'السلامة', citation_quote: '' },
+      { id: 'd', text: 'Crane capacity shall be stated.', category: 'Technical', location_section: 'Technical Specifications', citation_quote: '' },
+    ];
+    const byId = new Map(computeRequirementSectionMappings(reqs, sections).map((m) => [m.requirementId, m.mappedSectionKey]));
+    expect(byId.get('a')).toBe('team_cvs');
+    expect(byId.get('b')).toBe('resource_manpower_plan');
+    expect(byId.get('c')).toBe('hse_plan');
+    expect(byId.get('d')).toBe('technical_architecture');
+    expect([...byId.values()]).not.toContain('technical_cover_letter');
+  });
+
+  it('gives the agents the section a requirement fits now, without saving anything', async () => {
+    const { effectiveSectionKeys } = await import('@/server/services/confirmation-details');
+    const map = effectiveSectionKeys(
+      [
+        { stable_code: 'REQ-001', text: 'Safety program', category: 'Compliance', mapped_section_key: 'removed_key', location_section: 'HSE' },
+        { stable_code: 'REQ-002', text: 'Anything', category: 'General', mapped_section_key: 'team_cvs' },
+      ],
+      [
+        { section_key: 'hse_plan', title: 'Safety Program' },
+        { section_key: 'team_cvs', title: 'Resumes' },
+      ]
+    );
+    expect(map.get('REQ-001')).toBe('hse_plan');
+    expect(map.get('REQ-002')).toBe('team_cvs');
+  });
+
+  it('writes the tender’s own clause in the traceability table and sends it to the model', async () => {
+    const ctx = await setupIsolatedTestEnv();
+    try {
+      const db = (await ensureDbReady()).forTenant(TENANT);
+      const run = await runScopedDraftSectionStage({ db, tenantId: TENANT, bidId: BID, sectionKey: 'delivery_methodology', documentType: 'technical', actorId: OWNER });
+      const v = await ctx.db.queryOne<{ content: string }>(`SELECT content FROM draft_versions WHERE id = ?`, [run.draftVersionId]);
+      expect(v!.content).toContain('2.1 The vendor SHALL complete Phase 1 Core Portal and Identity Integration within 12 weeks of contract kickoff.');
+    } finally {
+      await ctx.cleanup();
+    }
+    const prompt = buildTechnicalDraftPrompt({
+      bidTitle: 'B',
+      customerName: 'C',
+      sectionTitle: 'S',
+      language: 'en',
+      requirements: [{ code: 'REQ-1', framedText: 'summary', status: 'unreviewed', framedResponse: null, framedQuote: 'QUOTE', heading: '2.1 Scope' }],
+      evidence: [],
+      formPoints: [],
+    });
+    expect(prompt).toContain('under the tender heading "2.1 Scope"');
+    expect(prompt).toContain('Tender wording (verbatim; keep its terms):\nQUOTE');
+  });
+});

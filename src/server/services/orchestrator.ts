@@ -278,7 +278,7 @@ export async function runRequirementExtractionStage(params: {
     const clauseRef = extractClauseRef(item.citationQuote ?? item.text, item.locationSection);
     const reqId = randomId('req');
     const [mapping] = computeRequirementSectionMappings(
-      [{ id: reqId, text: item.text, category: item.category }],
+      [{ id: reqId, text: item.text, category: item.category, location_section: item.locationSection, citation_quote: item.citationQuote }],
       bidSections
     );
 
@@ -460,6 +460,7 @@ const DRAFT_SYSTEM_PROMPT = [
   '3. Cite every factual sentence or bullet: [asset-id] for approved evidence (exact ID, for example [ka_example]); the requirement code (for example REQ-001) when you answer a requirement; [Team: id] (exact ID, for example [Team: cd_example]) for a confirmed detail from the bid team; [Bid record] for a project fact.',
   '4. If something is needed but not supported by what is provided, write what is needed and end the sentence with [NEEDS CONFIRMATION]. Never present an unsupported statement as fact. Details the bid team entered but has not confirmed may be used, but each sentence that relies on them ends with [NEEDS CONFIRMATION].',
   '4a. Reason from this tender: tie each point to the requirement, evidence or project fact it answers. Where requirements are listed as related but not linked to this section, answer only those that belong to this section\'s topic.',
+  '4b. Use the tender\'s own terms: name the project, the parties, places, items, standards and defined words exactly as the tender wording does. Do not rename, translate loosely or generalise them.',
   '5. Never include prices, rates, discounts, taxes or payment terms. Those belong only in the separate commercial document.',
   '6. Do not claim compliance with, or certification against, any law, regulation or standard. If the tender asks for it, state that it requires authorised review and mark it [NEEDS CONFIRMATION].',
   '7. Output GitHub-flavoured Markdown for the section body only: no title line, no preamble, no closing remarks, no HTML.',
@@ -473,7 +474,15 @@ export function buildTechnicalDraftPrompt(input: {
   customerName: string;
   sectionTitle: string;
   language: 'ar' | 'en';
-  requirements: Array<{ code: string; framedText: string; status: string; framedResponse: string | null }>;
+  requirements: Array<{
+    code: string;
+    framedText: string;
+    status: string;
+    framedResponse: string | null;
+    /** The clause exactly as quoted from the tender, and the tender heading it sits under. */
+    framedQuote?: string | null;
+    heading?: string;
+  }>;
   /** 'mapped': linked to this section. 'related': matched by wording, linked elsewhere or nowhere yet. */
   requirementsScope?: 'mapped' | 'related';
   /** How many requirements the bid has in all, so the model knows when the list is empty for a reason. */
@@ -518,8 +527,9 @@ export function buildTechnicalDraftPrompt(input: {
     ...(input.requirements.length > 0
       ? input.requirements.map((r) =>
           [
-            `- ${r.code} (review status: ${r.status})`,
+            `- ${r.code} (review status: ${r.status})${r.heading ? ` under the tender heading "${r.heading}"` : ''}`,
             r.framedText,
+            r.framedQuote ? `  Tender wording (verbatim; keep its terms):\n${r.framedQuote}` : '',
             r.framedResponse ? `  Reviewer's agreed response:\n${r.framedResponse}` : '',
           ]
             .filter(Boolean)
@@ -776,6 +786,11 @@ export async function runScopedDraftSectionStage(params: {
         framedResponse: r.response_text
           ? scanAndFrameUntrustedText(r.response_text, `${r.stable_code}:response`).sanitizedText
           : null,
+        framedQuote:
+          r.citation_quote && r.citation_quote.trim() && r.citation_quote.trim() !== r.text.trim()
+            ? scanAndFrameUntrustedText(r.citation_quote, `${r.stable_code}:quote`).sanitizedText
+            : null,
+        heading: (r.location_section ?? '').replace(/["<>\n]/g, ' ').trim().slice(0, 120),
       }));
 
     const result = await callChatCompletion({
@@ -899,8 +914,11 @@ export async function runScopedDraftSectionStage(params: {
       chosenReqs.length > 0
         ? []
         : relatedRequirementsForSection(reqs, section, { includeCommercial: allowPricingInTechnical, limit: 8 });
+    // The requirement in the tender's own words (the quoted clause), so terms and descriptions match the
+    // tender; the extracted summary is used only when no quote was read.
+    const tenderWording = (r: (typeof reqs)[number]) => ((r.citation_quote ?? '').trim() || r.text).replace(/\s*\n\s*/g, ' ');
     const reqRow = (r: (typeof reqs)[number], fallback: string) =>
-      `| ${r.stable_code} | ${r.text.replace(/\|/g, '/')} [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}] | ${(r.response_text || fallback).replace(/\|/g, '/')} |`;
+      `| ${r.stable_code} | ${tenderWording(r).replace(/\|/g, '/')} [Source: ${r.source_file_id}, p.${r.location_page}, ${r.location_section}] | ${(r.response_text || fallback).replace(/\|/g, '/')} |`;
     const noReqLineEn =
       reqs.length === 0
         ? `- [NEEDS CONFIRMATION] No requirements have been read from the tender files of this bid yet. Process the tender documents, or enter the scope details for this section in the box below.`

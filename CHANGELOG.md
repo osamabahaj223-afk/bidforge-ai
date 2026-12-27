@@ -37,6 +37,13 @@
   "No technical requirements are currently mapped". The opening line uses the section's own title.
 - Requirements linked to a section that a format change removed are linked again to the current sections
   when sections change and before a section is drafted. Links to existing sections are kept.
+- Requirements are matched to sections by the tender's own wording: the heading each requirement sits
+  under in the tender and its quoted clause, against topic words for every section in English and Arabic
+  (for example staffing, key personnel, safety, technical data). Letter and appendix sections no longer
+  collect requirements by accident.
+- Drafts quote the requirement in the tender's own words in the traceability table, and the model gets the
+  verbatim clause and its tender heading with an instruction to keep the tender's terms. The agents use the
+  same matching for requirements whose section was replaced, without saving anything.
 - The bid page loads each step's screen when it is needed, and fetches the rest in the background. Opening a
   link to a step goes straight to that step, and changing step starts at the top of the new one.
 - On phones the bid header is about half as tall, the step list stays in reach while scrolling, and the

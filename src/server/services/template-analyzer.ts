@@ -1,3 +1,4 @@
+import { sectionTopics } from '@/lib/tender-intelligence/section-topics';
 import JSZip from 'jszip';
 import type { ProposalDocumentType, TemplateConfig, TemplateSectionDef } from '@/lib/types';
 import type { DatabaseAdapter } from '../db/adapter';
@@ -274,12 +275,40 @@ const STOP_WORDS = new Set([
  * Maps extracted tender requirements to the selected Technical and Commercial templates' sections.
  * Keeps technical requirements mapped to Technical Proposal and commercial requirements mapped to Commercial Proposal.
  */
+/** Sections that carry a letter or a wrapper, not answers: a requirement lands there only by its topic. */
+const NON_ANSWER_SECTIONS = new Set(['technical_cover_letter', 'offer_letter', 'appendices', 'pricing_appendices', 'bidding_instructions']);
+
+function mentions(haystack: string, phrase: string): boolean {
+  if (!haystack || !phrase) return false;
+  // Latin words match whole words ("plant" is not in "implantation"); Arabic has no word boundaries in
+  // JavaScript regexes, so Arabic phrases match anywhere, prefixes and the article included.
+  if (/^[a-z0-9 /&.-]+$/.test(phrase)) {
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
+    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`).test(haystack);
+  }
+  return haystack.includes(phrase);
+}
+
+export interface RequirementForMapping {
+  text: string;
+  category: string;
+  /** The tender heading the requirement sits under, as read from the file. */
+  location_section?: string | null;
+  /** The clause as quoted from the tender. */
+  citation_quote?: string | null;
+}
+
 /**
- * How well one requirement fits one section: 3 points for each category hint in the section's key or title,
- * 2 for each meaningful word of the requirement found there. 3 or more counts as a match.
+ * How well one requirement fits one section. Reads the requirement as the tender wrote it: its text, the
+ * tender heading it sits under and its quoted clause.
+ * - 3 points for each category hint in the section's key or title, and 2 for each meaningful word of the
+ *   requirement found there (the original rule);
+ * - 3 points for each of the section's topic words (SECTION_TOPICS) in the requirement's text or clause,
+ *   and 4 when the tender heading itself names the topic, since that is how the tender files it.
+ * 3 or more counts as a match.
  */
 export function scoreRequirementForSection(
-  req: { text: string; category: string },
+  req: RequirementForMapping,
   sec: { section_key: string; title: string }
 ): number {
   const reqTokens = req.text
@@ -289,13 +318,22 @@ export function scoreRequirementForSection(
   const catHints = CATEGORY_HINTS[req.category] ?? [];
   const secText = `${sec.section_key} ${sec.title}`.toLowerCase();
   let score = 0;
-  for (const h of catHints) {
-    if (secText.includes(h)) score += 3;
+  if (!NON_ANSWER_SECTIONS.has(sec.section_key)) {
+    for (const h of catHints) {
+      if (secText.includes(h)) score += 3;
+    }
+    for (const tok of reqTokens) {
+      if (secText.includes(tok)) score += 2;
+    }
   }
-  for (const tok of reqTokens) {
-    if (secText.includes(tok)) score += 2;
+  const body = `${req.text} ${req.citation_quote ?? ''}`.toLowerCase();
+  const heading = (req.location_section ?? '').toLowerCase();
+  let topicScore = 0;
+  for (const topic of sectionTopics(sec.section_key)) {
+    if (mentions(heading, topic)) topicScore += 4;
+    else if (mentions(body, topic)) topicScore += 3;
   }
-  return score;
+  return score + Math.min(topicScore, 12);
 }
 
 export const REQUIREMENT_MATCH_THRESHOLD = 3;
@@ -305,7 +343,7 @@ export const REQUIREMENT_MATCH_THRESHOLD = 3;
  * Keeps technical requirements mapped to Technical Proposal and commercial requirements mapped to Commercial Proposal.
  */
 export function computeRequirementSectionMappings(
-  requirements: Array<{ id: string; text: string; category: string }>,
+  requirements: Array<{ id: string } & RequirementForMapping>,
   sections: Array<{ section_key: string; title: string; document_type?: ProposalDocumentType }>
 ): RequirementSectionMapping[] {
   const mainSections = sections.filter((s) => !s.section_key.startsWith('appendix_'));

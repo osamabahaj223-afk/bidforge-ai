@@ -104,6 +104,14 @@ export function resolveConfirmationInContent(
       filled = true;
       return answer;
     });
+  } else if (trimmedReplacement && line.trimStart().startsWith('|')) {
+    // A table row keeps its columns: the details take the place of the cell that holds the marker.
+    const answer = trimmedReplacement.replace(MARKER_REGEX, '').replace(/\|/g, '/').trim();
+    const cells = line.split('|');
+    const at = cells.findIndex((c) => new RegExp(MARKER_REGEX.source, 'i').test(c));
+    if (at < 0) return content;
+    cells[at] = ` ${answer} `;
+    lines[lineIndex] = cells.join('|');
   } else if (trimmedReplacement) {
     const prefixMatch = line.match(/^(\s*[-*•]\s*)/);
     const prefix = prefixMatch ? prefixMatch[1]! : '';

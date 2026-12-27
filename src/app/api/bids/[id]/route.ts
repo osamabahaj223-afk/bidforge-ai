@@ -359,8 +359,8 @@ export async function PATCH(
       });
 
       const [reqs, secs] = await Promise.all([
-        tx.query<{ id: string; text: string; category: string }>(
-          `SELECT id, text, category FROM extracted_requirements WHERE bid_id = ? AND tenant_id = ?`,
+        tx.query<{ id: string; text: string; category: string; location_section: string | null; citation_quote: string | null }>(
+          `SELECT id, text, category, location_section, citation_quote FROM extracted_requirements WHERE bid_id = ? AND tenant_id = ?`,
           [bidId, auth.session.tenantId]
         ),
         tx.query<{ section_key: string; title: string; document_type: 'technical' | 'commercial' }>(

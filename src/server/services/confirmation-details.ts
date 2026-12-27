@@ -145,8 +145,8 @@ export async function remapOrphanedRequirements(
   bidId: string
 ): Promise<{ checked: number; relinked: number }> {
   const [reqs, sections] = await Promise.all([
-    db.query<{ id: string; text: string; category: string; mapped_section_key: string | null }>(
-      `SELECT id, text, category, mapped_section_key FROM extracted_requirements WHERE tenant_id = ? AND bid_id = ?`,
+    db.query<{ id: string; text: string; category: string; location_section: string | null; citation_quote: string | null; mapped_section_key: string | null }>(
+      `SELECT id, text, category, location_section, citation_quote, mapped_section_key FROM extracted_requirements WHERE tenant_id = ? AND bid_id = ?`,
       [tenantId, bidId]
     ),
     db.query<{ section_key: string; title: string; document_type: 'technical' | 'commercial' }>(
@@ -181,7 +181,9 @@ export async function remapOrphanedRequirements(
  * requirement is linked to the section, so the draft can show what the tender says about this topic and
  * say plainly that the link still needs a person.
  */
-export function relatedRequirementsForSection<R extends { text: string; category: string; mapped_section_key: string | null }>(
+export function relatedRequirementsForSection<
+  R extends { text: string; category: string; mapped_section_key: string | null; location_section?: string | null; citation_quote?: string | null },
+>(
   reqs: R[],
   section: { section_key: string; title: string },
   opts: { includeCommercial: boolean; limit?: number }
@@ -193,4 +195,29 @@ export function relatedRequirementsForSection<R extends { text: string; category
     .sort((a, b) => b.score - a.score)
     .slice(0, opts.limit ?? 8)
     .map((x) => x.r);
+}
+
+/**
+ * The section each requirement belongs to, without writing anything: its saved link when that section
+ * still exists, otherwise the best match among the current sections by the tender's own wording. For
+ * readers that may not change data, such as the agents, which only propose (D-013).
+ */
+export function effectiveSectionKeys<
+  R extends { id?: string; stable_code: string; text: string; category: string; mapped_section_key: string | null; location_section?: string | null; citation_quote?: string | null },
+>(reqs: R[], sections: Array<{ section_key: string; title: string; document_type?: 'technical' | 'commercial' }>): Map<string, string | null> {
+  const keys = new Set(sections.map((s) => s.section_key));
+  const out = new Map<string, string | null>();
+  const orphans: R[] = [];
+  for (const r of reqs) {
+    if (r.mapped_section_key && keys.has(r.mapped_section_key)) out.set(r.stable_code, r.mapped_section_key);
+    else orphans.push(r);
+  }
+  if (orphans.length > 0 && sections.length > 0) {
+    const mappings = computeRequirementSectionMappings(
+      orphans.map((r) => ({ ...r, id: r.stable_code })),
+      sections
+    );
+    for (const m of mappings) out.set(m.requirementId, m.mappedSectionKey);
+  }
+  return out;
 }

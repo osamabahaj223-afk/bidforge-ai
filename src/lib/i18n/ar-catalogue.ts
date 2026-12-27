@@ -585,7 +585,7 @@ export const AR_CATALOGUE: Record<string, string> = {
   "Font": "الخط",
   "For bid teams in Saudi Arabia and the Gulf": "لفرق العطاءات في المملكة العربية السعودية والخليج",
   "For example, 24 months": "مثلاً: ٢٤ شهراً",
-  "For example: the project manager’s name, certification and years on similar projects, with the CV reference.": "مثال: اسم مدير المشروع وشهادته وسنوات خبرته في مشاريع مماثلة، مع مرجع السيرة الذاتية.",
+  "For example: names, numbers, dates, or the document and page that prove it.": "مثال: أسماء أو أرقام أو تواريخ، أو المستند والصفحة التي تثبت ذلك.",
   "For the whole offer validity period": "طوال مدة سريان العرض",
   "For {0}. It is shown only this once.": "لـ {0}. تظهر هذه المرة فقط.",
   "Found": "موجود",
