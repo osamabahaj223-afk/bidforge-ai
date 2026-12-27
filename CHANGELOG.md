@@ -23,6 +23,8 @@
   clears the account's authenticator secret and recovery codes.
 
 ### Changed
+- Investor pitch deck: the team slide now names the founder, Osama Bahamam, Founder & CEO, with an
+  approved one-line background in place of the placeholder.
 - The bid page loads each step's screen when it is needed, and fetches the rest in the background. Opening a
   link to a step goes straight to that step, and changing step starts at the top of the new one.
 - On phones the bid header is about half as tall, the step list stays in reach while scrolling, and the
