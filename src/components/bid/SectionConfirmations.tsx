@@ -125,27 +125,58 @@ export function SectionConfirmations({
     }
   }
 
+  /** Asks for one statement's suggestion and puts it in the box, unsaved. Returns false when refused. */
+  async function fetchSuggestion(item: PendingConfirmation, key: string): Promise<boolean> {
+    const res = await fetch(`/api/bids/${ws.bidId}/sections/${sectionId}/confirmations/suggest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ statement: item.statement }),
+    });
+    if (!res.ok) {
+      toast.error(
+        res.status === 429
+          ? tr('Too many suggestions in a short time. Wait a minute, then try again.')
+          : tr('We couldn’t get a suggestion just now. You can still type the details yourself.')
+      );
+      return false;
+    }
+    const out = (await res.json()) as Suggestion;
+    setSuggestions((prev) => ({ ...prev, [key]: out }));
+    if (out.suggestion.trim()) {
+      // The suggestion never replaces what a person typed: it goes after it, for them to edit.
+      setDrafts((prev) => {
+        const current = (prev[key] ?? '').trim();
+        return { ...prev, [key]: current ? `${current}\n\n${out.suggestion}` : out.suggestion };
+      });
+    }
+    return true;
+  }
+
   async function suggest(item: PendingConfirmation, key: string) {
     setWorking(`suggest:${key}`);
     try {
-      const res = await fetch(`/api/bids/${ws.bidId}/sections/${sectionId}/confirmations/suggest`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ statement: item.statement }),
-      });
-      if (!res.ok) {
-        toast.error(tr('We couldn’t get a suggestion just now. You can still type the details yourself.'));
-        return;
+      await fetchSuggestion(item, key);
+    } catch {
+      toast.error(tr('We couldn’t get a suggestion just now. You can still type the details yourself.'));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  const emptyBoxes = keyed.filter(({ key }) => !(drafts[key] ?? '').trim());
+
+  /** "Suggest for all": only the boxes that are still empty, one statement at a time. Nothing is saved. */
+  async function suggestAllEmpty() {
+    if (emptyBoxes.length === 0) return;
+    const todo = emptyBoxes;
+    setWorking('suggest-all');
+    try {
+      for (const { item, key } of todo) {
+        const ok = await fetchSuggestion(item, key);
+        if (!ok) break;
       }
-      const out = (await res.json()) as Suggestion;
-      setSuggestions((prev) => ({ ...prev, [key]: out }));
-      if (out.suggestion.trim()) {
-        // The suggestion never replaces what a person typed: it goes after it, for them to edit.
-        setDrafts((prev) => {
-          const current = (prev[key] ?? '').trim();
-          return { ...prev, [key]: current ? `${current}\n\n${out.suggestion}` : out.suggestion };
-        });
-      }
+    } catch {
+      toast.error(tr('We couldn’t get a suggestion just now. You can still type the details yourself.'));
     } finally {
       setWorking(null);
     }
@@ -220,6 +251,20 @@ export function SectionConfirmations({
             {tr('Type the facts, names, figures or document reference that make each statement true. Details go into the section text, and the AI uses them when it drafts this section again.')}
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {items.length > 1 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy || emptyBoxes.length === 0}
+            loading={working === 'suggest-all'}
+            onClick={() => void suggestAllEmpty()}
+            icon={<WandSparkles className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />}
+            title={tr('Suggests details for every empty box in this section. Boxes you already filled are left as they are, and nothing is saved until you save or confirm.')}
+          >
+            {tr('Suggest for all empty boxes ({0})', emptyBoxes.length)}
+          </Button>
+        )}
         {items.length > 1 && (
           <Button
             size="sm"
@@ -233,6 +278,7 @@ export function SectionConfirmations({
             {tr('Confirm all with details ({0})', withDetails.length)}
           </Button>
         )}
+        </div>
       </div>
 
       <ol className="space-y-3">
@@ -250,6 +296,7 @@ export function SectionConfirmations({
                   {item.kind === 'required_evidence' ? tr('Required Evidence') : tr('Needs Confirmation')} · {tr('Line {0}', item.lineIndex + 1)}
                 </Badge>
                 {savedRow && !dirty && savedRow.details && <Badge tone="success">{tr('Details saved')}</Badge>}
+                {suggestions[key]?.suggestion.trim() && dirty && <Badge tone="brand">{tr('Suggested, not saved')}</Badge>}
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => onJump(item.lineIndex)} className="ms-auto">
                   {tr('Jump to line')}
                 </Button>

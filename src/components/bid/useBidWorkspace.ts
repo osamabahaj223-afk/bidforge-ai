@@ -456,6 +456,25 @@ export function useBidWorkspace({
       await refresh();
     });
 
+  /**
+   * Saves several requirement rows at once, for "Use all suggested text": one update per row, then one
+   * refresh. Each row goes through the same server checks as a single edit.
+   */
+  const updateRequirements = (items: Array<{ reqId: string; patch: { interpretation?: string; evidenceText?: string; responseText?: string } }>) =>
+    run('req-bulk', async () => {
+      let saved = 0;
+      for (const item of items) {
+        const { res } = await sendJson(`/api/bids/${bidId}/requirements/${item.reqId}`, 'PATCH', item.patch);
+        if (res.ok) saved += 1;
+      }
+      if (saved < items.length) {
+        toast.error(tr('{0} of {1} requirements were updated. Try the rest again.', saved, items.length));
+      } else {
+        toast.success(tr('{0, plural, one {# requirement} other {# requirements}} updated.', saved));
+      }
+      await refresh();
+    });
+
   const autoMapRequirements = () =>
     run('automap', async () => {
       const { res, out } = await sendJson(`/api/bids/${bidId}/requirements/map`, 'POST');
@@ -831,6 +850,7 @@ export function useBidWorkspace({
     selectTemplate,
     // requirements
     updateRequirement,
+    updateRequirements,
     autoMapRequirements,
     // drafting
     docSections,

@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Added
+- "Suggest with AI" on every requirement row suggests the interpretation, the evidence, the response note and
+  a compliance position with its reason, from the tender, the bid record and approved knowledge only. Each
+  suggestion sits under its field with Use, Edit first and Dismiss; nothing is saved until you use or edit it.
+  Evidence only ever names approved knowledge: where none proves the requirement, the row says what is
+  missing instead of naming a certificate. "Suggest for all" fills only the empty fields of the rows in the
+  current list, and "Use all suggested text" saves those in one go; compliance positions are chosen row by
+  row (D-036).
+- "Suggest for all empty boxes" in each section's confirmations, and "Suggest with AI" for the estimate's
+  Assumptions and Exclusions, which lists the conditions the tender states with their requirement codes.
 - Every "needs confirmation" statement in a proposal section has a clear details box. What you type is saved
   per section and statement, goes into the section text with a citation to the saved details, and is used
   when the section is drafted again (D-035, migration 0026). The box is readable in the night and light
@@ -33,6 +42,11 @@
   "Out-of-Office / Leave Delegate" override is removed, and the export check counts one signature per person.
 - An erasure request no longer erases an account that also belongs to another workspace. Erasure also
   clears the account's authenticator secret and recovery codes.
+
+### Fixed
+- A note merged across several Excel columns was read once per column, so requirements from that row repeated
+  it ("DISCLAIMER: … | DISCLAIMER: …"). Merged cells are now read once, and requirements extracted before the
+  fix show the text once without uploading the file again.
 
 ### Changed
 - "Other documents the tender booklet asks for" in the Saudi document checklist is optional. It no longer
