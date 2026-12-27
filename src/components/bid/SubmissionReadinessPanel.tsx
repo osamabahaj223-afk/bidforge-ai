@@ -241,7 +241,9 @@ function ItemRow({
           <div className="text-sm font-medium text-slate-900">{bi(item.titleEn, item.titleAr)}</div>
           <ArabicTitle>{item.titleAr}</ArabicTitle>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <Badge tone={item.applicability === 'mandatory' ? 'brand' : 'neutral'}>{tr(APPLICABILITY_LABELS[item.applicability])}</Badge>
+            <Badge tone={item.applicability === 'mandatory' ? 'brand' : 'neutral'}>
+              {item.optional ? tr('Optional') : tr(APPLICABILITY_LABELS[item.applicability])}
+            </Badge>
             <Badge tone={STATUS_TONES[item.state.status]} dot>
               {tr(STATUS_LABELS[item.state.status])}
             </Badge>

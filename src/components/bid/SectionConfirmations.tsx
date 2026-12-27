@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Save, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Save, TriangleAlert, WandSparkles } from 'lucide-react';
 import {
   CONFIRMATION_DETAILS_MAX,
   needsAnswer,
@@ -27,6 +27,13 @@ function readableStatement(statement: string): string {
     .map((c) => c.trim())
     .filter(Boolean)
     .join(' · ');
+}
+
+interface Suggestion {
+  suggestion: string;
+  missing: string[];
+  sources: Array<{ kind: string; label: string }>;
+  generator: 'model' | 'rules';
 }
 
 interface SavedRow {
@@ -58,6 +65,7 @@ export function SectionConfirmations({
   const [saved, setSaved] = useState<Record<string, SavedRow>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [working, setWorking] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<Record<string, Suggestion>>({});
 
   const keyed = useMemo(() => items.map((item) => ({ item, key: statementKey(item.statement) })), [items]);
 
@@ -82,6 +90,7 @@ export function SectionConfirmations({
   useEffect(() => {
     setSaved({});
     setDrafts({});
+    setSuggestions({});
     void load();
   }, [load]);
 
@@ -111,6 +120,32 @@ export function SectionConfirmations({
     try {
       const rows = await store([{ statement: item.statement, details, confirm: false }]);
       if (rows) toast.success(tr('Details saved. They are used when this section is drafted again.'));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function suggest(item: PendingConfirmation, key: string) {
+    setWorking(`suggest:${key}`);
+    try {
+      const res = await fetch(`/api/bids/${ws.bidId}/sections/${sectionId}/confirmations/suggest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ statement: item.statement }),
+      });
+      if (!res.ok) {
+        toast.error(tr('We couldn’t get a suggestion just now. You can still type the details yourself.'));
+        return;
+      }
+      const out = (await res.json()) as Suggestion;
+      setSuggestions((prev) => ({ ...prev, [key]: out }));
+      if (out.suggestion.trim()) {
+        // The suggestion never replaces what a person typed: it goes after it, for them to edit.
+        setDrafts((prev) => {
+          const current = (prev[key] ?? '').trim();
+          return { ...prev, [key]: current ? `${current}\n\n${out.suggestion}` : out.suggestion };
+        });
+      }
     } finally {
       setWorking(null);
     }
@@ -223,9 +258,22 @@ export function SectionConfirmations({
                 {readableStatement(item.statement)}
               </p>
               <div className="space-y-1">
-                <label htmlFor={fieldId} className="block text-xs font-semibold text-slate-800">
-                  {blank ? tr('Answer for this field (required)') : tr('Details for this statement')}
-                </label>
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <label htmlFor={fieldId} className="block text-xs font-semibold text-slate-800">
+                    {blank ? tr('Answer for this field (required)') : tr('Details for this statement')}
+                  </label>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    loading={working === `suggest:${key}`}
+                    onClick={() => void suggest(item, key)}
+                    icon={<WandSparkles className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />}
+                    title={tr('Writes a draft from the tender, its requirements and approved knowledge only. Check and edit it before you confirm.')}
+                  >
+                    {tr('Suggest with AI')}
+                  </Button>
+                </div>
                 <textarea
                   id={fieldId}
                   dir="auto"
@@ -237,6 +285,34 @@ export function SectionConfirmations({
                   value={value}
                   onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
                 />
+                {suggestions[key] && (
+                  <div role="status" className="rounded-md border border-line bg-slate-50 px-2.5 py-2 text-xs text-slate-700 space-y-1">
+                    <p>
+                      {suggestions[key]!.suggestion.trim()
+                        ? suggestions[key]!.generator === 'model'
+                          ? tr('AI suggestion added to the box. Check every word and edit it before you confirm.')
+                          : tr('Suggestion added from the tender and approved knowledge (no AI model is connected). Check and edit it before you confirm.')
+                        : tr('Nothing in the tender or approved knowledge supports this statement yet, so nothing was written.')}
+                    </p>
+                    {suggestions[key]!.sources.length > 0 && (
+                      <p dir="auto">
+                        {tr('Sources: {0}', suggestions[key]!.sources.map((x) => x.label).join(' · '))}
+                      </p>
+                    )}
+                    {suggestions[key]!.missing.length > 0 && (
+                      <div>
+                        <p className="font-semibold text-slate-800">{tr('Still needed from you')}</p>
+                        <ul className="list-disc ps-4">
+                          {suggestions[key]!.missing.map((m) => (
+                            <li key={m} dir="auto">
+                              {m}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <p id={helpId} className="flex flex-wrap justify-between gap-2 text-xs text-slate-600">
                   <span>
                     {blank

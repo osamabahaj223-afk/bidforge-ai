@@ -7,6 +7,12 @@
   per section and statement, goes into the section text with a citation to the saved details, and is used
   when the section is drafted again (D-035, migration 0026). The box is readable in the night and light
   themes and in Arabic.
+- "Suggest with AI" on each confirmation writes a draft for the details box from the tender, its requirements,
+  approved knowledge and the bid record only, and lists what is still needed from you. A model's sentences
+  without a source are dropped; with no model connected, the suggestion is assembled from the same sources.
+  Nothing is saved until you press Save details or Confirm.
+- The English/Arabic switch shows at the top of every screen, sign-in included, on phones too. Build with
+  `NEXT_PUBLIC_ENABLE_ARABIC=false` to hide it.
 
 ### Security
 - The commercial Word file no longer prints the margin and earlier totals in its revision history. Version
@@ -29,6 +35,9 @@
   clears the account's authenticator secret and recovery codes.
 
 ### Changed
+- "Other documents the tender booklet asks for" in the Saudi document checklist is optional. It no longer
+  shows as Required or blocks readiness, and marking it not applicable raises no warning. A tender pack that
+  mentions documents to submit still gets a gentle note until the item is ready or marked not applicable.
 - "Confirm all" now confirms only statements that have details. Statements with an empty box stay open
   until you add details or confirm them one by one.
 - Section drafts reason from the bid: the model gets the tender reference, deadline and duration, and the
