@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as modelsPost } from '@/app/api/ai/keys/models/route';
-import { AI_PROVIDER_PRESETS, detectProviderFromKey, suggestModel, type AiModelOption, type AiModelsAnswer } from '@/lib/ai/providers';
+import { AI_KEY_PROVIDERS, AI_PROVIDER_PRESETS, BUILT_IN_MODELS, MODEL_NAME_PATTERN, detectProviderFromKey, suggestModel, type AiModelOption, type AiModelsAnswer } from '@/lib/ai/providers';
 import { AR_CATALOGUE } from '@/lib/i18n/ar-catalogue';
 import { friendlyListFailure, parseModelList } from '@/server/services/ai-models';
+import { classifyNetworkError, networkFailureReason } from '@/server/services/ai-network';
+import { friendlyFailure } from '@/server/services/ai-credentials';
 import { createAiKey } from '@/server/services/ai-credentials';
 import type { DatabaseAdapter } from '@/server/db/adapter';
 import { buildAuthedRequest, setupIsolatedTestEnv } from './helpers/test-harness';
@@ -90,9 +92,38 @@ describe('Reading a provider’s model list', () => {
   });
 
   it('has Arabic for every list note', () => {
-    for (const reason of ['HTTP 401', 'HTTP 400', 'HTTP 429', 'HTTP 503', 'timed out', 'could not be reached', 'other']) {
+    const network = (['dns', 'certificate', 'refused', 'unknown'] as const).map((k) => networkFailureReason(k));
+    for (const reason of ['HTTP 401', 'HTTP 400', 'HTTP 429', 'HTTP 503', 'timed out', 'could not be reached', 'other', ...network]) {
       for (const provider of ['openai', 'gemini'] as const) expect(AR_CATALOGUE[friendlyListFailure(provider, reason)], reason).toBeTruthy();
+      expect(AR_CATALOGUE[friendlyFailure(`Model endpoint ${reason}`)], reason).toBeTruthy();
     }
+  });
+
+  it('offers a built-in list of current models for every provider, default first', () => {
+    for (const provider of AI_KEY_PROVIDERS) {
+      const list = BUILT_IN_MODELS[provider];
+      expect(list.length).toBeGreaterThanOrEqual(3);
+      expect(list[0]!.id).toBe(AI_PROVIDER_PRESETS[provider].defaultModel);
+      expect(new Set(list.map((m) => m.id)).size).toBe(list.length);
+      for (const m of list) expect(MODEL_NAME_PATTERN.test(m.id), m.id).toBe(true);
+    }
+    expect(BUILT_IN_MODELS.openai.some((m) => m.id === 'gpt-4.1-mini')).toBe(false);
+  });
+});
+
+describe('why a provider could not be reached', () => {
+  const fetchFailed = (code: string) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code }) });
+
+  it('tells a missing address, a certificate check and a blocked connection apart', () => {
+    expect(classifyNetworkError(fetchFailed('ENOTFOUND'))).toEqual({ kind: 'dns', code: 'ENOTFOUND' });
+    expect(classifyNetworkError(fetchFailed('SELF_SIGNED_CERT_IN_CHAIN')).kind).toBe('certificate');
+    expect(classifyNetworkError(fetchFailed('UNABLE_TO_GET_ISSUER_CERT_LOCALLY')).kind).toBe('certificate');
+    expect(classifyNetworkError(fetchFailed('ECONNREFUSED')).kind).toBe('refused');
+    expect(classifyNetworkError(fetchFailed('UND_ERR_CONNECT_TIMEOUT')).kind).toBe('refused');
+    expect(classifyNetworkError(Object.assign(new Error('aborted'), { name: 'AbortError' })).kind).toBe('timeout');
+    expect(classifyNetworkError(new TypeError('fetch failed')).kind).toBe('unknown');
+    expect(friendlyListFailure('gemini', networkFailureReason('certificate'))).toMatch(/certificate/);
+    expect(friendlyFailure(`Model endpoint ${networkFailureReason('dns')}`)).toMatch(/look up the provider/);
   });
 });
 
@@ -166,6 +197,15 @@ describe('POST /api/ai/keys/models', () => {
     const text = await res.text();
     expect(text).not.toContain('secret-detail');
     expect(JSON.parse(text)).toMatchObject({ ok: false, models: [], note: expect.stringMatching(/Google did not accept this key/) });
+  });
+
+  it('says what blocked the connection when the provider cannot be reached', async () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code: 'SELF_SIGNED_CERT_IN_CHAIN' }) });
+    }) as unknown as typeof fetch;
+    const answer = (await (await post({ apiKey: GEMINI_KEY })).json()) as AiModelsAnswer;
+    expect(answer).toMatchObject({ ok: false, provider: 'gemini', models: [], note: expect.stringMatching(/certificate check/) });
+    expect(AR_CATALOGUE[answer.note!]).toBeTruthy();
   });
 
   it('lists nothing when the server switches external AI off, and only admins may ask', async () => {

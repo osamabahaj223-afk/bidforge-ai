@@ -43,3 +43,18 @@ Good to know:
   demo password. They hold sample data only. Turn demo mode off when real people use BidForge.
 - This is for an office or home network. For access over the internet, use a real server with a proper
   domain name and certificate (deploy/README.md).
+
+If an AI key says "The provider could not be reached"
+------------------------------------------------------
+BidForge (inside Docker) talks to OpenAI, Anthropic or Google itself, not through your browser, so a
+website that opens fine in Chrome can still be blocked for BidForge. The AI keys page now says which
+of these it is, and "docker compose logs app" shows the error code as ai.provider_unreachable.
+- "could not look up the provider's address": this PC is offline, or Docker lost its connection after
+  sleep or a VPN change. Restart Docker Desktop, then START-BIDFORGE.
+- "blocked by a certificate check": an antivirus (for example its "HTTPS scanning" or "web shield")
+  or a company network is opening secure connections. Turn that scanning off for Docker Desktop, or
+  ask your IT team to allow generativelanguage.googleapis.com, api.openai.com and api.anthropic.com.
+- "refused or cut off": a firewall, VPN or company proxy is blocking it. If your network needs a
+  proxy, put BIDFORGE_HTTPS_PROXY=http://your-proxy:port in the .env file next to compose.yaml and run
+  START-BIDFORGE again.
+Until the key can reach its provider, the Model box offers a list of common models to pick from.

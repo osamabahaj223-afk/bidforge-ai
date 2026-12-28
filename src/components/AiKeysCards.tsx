@@ -9,6 +9,7 @@ import {
   AI_KEY_PROVIDERS,
   AI_PROVIDER_PRESETS,
   API_KEY_PATTERN,
+  BUILT_IN_MODELS,
   KEY_NAME_PATTERN,
   MAX_AI_KEYS,
   MODEL_NAME_PATTERN,
@@ -74,14 +75,32 @@ type ModelList =
   | { status: 'ready'; answer: AiModelsAnswer }
   | { status: 'failed'; answer: AiModelsAnswer | null };
 
+/** The server gives up on a provider after 15 seconds; the page waits a little longer, never forever. */
+const MODEL_LIST_WAIT_MS = 25_000;
+
+/** The value of the "type another model" choice in the model dropdown. Not a valid model name. */
+const TYPE_OWN_MODEL = '__type_own_model__';
+
 /** Asks the server which provider a key is for and which models it can use. The key never comes back. */
-async function loadModels(body: { apiKey: string; provider?: AiKeyProvider } | { keyId: string }): Promise<AiModelsAnswer | null> {
+async function loadModels(body: { apiKey: string; provider?: AiKeyProvider } | { keyId: string }, signal: AbortSignal): Promise<AiModelsAnswer | null> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  signal.addEventListener('abort', stop);
+  const timer = setTimeout(stop, MODEL_LIST_WAIT_MS);
   try {
-    const res = await fetch('/api/ai/keys/models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetch('/api/ai/keys/models', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
     const json = (await res.json().catch(() => null)) as AiModelsAnswer | null;
     return json && Array.isArray(json.models) ? json : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
   }
 }
 
@@ -108,6 +127,8 @@ function KeyForm({
   const [apiKey, setApiKey] = useState('');
   const [typingModel, setTypingModel] = useState(false);
   const [list, setList] = useState<ModelList>({ status: 'idle' });
+  /** Bumped by "Try again" to ask for the key's models once more. */
+  const [listAttempt, setListAttempt] = useState(0);
   /** Set when the form picked a model for the admin because the one shown is not in the key's list. */
   const [autoPicked, setAutoPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -139,11 +160,12 @@ function KeyForm({
       return;
     }
     let cancelled = false;
+    const aborter = new AbortController();
     setList({ status: 'loading' });
     const timer = setTimeout(
       () => {
         const body = useSavedKey && editing ? { keyId: editing.id } : { apiKey: trimmedKey, ...(sendProvider ? { provider } : {}) };
-        void loadModels(body).then((answer) => {
+        void loadModels(body, aborter.signal).then((answer) => {
           if (cancelled) return;
           setList(answer?.ok ? { status: 'ready', answer } : { status: 'failed', answer });
         });
@@ -152,14 +174,18 @@ function KeyForm({
     );
     return () => {
       cancelled = true;
+      aborter.abort();
       clearTimeout(timer);
     };
-  }, [keyLooksValid, useSavedKey, trimmedKey, provider, sendProvider, editing]);
+  }, [keyLooksValid, useSavedKey, trimmedKey, provider, sendProvider, editing, listAttempt]);
 
   const models = list.status === 'ready' ? list.answer.models : [];
   const suggested = list.status === 'ready' ? list.answer.suggested : null;
-  const modelListed = models.some((m) => m.id === model.trim());
-  const showList = models.length > 0 && !typingModel;
+  // Until the key's own list is in (or when it cannot be loaded), the dropdown offers the provider's
+  // common models, so there is always something to pick.
+  const usingBuiltIn = models.length === 0;
+  const options: readonly AiModelOption[] = usingBuiltIn ? BUILT_IN_MODELS[provider] : models;
+  const modelListed = options.some((m) => m.id === model.trim());
   // The saved key's own model is missing from its list: say so and offer the suggestion.
   const savedModelMissing = list.status === 'ready' && useSavedKey && list.answer.savedModelListed === false && model.trim() === editing?.model;
 
@@ -213,10 +239,11 @@ function KeyForm({
       : null;
 
   let modelHint: string;
-  if (list.status === 'loading') modelHint = tr('Loading the models this key can use…');
-  else if (showList) modelHint = autoPicked && autoPicked === model ? tr('Picked {0}, a model this key can use. You can choose another.', autoPicked) : tr('The models this key can use, newest first.');
-  else if (list.status === 'idle' && needsKey) modelHint = tr('Paste the key to see the models it can use.');
-  else modelHint = tr('Starts with a common model. Change it to any model your key can use.');
+  if (typingModel) modelHint = tr('Type the model name exactly as the provider writes it.');
+  else if (list.status === 'loading') modelHint = tr('Checking which models this key can use. You can already pick a common model.');
+  else if (!usingBuiltIn) modelHint = autoPicked && autoPicked === model ? tr('Picked {0}, a model this key can use. You can choose another.', autoPicked) : tr('The models this key can use, newest first.');
+  else if (list.status === 'idle' && needsKey) modelHint = tr('Common {0} models. Paste the key to see the models it can use.', AI_PROVIDER_PRESETS[provider].label);
+  else modelHint = tr('Common {0} models. After saving, Test connection checks that the key can use the one you pick.', AI_PROVIDER_PRESETS[provider].label);
 
   return (
     <form onSubmit={(e) => void save(e)} className="space-y-4 rounded-lg border border-line p-3 sm:p-4" autoComplete="off" noValidate>
@@ -269,23 +296,32 @@ function KeyForm({
           ))}
         </SelectField>
         <div className="space-y-1 sm:col-span-2">
-          {showList ? (
+          {!typingModel ? (
             <SelectField
               label={tr('Model')}
               value={model}
               dir="ltr"
               hint={modelHint}
               onChange={(e) => {
+                if (e.target.value === TYPE_OWN_MODEL) {
+                  setTypingModel(true);
+                  return;
+                }
                 setModel(e.target.value);
                 setAutoPicked(null);
               }}
             >
-              {!modelListed && model.trim() && <option value={model}>{tr('{0} (not in this key’s list)', model)}</option>}
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {modelOptionText(m, tr)}
-                </option>
-              ))}
+              {!modelListed && model.trim() && (
+                <option value={model}>{usingBuiltIn ? tr('{0} (your choice)', model) : tr('{0} (not in this key’s list)', model)}</option>
+              )}
+              <optgroup label={usingBuiltIn ? tr('Common {0} models', AI_PROVIDER_PRESETS[provider].label) : tr('Models this key can use')}>
+                {options.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {modelOptionText(m, tr)}
+                  </option>
+                ))}
+              </optgroup>
+              <option value={TYPE_OWN_MODEL}>{tr('Type another model name…')}</option>
             </SelectField>
           ) : (
             <TextField
@@ -301,16 +337,18 @@ function KeyForm({
               hint={modelHint}
             />
           )}
-          {models.length > 0 && (
-            <Button type="button" variant="link" size="sm" onClick={() => setTypingModel((t) => !t)}>
-              {typingModel ? tr('Pick from the key’s list') : tr('Type a model name instead')}
-            </Button>
-          )}
+          <Button type="button" variant="link" size="sm" onClick={() => setTypingModel((t) => !t)}>
+            {typingModel ? (usingBuiltIn ? tr('Pick from the list') : tr('Pick from the key’s list')) : tr('Type a model name instead')}
+          </Button>
         </div>
       </div>
       {list.status === 'failed' && (
         <Alert tone={list.answer?.detectedProvider === null && list.answer?.provider === null ? 'info' : 'warning'}>
-          {tr(list.answer?.note ?? 'The models could not be loaded. You can still type the model name.')}
+          <span className="block">{tr(list.answer?.note ?? 'The models could not be loaded. You can still type the model name.')}</span>
+          <span className="mt-1 block">{tr('The dropdown shows common {0} models meanwhile.', AI_PROVIDER_PRESETS[provider].label)}</span>
+          <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={() => setListAttempt((n) => n + 1)}>
+            {tr('Try again')}
+          </Button>
         </Alert>
       )}
       {savedModelMissing && (

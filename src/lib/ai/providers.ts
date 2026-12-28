@@ -32,7 +32,9 @@ export const AI_PROVIDER_PRESETS: Record<AiKeyProvider, AiProviderPreset> = {
     id: 'openai',
     label: 'OpenAI',
     endpoint: 'https://api.openai.com/v1/chat/completions',
-    defaultModel: 'gpt-4.1-mini',
+    // gpt-4.1-mini is marked deprecated on OpenAI's model page (read 28 Dec 2026); GPT-6.2 Sol is the
+    // model OpenAI lists as balancing intelligence and cost, and it serves Chat Completions.
+    defaultModel: 'gpt-6.2-sol',
     keyPage: 'platform.openai.com',
     modelsEndpoint: 'https://api.openai.com/v1/models',
   },
@@ -91,6 +93,37 @@ export const OLDER_ACCOUNTS_ONLY_MODELS: Record<AiKeyProvider, readonly string[]
   openai: [],
   anthropic: [],
   gemini: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+};
+
+/**
+ * Current chat models per provider, from each provider's own models page (read 28 Dec 2026). The
+ * form offers these when the key's own list cannot be loaded, so an admin can always pick from a
+ * dropdown. A key may not have every one of them: "Test connection" confirms the choice. Keep the
+ * preset default first.
+ */
+export const BUILT_IN_MODELS: Record<AiKeyProvider, readonly AiModelOption[]> = {
+  openai: [
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', olderAccountsOnly: false },
+    { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', olderAccountsOnly: false },
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', olderAccountsOnly: false },
+    { id: 'gpt-6-luna', label: 'GPT-6 Luna', olderAccountsOnly: false },
+    { id: 'gpt-5.4-mini', label: 'GPT-5.4 mini', olderAccountsOnly: false },
+  ],
+  anthropic: [
+    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', olderAccountsOnly: false },
+    { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', olderAccountsOnly: false },
+    { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', olderAccountsOnly: false },
+    { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', olderAccountsOnly: false },
+    { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', olderAccountsOnly: false },
+  ],
+  gemini: [
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', olderAccountsOnly: false },
+    { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', olderAccountsOnly: false },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', olderAccountsOnly: false },
+    { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', olderAccountsOnly: false },
+    { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro (preview)', olderAccountsOnly: false },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', olderAccountsOnly: true },
+  ],
 };
 
 /** Models tried first when suggesting one, best first. The preset default always comes first. */

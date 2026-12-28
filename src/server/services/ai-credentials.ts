@@ -3,6 +3,7 @@ import { getConfig } from '../config';
 import { randomId } from '../security/crypto';
 import { openTenantSecret, sealTenantSecret } from '../security/secret-box';
 import { recordAuditEvent } from './audit';
+import { friendlyNetworkNote } from './ai-network';
 import { callChatCompletion, resolveWorkspaceKeyTarget, type WorkspaceProviderKey } from './llm';
 import {
   AGENT_CHOICE_MAIN,
@@ -451,7 +452,5 @@ export function friendlyFailure(reason: string): string {
   if (/HTTP 400/.test(reason)) return 'The provider did not accept the request. Check the model name.';
   if (/HTTP 429/.test(reason)) return 'The provider says the key is over its rate or spending limit.';
   if (/HTTP 5\d\d/.test(reason)) return 'The provider had a server error. Try again later.';
-  if (/timed out/.test(reason)) return 'The provider did not answer in time. Try again.';
-  if (/could not be reached/.test(reason)) return 'The provider could not be reached from this server.';
-  return 'The provider did not answer as expected. Check the model name and try again.';
+  return friendlyNetworkNote(reason) ?? 'The provider did not answer as expected. Check the model name and try again.';
 }
