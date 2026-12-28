@@ -85,7 +85,7 @@ function DeadlineSeal({ deadline, closed }: { deadline: string; closed: boolean 
           ? tr('Submission closes today')
           : tr('{0, plural, one {day} other {days}} to submit', days);
   return (
-    <div className={cx('deadline-seal shrink-0 w-full sm:w-56 px-4 py-2.5 sm:py-3 max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3', tone)} role="group" aria-label={tr('Submission deadline')}>
+    <div className={cx('deadline-seal shrink-0 w-full sm:w-60 bg-surface/60 px-4 py-2.5 sm:py-3 max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3', tone)} role="group" aria-label={tr('Submission deadline')}>
       <div className="min-w-0">
       <p className="text-xs font-medium text-slate-600">{tr('Submission deadline')}</p>
       <p className="mt-1 flex items-baseline gap-2">
@@ -107,16 +107,18 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
   const { bid } = ws;
   const closed = bid.status === 'exported' || bid.status === 'archived';
   return (
-    <header className="space-y-3 sm:space-y-5">
+    <header className="space-y-3">
       <Link
-        href="/dashboard"
+        href="/tenders"
         className="inline-flex min-h-8 items-center gap-1 text-[13px] font-medium text-slate-600 hover:text-brand-700 rounded"
       >
         <ChevronLeft className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
-        {t.nav.dashboard}
+        {t.nav.tenders}
       </Link>
 
-      <div className="flex flex-col gap-3 sm:gap-5 sm:flex-row sm:items-start sm:justify-between">
+      <div className="edge-lit surface-grad relative overflow-hidden rounded-card border border-line bg-surface shadow-card">
+        <span aria-hidden="true" className="pointer-events-none absolute -top-24 -end-24 w-72 h-72 rounded-full bg-brand-300/15 blur-3xl" />
+      <div className="relative flex flex-col gap-4 sm:gap-6 sm:flex-row sm:items-start sm:justify-between p-4 sm:p-6">
         <div className="min-w-0 max-w-3xl space-y-2 sm:space-y-3">
           <p dir="auto" className="text-sm font-medium text-slate-700">
             {bid.customer_name}
@@ -127,17 +129,17 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
             </h1>
             <StatusPill status={bid.status} />
           </div>
-          <dl className="flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
-            <div>
-              <dt className="text-xs text-slate-500">{tr('Reference')}</dt>
+          <dl className="flex flex-wrap gap-2 text-[13px]">
+            <div className="rounded-lg border border-line bg-surface-sunken px-2.5 py-1.5">
+              <dt className="text-[11px] text-slate-500">{tr('Reference')}</dt>
               <dd className="font-mono text-xs text-slate-900 mt-0.5">{bid.opportunity_code}</dd>
             </div>
-            <div>
-              <dt className="text-xs text-slate-500">{tr('Language')}</dt>
+            <div className="rounded-lg border border-line bg-surface-sunken px-2.5 py-1.5">
+              <dt className="text-[11px] text-slate-500">{tr('Language')}</dt>
               <dd className="text-slate-900">{tr(LANGUAGE_LABEL[bid.response_language] ?? bid.response_language)}</dd>
             </div>
-            <div>
-              <dt className="text-xs text-slate-500">{tr('Currency')}</dt>
+            <div className="rounded-lg border border-line bg-surface-sunken px-2.5 py-1.5">
+              <dt className="text-[11px] text-slate-500">{tr('Currency')}</dt>
               <dd className="text-slate-900">{bid.currency}</dd>
             </div>
           </dl>
@@ -145,7 +147,7 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
         <DeadlineSeal deadline={bid.deadline} closed={closed} />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:flex sm:flex-wrap items-stretch gap-2">
+      <div className="relative grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:flex sm:flex-wrap items-stretch gap-2 border-t border-line bg-surface-sunken/50 px-4 sm:px-6 py-3">
         <GateChip ws={ws} docType="technical" />
         <GateChip ws={ws} docType="commercial" />
         <Button
@@ -157,6 +159,7 @@ export function WorkspaceHeader({ ws }: { ws: BidWorkspace }) {
         >
           <span className="max-sm:sr-only">{tr('Preview')}</span>
         </Button>
+      </div>
       </div>
     </header>
   );
@@ -334,7 +337,7 @@ export function WorkflowSidebar({ ws }: { ws: BidWorkspace }) {
   const steps = ws.workflow.steps;
   const byKey = new Map(steps.map((s, i) => [s.key, { s, i }]));
   return (
-    <nav aria-label={tr('Bid sections')} className="rounded-card border border-line bg-surface p-2 shadow-card">
+    <nav aria-label={tr('Bid sections')} className="rounded-card border border-line bg-surface surface-grad p-2 shadow-card">
       {PHASES.map((phase) => (
         <div key={phase.key} className="py-1.5">
           <p className="px-2.5 pb-1.5 pt-1 text-xs font-medium text-slate-500">{t.phases[phase.key]}</p>

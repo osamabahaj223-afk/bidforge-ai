@@ -10,6 +10,7 @@ import { Card } from './ui/Card';
 import { TextField } from './ui/FormField';
 import { apiErrorText, readJson } from './ui/cx';
 import { useI18n } from '@/lib/i18n';
+import { PageHeader } from './ui/PageHeader';
 
 export function AccountSecurityClient({ session }: { session: SessionContext }) {
   const { tr } = useI18n();
@@ -120,13 +121,17 @@ export function AccountSecurityClient({ session }: { session: SessionContext }) 
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      <div>
-        <p className="eyebrow">{tr('Account')}</p>
-        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">{tr('Account security')}</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {tr('Manage your password and multi-factor authentication (')}{session.email}).
-        </p>
-      </div>
+      <PageHeader
+        icon={<ShieldCheck className="w-6 h-6" aria-hidden="true" />}
+        eyebrow={tr('Account')}
+        title={tr('Account security')}
+        description={
+          <>
+            {tr('Manage your password and multi-factor authentication (')}
+            {session.email}).
+          </>
+        }
+      />
 
       {session.mustChangePassword && (
         <Alert tone="warning">

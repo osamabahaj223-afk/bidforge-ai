@@ -29,6 +29,7 @@ import { Card } from './ui/Card';
 import { Dialog } from './ui/Dialog';
 import { EmptyState } from './ui/EmptyState';
 import { SelectField, TextAreaField, TextField } from './ui/FormField';
+import { PageHeader } from './ui/PageHeader';
 import { Segmented } from './ui/Tabs';
 
 const CURRENCIES = ['SAR', 'AED', 'QAR', 'KWD', 'OMR', 'BHD', 'USD', 'EUR', 'GBP'];
@@ -364,79 +365,258 @@ export function DashboardClient({
     .slice(0, 3);
   const recentTenders = upcomingTenders.length > 0 ? upcomingTenders : bids.slice(0, 3);
 
-  return (
-    <div className="space-y-6">
-      {/* Page heading: the workspace name, the page title and the main action. */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p dir="auto" className="eyebrow">
-            {session.tenantName}
-          </p>
-          <h1 className="mt-1 text-3xl sm:text-4xl font-semibold text-slate-950">
-            {mode === 'tenders' ? t.nav.tenders : t.dashboard.title}
-          </h1>
-          {mode === 'dashboard' && <p className="mt-2 text-sm text-slate-600 max-w-[65ch]">{tr('Where each tender stands, and what to open next.')}</p>}
-        </div>
-        {canCreate && (
-          <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
-            {t.dashboard.newTender}
-          </Button>
-        )}
-      </div>
+  const firstName = session.name.replace(/\s*\(.*?\)\s*/g, ' ').trim().split(/\s+/)[0] ?? '';
+  const kpiCards: Array<{ key: string; label: string; value: string; note: string; icon: typeof Folder; tone: 'brand' | 'warn' | 'good' | 'danger' }> = [
+    {
+      key: 'active',
+      label: t.dashboard.activeTenders,
+      value: formatCount(openTenders, lang),
+      note: tr('{0, plural, one {# tender in total} other {# tenders in total}}', totalTenders),
+      icon: Folder,
+      tone: 'brand',
+    },
+    {
+      key: 'due',
+      label: tr('Due in the next 14 days'),
+      value: formatCount(kpis ? kpis.upcomingDeadlines14d : stats.dueSoon, lang),
+      note: kpis && kpis.overdueDeadlines > 0 ? tr('{0} past the deadline', kpis.overdueDeadlines) : tr('Nothing past the deadline'),
+      icon: CalendarClock,
+      tone: (kpis?.overdueDeadlines ?? 0) > 0 ? 'danger' : 'warn',
+    },
+    {
+      key: 'review',
+      label: tr('Mandatory requirements to review'),
+      value: formatCount(stats.unreviewed, lang),
+      note: stats.unreviewed > 0 ? tr('Each needs a compliance position') : tr('All reviewed'),
+      icon: ClipboardCheck,
+      tone: stats.unreviewed > 0 ? 'warn' : 'good',
+    },
+    {
+      key: 'completion',
+      label: t.dashboard.avgCompletion,
+      value: `${formatCount(kpis?.avgCompletionPct ?? 0, lang)}%`,
+      note: tr('of sections drafted'),
+      icon: Sparkles,
+      tone: 'good',
+    },
+  ];
+  const KPI_TONE = {
+    brand: 'bg-brand-50 text-brand-700 ring-brand-200',
+    warn: 'bg-amber-50 text-amber-700 ring-amber-200',
+    good: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+    danger: 'bg-red-50 text-red-700 ring-red-200',
+  } as const;
 
-      {/* The tenders nearest their deadline, each with its deadline written out. */}
-      {mode === 'dashboard' && recentTenders.length > 0 && (
-        <section aria-labelledby="dash-tenders" className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="dash-tenders" className="text-base font-semibold text-slate-900">
-              {upcomingTenders.length > 0 ? tr('Next deadlines') : tr('Recent tenders')}
-            </h2>
-            <button type="button" onClick={() => setShowTendersList(true)} className="text-[13px] font-medium text-brand-700 hover:text-brand-900 rounded">
-              {tr('All tenders ({0})', totalTenders)}
-            </button>
-          </div>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {recentTenders.map((b) => {
-              const days = daysUntil(b.deadline);
-              const done = DONE_STATUSES.has(b.status);
-              const tone = done ? 'border-line' : days !== null && days < 0 ? 'border-red-300' : days !== null && days <= 7 ? 'border-amber-300' : 'border-line';
+  return (
+    <div className="space-y-8">
+      {/* Page heading: the workspace name, the page title and the main action. */}
+      <PageHeader
+        eyebrow={session.tenantName}
+        title={mode === 'tenders' ? t.nav.tenders : t.dashboard.title}
+        description={
+          mode === 'dashboard'
+            ? `${firstName ? `${tr('Welcome back, {0}.', firstName)} ` : ''}${tr('Where each tender stands, and what to open next.')}`
+            : tr('Every tender in this workspace, with its progress and deadline.')
+        }
+        actions={
+          canCreate ? (
+            <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
+              {t.dashboard.newTender}
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {/* Four figures that say where the work stands. */}
+      {mode === 'dashboard' && (
+        <section aria-label={tr('Workspace figures')}>
+          <dl className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+            {kpiCards.map((k) => {
+              const Icon = k.icon;
               return (
-                <li key={b.id}>
-                  <Link
-                    href={`/bids/${b.id}`}
-                    className={cx('group flex h-full gap-4 rounded-card border bg-surface p-4 shadow-card transition-colors hover:border-brand-400', tone)}
-                  >
-                    <div
-                      className={cx(
-                        'deadline-seal shrink-0 w-16 h-16 flex flex-col items-center justify-center text-center',
-                        done ? 'text-slate-500' : days !== null && days < 0 ? 'text-red-600' : days !== null && days <= 7 ? 'text-amber-600' : 'text-brand-600'
-                      )}
-                    >
-                      <span className="text-xl font-semibold leading-none nums">
-                        {done || days === null ? '—' : formatCount(Math.abs(days), lang)}
-                      </span>
-                      <span className="mt-1 text-[10px] font-medium leading-tight text-slate-600">
-                        {done ? tr('closed') : days === null ? '' : days < 0 ? tr('days late') : days === 0 ? tr('today') : tr('days left')}
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p dir="auto" className="text-xs text-slate-500 truncate">
-                        {b.customer_name}
-                      </p>
-                      <p dir="auto" className="mt-0.5 text-sm font-semibold text-slate-900 line-clamp-2 group-hover:text-brand-800">
-                        {b.title}
-                      </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <StatusPill status={b.status} />
-                        <span className="text-xs text-slate-500 nums">{formatDate(b.deadline, lang)}</span>
-                      </div>
-                    </div>
-                  </Link>
-                </li>
+                <div key={k.key} className="edge-lit surface-grad relative rounded-card border border-line bg-surface p-4 sm:p-5 shadow-card">
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-[13px] leading-snug text-slate-600">{k.label}</dt>
+                    <span className={cx('shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-xl ring-1 ring-inset', KPI_TONE[k.tone])}>
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                  </div>
+                  <dd className="mt-3 text-[1.875rem] sm:text-[2.125rem] leading-none font-semibold tracking-tight text-slate-950 nums">{k.value}</dd>
+                  <dd className="mt-2 text-xs text-slate-500">{k.note}</dd>
+                </div>
               );
             })}
-          </ul>
+          </dl>
         </section>
+      )}
+
+      {mode === 'dashboard' && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] items-start">
+          {/* The tenders nearest their deadline, each with its deadline written out. */}
+          <section aria-labelledby="dash-tenders" className="space-y-3 min-w-0">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="dash-tenders" className="text-base font-semibold text-slate-900">
+                {upcomingTenders.length > 0 ? tr('Next deadlines') : tr('Recent tenders')}
+              </h2>
+              {totalTenders > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowTendersList(true)}
+                  className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-700 hover:text-brand-900 rounded"
+                >
+                  {tr('All tenders ({0})', totalTenders)}
+                  <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {recentTenders.length === 0 ? (
+              <EmptyState
+                icon={<FolderPlus className="w-5 h-5" aria-hidden="true" />}
+                title={tr('No bids yet')}
+                description={
+                  canCreate
+                    ? tr('Create a bid, upload the tender pack, and BidForge will extract the requirements and prepare a sourced first draft.')
+                    : tr('Bids appear here once a bid owner or administrator creates one for this workspace.')
+                }
+                action={
+                  canCreate ? (
+                    <Button variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
+                      {tr('Create your first bid')}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <ul className="rounded-card border border-line bg-surface shadow-card divide-y divide-line overflow-hidden">
+                {recentTenders.map((b) => {
+                  const days = daysUntil(b.deadline);
+                  const done = DONE_STATUSES.has(b.status);
+                  const late = !done && days !== null && days < 0;
+                  const soon = !done && days !== null && days >= 0 && days <= 7;
+                  const reqs = Number(b.req_count || 0);
+                  const unreviewed = Number(b.unreviewed_mandatory_count || 0);
+                  return (
+                    <li key={b.id}>
+                      <Link href={`/bids/${b.id}`} className="group flex items-center gap-4 p-4 sm:px-5 transition-colors hover:bg-slate-50">
+                        <div
+                          className={cx(
+                            'deadline-seal shrink-0 w-[3.75rem] h-[3.75rem] flex flex-col items-center justify-center text-center',
+                            done ? 'text-slate-500' : late ? 'text-red-600' : soon ? 'text-amber-600' : 'text-brand-600'
+                          )}
+                        >
+                          <span className="text-xl font-semibold leading-none nums">
+                            {done || days === null ? '—' : formatCount(Math.abs(days), lang)}
+                          </span>
+                          <span className="mt-1 text-[10px] font-medium leading-tight text-slate-600">
+                            {done ? tr('closed') : days === null ? '' : days < 0 ? tr('days late') : days === 0 ? tr('today') : tr('days left')}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p dir="auto" className="text-xs text-slate-500 truncate">
+                            {b.customer_name}
+                          </p>
+                          <p dir="auto" className="mt-0.5 text-[15px] font-semibold text-slate-900 line-clamp-2 group-hover:text-brand-800">
+                            {b.title}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                            <StatusPill status={b.status} />
+                            <span className="text-xs text-slate-500 nums">{formatDate(b.deadline, lang)}</span>
+                            {reqs > 0 && (
+                              <span className={cx('text-xs nums', unreviewed > 0 ? 'text-amber-800 font-medium' : 'text-emerald-700')}>
+                                {unreviewed > 0 ? `${formatCount(unreviewed, lang)} ${tr('mandatory to review')}` : tr('Mandatory reviewed')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <ArrowRight
+                          className="hidden sm:block shrink-0 w-4 h-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {/* AI Tender Assistant */}
+          <section aria-labelledby="dash-assistant" className="space-y-3 min-w-0">
+            <h2 id="dash-assistant" className="text-base font-semibold text-slate-900">
+              {t.dashboard.assistantTitle}
+            </h2>
+            <div className="edge-lit surface-grad relative overflow-hidden rounded-card border border-line bg-surface p-5 space-y-4 shadow-card">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-16 -end-16 w-48 h-48 rounded-full bg-brand-300/20 blur-3xl"
+              />
+              <div className="relative flex items-start gap-3">
+                <span className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl accent-fill shadow-glow">
+                  <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+                </span>
+                <p className="text-[13px] text-slate-600 pt-0.5">{t.dashboard.assistantSub}</p>
+              </div>
+              {bids.length > 0 && (
+                <select
+                  value={selectedTenderId}
+                  onChange={(e) => setSelectedTenderId(e.target.value)}
+                  aria-label={tr('Select tender for AI assistant')}
+                  className="relative h-10 rounded-control border border-line-strong bg-slate-50 px-3 text-[13px] text-slate-900 w-full min-w-0 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
+                >
+                  {bids.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.opportunity_code} — {b.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <form onSubmit={handleAssistantAsk} className="relative space-y-2">
+                <textarea
+                  aria-label={t.dashboard.assistantTitle}
+                  value={assistantPrompt}
+                  onChange={(e) => setAssistantPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  rows={3}
+                  placeholder={t.dashboard.assistantPlaceholder}
+                  className="block w-full resize-none rounded-control border border-line-strong bg-slate-50 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-[border-color,box-shadow] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
+                />
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[11px] text-slate-500">{tr('Answers cite the tender files they come from.')}</p>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={assistantBusy}
+                    disabled={!assistantPrompt.trim() || bids.length === 0}
+                    icon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
+                  >
+                    {t.dashboard.assistantAsk}
+                  </Button>
+                </div>
+              </form>
+
+              {assistantAnswer && (
+                <div className="relative rounded-xl border border-line bg-slate-50 p-4 text-sm text-slate-800 space-y-2 whitespace-pre-wrap animate-fade-in">
+                  <p>{assistantAnswer}</p>
+                  {assistantCitations.length > 0 && (
+                    <div className="pt-2 border-t border-line flex flex-wrap gap-1.5">
+                      {assistantCitations.map((c, idx) => (
+                        <span key={idx} className="rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-mono text-[11px] text-brand-800">
+                          {c}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
       )}
 
       {/* Workspace modules. Each tile names what its figure counts. */}
@@ -445,7 +625,7 @@ export function DashboardClient({
           <h2 id="dash-modules" className="text-base font-semibold text-slate-900">
             {tr('Workspace')}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
             {launcherTiles.map((tile) => {
               const Icon = tile.icon;
               return (
@@ -453,91 +633,30 @@ export function DashboardClient({
                   key={tile.key}
                   type="button"
                   onClick={tile.onClick}
-                  className="group flex flex-col gap-4 rounded-card border border-line bg-surface p-5 text-start shadow-card transition-colors hover:border-brand-400"
+                  className="edge-lit group flex items-start gap-4 rounded-card border border-line bg-surface p-4 sm:p-5 text-start shadow-card transition-[border-color,transform,box-shadow] hover:border-brand-400 hover:-translate-y-0.5 hover:shadow-raised"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                  <span className="shrink-0 inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 text-slate-600 ring-1 ring-inset ring-line transition-colors group-hover:bg-brand-50 group-hover:text-brand-700 group-hover:ring-brand-200">
+                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
                       <h3 className="text-[15px] font-semibold text-slate-900">{tile.title}</h3>
-                      <p className="text-xs text-slate-500 mt-0.5">{tile.subtitle}</p>
-                    </div>
-                    <Icon className="w-5 h-5 shrink-0 text-slate-400 group-hover:text-brand-600 transition-colors" aria-hidden="true" />
-                  </div>
-                  <p className="mt-auto flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-2xl font-semibold text-slate-950 nums">{tile.value}</span>
-                    <span className="text-xs text-slate-600">{tile.note}</span>
-                  </p>
+                      <ArrowRight
+                        className="w-4 h-4 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover:opacity-100 group-hover:text-brand-700 rtl:-scale-x-100"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="block text-xs text-slate-500 mt-0.5">{tile.subtitle}</span>
+                    <span className="mt-3 flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-xl font-semibold text-slate-950 nums">{tile.value}</span>
+                      <span className="text-xs text-slate-600">{tile.note}</span>
+                    </span>
+                  </span>
                 </button>
               );
             })}
           </div>
         </section>
-      )}
-
-      {/* Anchored AI Tender Assistant Card */}
-      {mode === 'dashboard' && (
-        <div className="relative rounded-card border border-line bg-surface p-5 sm:p-6 space-y-4 shadow-card">
-          <div className="relative flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-brand-100 text-brand-700 ring-1 ring-inset ring-brand-300">
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">{t.dashboard.assistantTitle}</h2>
-                <p className="text-xs text-slate-500">{t.dashboard.assistantSub}</p>
-              </div>
-            </div>
-            {bids.length > 0 && (
-              <select
-                value={selectedTenderId}
-                onChange={(e) => setSelectedTenderId(e.target.value)}
-                aria-label={tr('Select tender for AI assistant')}
-                className="h-8 rounded-lg border border-line-strong bg-slate-50 px-2.5 text-xs text-slate-900 w-full min-w-0 sm:w-auto sm:max-w-xs focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
-              >
-                {bids.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.opportunity_code} — {b.title}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <form onSubmit={handleAssistantAsk} className="relative flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[240px]">
-              <Sparkles className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-700" aria-hidden="true" />
-              <input
-                type="text"
-                aria-label={t.dashboard.assistantTitle}
-                value={assistantPrompt}
-                onChange={(e) => setAssistantPrompt(e.target.value)}
-                placeholder={t.dashboard.assistantPlaceholder}
-                className="w-full h-11 rounded-control border border-line-strong bg-slate-50 ps-9 pe-3 text-sm text-slate-900 placeholder:text-slate-400 transition-[border-color,box-shadow] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={assistantBusy || !assistantPrompt.trim() || bids.length === 0}
-              className="inline-flex items-center gap-1.5 h-11 px-5 rounded-control accent-fill text-sm font-semibold shadow-card transition-[filter,box-shadow] hover:brightness-110 hover:shadow-glow disabled:opacity-50 disabled:hover:shadow-card disabled:hover:brightness-100"
-            >
-              <span>{assistantBusy ? '…' : t.dashboard.assistantAsk}</span>
-            </button>
-          </form>
-
-          {assistantAnswer && (
-            <div className="relative rounded-xl border border-line bg-slate-50 p-4 text-sm text-slate-800 space-y-2 whitespace-pre-wrap animate-fade-in">
-              <p>{assistantAnswer}</p>
-              {assistantCitations.length > 0 && (
-                <div className="pt-2 border-t border-line flex flex-wrap gap-1.5">
-                  {assistantCitations.map((c, idx) => (
-                    <span key={idx} className="rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-mono text-[11px] text-brand-800">
-                      {c}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
       )}
 
       {/* Tenders & Opportunities Table (shown on /tenders or when My Tenders is clicked) */}

@@ -6,6 +6,7 @@ import { Alert } from './ui/Alert';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card, CardHeader } from './ui/Card';
+import { PageHeader } from './ui/PageHeader';
 import { controlClass } from './ui/FormField';
 import { useI18n } from '@/lib/i18n';
 
@@ -31,7 +32,7 @@ interface IndustryPack {
 }
 
 export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
-  const { tr } = useI18n();
+  const { tr, t } = useI18n();
   const [standards, setStandards] = useState<StandardRow[]>([]);
   const [packs, setPacks] = useState<IndustryPack[]>([]);
   const [disclaimer, setDisclaimer] = useState('');
@@ -95,6 +96,12 @@ export function ComplianceStandardsClient({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        icon={<Scale className="w-6 h-6" aria-hidden="true" />}
+        eyebrow={tr('Library')}
+        title={t.nav.compliance}
+        description={tr('Which Saudi and international standards apply to this workspace, with the evidence for each. Nothing here is a certification.')}
+      />
       {disclaimer && <Alert tone="warning">{disclaimer}</Alert>}
 
       <Card>

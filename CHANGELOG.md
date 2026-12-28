@@ -3,6 +3,19 @@
 ## [Unreleased]
 
 ### Changed
+- New look and layout across the whole app (D-038). The main menu is now always in view: a side menu on
+  large screens (Work, Library, Workspace) that folds down to icons and remembers your choice, and on
+  phones a tab bar along the bottom (Dashboard, Tenders, AI agents, Knowledge, More) with a drawer for the
+  rest. Compliance & Standards is in the menu for the first time. The top bar shows where you are and
+  keeps the theme, language and account controls. The dashboard opens with four figures (active tenders,
+  due in 14 days, mandatory requirements to review, average completion), the next deadlines as one list
+  beside the AI Tender Assistant, then the workspace tiles. Every page has the same title block; Suppliers
+  and Compliance get a page title. The bid page folds the side menu to icons to leave room for its own
+  step rail, and its header sits in one card with the deadline seal and the approval chips. Tabs, switches,
+  badges, cards and empty states share one softer style, in the night and light themes and in Arabic.
+  Nothing was removed: every screen, step, field and panel that was there before is still there.
+
+### Changed
 - External AI is allowed on the server by default: a saved OpenAI, Anthropic or Gemini key now works
   with no `.env` edit, and "Test connection" tries it. `AI_ALLOW_EXTERNAL_INFERENCE=false` still switches
   every outside AI call off. Each workspace still needs its admin to allow external AI, and tender text
