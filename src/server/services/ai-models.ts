@@ -1,5 +1,6 @@
 import { getConfig } from '../config';
 import { validateOutboundEndpoint } from '../security/ssrf';
+import { classifyNetworkError, friendlyNetworkNote, logNetworkFailure, networkFailureReason } from './ai-network';
 import {
   AI_PROVIDER_PRESETS,
   MODEL_NAME_PATTERN,
@@ -19,6 +20,11 @@ import {
  */
 
 const MAX_LIST_BYTES = 2 * 1024 * 1024;
+/**
+ * A list answers in a second or two. AI_TIMEOUT_MS (60 s by default) is sized for writing a whole
+ * section, far too long to keep a form saying "Loading", so the list gives up sooner.
+ */
+export const MODEL_LIST_TIMEOUT_MS = 15_000;
 /** More than any provider lists today; a longer answer is cut, not refused. */
 export const MAX_MODELS = 200;
 
@@ -94,9 +100,7 @@ export function friendlyListFailure(provider: AiKeyProvider, reason: string): st
   }
   if (/HTTP 429/.test(reason)) return 'The provider says the key is over its rate or spending limit.';
   if (/HTTP 5\d\d/.test(reason)) return 'The provider had a server error. Try again later.';
-  if (/timed out/.test(reason)) return 'The provider did not answer in time. Try again.';
-  if (/could not be reached/.test(reason)) return 'The provider could not be reached from this server.';
-  return 'The provider did not send a list of models. Type the model name instead.';
+  return friendlyNetworkNote(reason) ?? 'The provider did not send a list of models. Pick one from the common models or type its name.';
 }
 
 /**
@@ -111,7 +115,7 @@ export async function listModelsForKey(provider: AiKeyProvider, apiKey: string):
   if (!egress.ok) return { ok: false, note: 'The provider could not be reached from this server.' };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), getConfig().aiTimeoutMs);
+  const timer = setTimeout(() => controller.abort(), Math.min(getConfig().aiTimeoutMs, MODEL_LIST_TIMEOUT_MS));
   let reason: string;
   try {
     const res = await fetch(egress.url.toString(), {
@@ -141,7 +145,9 @@ export async function listModelsForKey(provider: AiKeyProvider, apiKey: string):
       reason = `HTTP ${res.status}`;
     }
   } catch (err) {
-    reason = err instanceof Error && err.name === 'AbortError' ? 'timed out' : 'could not be reached';
+    const failure = classifyNetworkError(err);
+    logNetworkFailure('model list', provider, failure);
+    reason = networkFailureReason(failure.kind);
   } finally {
     clearTimeout(timer);
   }

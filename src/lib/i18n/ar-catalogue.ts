@@ -1898,6 +1898,20 @@ export const AR_CATALOGUE: Record<string, string> = {
   "“{0}” was already processed. No requirements were added.": "سبقت معالجة «{0}». لم تُضف متطلبات.",
   "“{0}” was rejected. Check the file type and size.": "رُفض «{0}». تحقق من نوع الملف وحجمه.",
   "“{0}” was uploaded but could not be read.": "رُفع «{0}» لكن تعذّرت قراءته.",
+  "Type the model name exactly as the provider writes it.": "اكتب اسم النموذج كما يكتبه المزوّد تمامًا.",
+  "Checking which models this key can use. You can already pick a common model.": "جارٍ التحقق من النماذج التي يتيحها هذا المفتاح. يمكنك الآن اختيار نموذج شائع.",
+  "Common {0} models. Paste the key to see the models it can use.": "نماذج {0} الشائعة. الصق المفتاح لترى النماذج التي يتيحها.",
+  "Common {0} models. After saving, Test connection checks that the key can use the one you pick.": "نماذج {0} الشائعة. بعد الحفظ، يتحقق «اختبار الاتصال» من أن المفتاح يتيح النموذج الذي تختاره.",
+  "{0} (your choice)": "{0} (اختيارك)",
+  "Common {0} models": "نماذج {0} الشائعة",
+  "Models this key can use": "النماذج التي يتيحها هذا المفتاح",
+  "Type another model name…": "كتابة اسم نموذج آخر…",
+  "Pick from the list": "الاختيار من القائمة",
+  "The dropdown shows common {0} models meanwhile.": "تعرض القائمة المنسدلة نماذج {0} الشائعة في هذه الأثناء.",
+  "The provider did not send a list of models. Pick one from the common models or type its name.": "لم يرسل المزوّد قائمة بالنماذج. اختر أحد النماذج الشائعة أو اكتب اسمه.",
+  "This server could not look up the provider’s address. Check that the computer running BidForge is online; if BidForge runs in Docker, restart Docker Desktop.": "تعذّر على هذا الخادم العثور على عنوان المزوّد. تأكد من اتصال الجهاز الذي يشغّل BidForge بالإنترنت، وإذا كان BidForge يعمل في Docker فأعد تشغيل Docker Desktop.",
+  "The secure connection to the provider was blocked by a certificate check. An antivirus or company network that inspects HTTPS usually causes this; allow BidForge in it or ask your IT team.": "حُظر الاتصال الآمن بالمزوّد بسبب فحص الشهادة. يحدث هذا عادةً بسبب برنامج مكافحة فيروسات أو شبكة شركة تفحص اتصالات HTTPS؛ اسمح لـ BidForge فيه أو اسأل فريق تقنية المعلومات.",
+  "The connection to the provider was refused or cut off. A firewall, VPN or company proxy may be blocking this server.": "رُفض الاتصال بالمزوّد أو انقطع. قد يكون جدار حماية أو شبكة VPN أو خادم وكيل للشركة يحجب هذا الخادم.",
 };
 
 /**

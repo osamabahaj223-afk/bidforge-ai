@@ -1,6 +1,7 @@
 import net from 'node:net';
 import { getConfig } from '../config';
 import { validateOutboundEndpoint } from '../security/ssrf';
+import { classifyNetworkError, logNetworkFailure, networkFailureReason } from './ai-network';
 import { AI_PROVIDER_PRESETS, type AiKeyProvider } from '@/lib/ai/providers';
 
 /**
@@ -232,8 +233,11 @@ export async function callChatCompletion(params: {
     }
     return { ok: true, text, model: target.model };
   } catch (err) {
-    const aborted = err instanceof Error && err.name === 'AbortError';
-    return { ok: false, reason: aborted ? 'Model request timed out' : 'Model endpoint could not be reached' };
+    const failure = classifyNetworkError(err);
+    if (failure.kind === 'timeout') return { ok: false, reason: 'Model request timed out' };
+    logNetworkFailure('model call', String(target.provider), failure);
+    // "(dns)", "(certificate)", "(refused)" or "(unknown)", so the admin is told what to check.
+    return { ok: false, reason: `Model endpoint ${networkFailureReason(failure.kind)}` };
   } finally {
     clearTimeout(timer);
   }
