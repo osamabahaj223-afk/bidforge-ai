@@ -100,7 +100,9 @@ describe('Prices and margins stay with the roles that may see them, and never re
     await patchBoq(req('usr_owner_a', `${BASE}/boq`, { action: 'add_item', description: 'Firewall', revisedQuantity: '2', unitRate: '45123' }, 'PATCH'), ctxOf);
 
     const detail = await (await getBidDetail(req(userId, BASE), ctxOf)).json();
-    const body = JSON.stringify({ ...detail, sections: [] });
+    // Timestamps are masked first: a time like 05:12:43.690Z contains "3.69", a margin figure, and made
+    // this check fail whenever the clock hit those milliseconds. No price is ever written as a time.
+    const body = JSON.stringify({ ...detail, sections: [] }).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, '<time>');
     for (const figure of [computed.totalPrice, computed.grossMarginPct, '3011.00', '2900.00', '987654.32', '31.77']) {
       expect(body, figure).not.toContain(figure);
     }
