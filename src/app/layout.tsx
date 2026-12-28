@@ -7,6 +7,7 @@ import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/600.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
 import { LANGUAGE_COOKIE, resolveLanguage } from '@/lib/i18n/language';
+import { NAV_COOKIE, resolveNavMode } from '@/lib/nav';
 import { makeTr } from '@/lib/i18n/translate';
 import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration';
 import './globals.css';
@@ -47,8 +48,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // The last chosen language is kept in a cookie too, so Arabic pages arrive right to left.
   const lang = process.env.NEXT_PUBLIC_ENABLE_ARABIC !== 'false' ? resolveLanguage(jar.get(LANGUAGE_COOKIE)?.value) : 'en';
   const tr = makeTr(lang);
+  // Whether the side rail is folded down to icons, also from a cookie, so it never jumps on load.
+  const nav = resolveNavMode(jar.get(NAV_COOKIE)?.value);
   return (
-    <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-scroll-behavior="smooth" data-theme={theme}>
+    <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-scroll-behavior="smooth" data-theme={theme} data-nav={nav}>
       <body className="min-h-dvh antialiased">
         <a href="#main-content" className="skip-link">
           {tr('Skip to main content')}

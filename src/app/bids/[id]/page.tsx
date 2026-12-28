@@ -158,7 +158,7 @@ export default async function BidPage({ params }: { params: Promise<{ id: string
   });
 
   return (
-    <AppShell session={session}>
+    <AppShell session={session} compactNav>
       <BidWorkspaceClient
         session={session}
         bidId={bidId}

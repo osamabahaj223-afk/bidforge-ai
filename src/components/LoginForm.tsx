@@ -173,6 +173,8 @@ export function LoginForm({
         data-theme="dark"
         className="relative hidden lg:flex flex-col justify-between bg-canvas text-slate-900 px-12 xl:px-16 py-12 overflow-hidden border-e border-line"
       >
+        {/* Soft light behind the statement. Decorative. */}
+        <span aria-hidden="true" className="pointer-events-none absolute -top-40 -start-40 w-[36rem] h-[36rem] rounded-full bg-brand-400/10 blur-3xl" />
         {/* Watermark: the brand's eight-point star, drawn large and faint at the panel's corner. */}
         <svg
           aria-hidden="true"
@@ -226,8 +228,8 @@ export function LoginForm({
       </section>
 
       {/* Sign-in */}
-      <section className="flex flex-col justify-center px-5 sm:px-10 py-10 lg:py-12">
-        <div className="w-full max-w-md mx-auto">
+      <section className="app-ambient flex flex-col justify-center px-5 sm:px-10 py-10 lg:py-12">
+        <div className="w-full max-w-md mx-auto sm:rounded-card sm:border sm:border-line sm:bg-surface sm:surface-grad sm:shadow-raised sm:p-8">
           <div className="flex items-center gap-2.5 lg:hidden mb-8">
             <BrandMark className="w-8 h-8" />
             <span className="font-display text-lg font-semibold tracking-tight text-slate-900">

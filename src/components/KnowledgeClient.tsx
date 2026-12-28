@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Archive, BookOpenCheck, CheckCircle2, Clock, Plus, Search, TriangleAlert } from 'lucide-react';
+import { Archive, BookOpen, BookOpenCheck, CheckCircle2, Clock, Plus, Search, TriangleAlert } from 'lucide-react';
 import type { SessionContext } from '@/lib/types';
 import { Alert } from './ui/Alert';
 import { Badge, StatusPill } from './ui/Badge';
@@ -14,6 +14,7 @@ import { Segmented } from './ui/Tabs';
 import { useToast } from './ui/Toast';
 import { apiErrorText, formatDate, readJson } from './ui/cx';
 import { useI18n } from '@/lib/i18n';
+import { PageHeader } from './ui/PageHeader';
 
 interface KnowledgeAssetRow {
   id: string;
@@ -321,20 +322,19 @@ export function KnowledgeClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="eyebrow">{tr('Library')}</p>
-          <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">{tr('Knowledge library')}</h1>
-          <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">
-            {tr('Reusable evidence for proposals: capabilities, delivery methods, past work, standard answers. Drafting only uses assets that are approved and not expired.')}
-          </p>
-        </div>
-        {canWrite && (
-          <Button variant="primary" onClick={openNew} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
-            {tr('Add evidence')}
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        icon={<BookOpen className="w-6 h-6" aria-hidden="true" />}
+        eyebrow={tr('Library')}
+        title={tr('Knowledge library')}
+        description={tr('Reusable evidence for proposals: capabilities, delivery methods, past work, standard answers. Drafting only uses assets that are approved and not expired.')}
+        actions={
+          canWrite ? (
+            <Button variant="primary" onClick={openNew} icon={<Plus className="w-4 h-4" aria-hidden="true" />}>
+              {tr('Add evidence')}
+            </Button>
+          ) : undefined
+        }
+      />
 
       {counts.pending > 0 && canApprove && (
         <Alert

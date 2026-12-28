@@ -5,6 +5,7 @@ import { Building2, Plus } from 'lucide-react';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card, CardHeader } from './ui/Card';
+import { PageHeader } from './ui/PageHeader';
 import { controlClass } from './ui/FormField';
 import { useI18n } from '@/lib/i18n';
 
@@ -20,7 +21,7 @@ interface Supplier {
 }
 
 export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
-  const { tr } = useI18n();
+  const { tr, t } = useI18n();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [name, setName] = useState('');
   const [category, setCategory] = useState('IT & Networking');
@@ -60,6 +61,12 @@ export function SuppliersClient({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        icon={<Building2 className="w-6 h-6" aria-hidden="true" />}
+        eyebrow={tr('Library')}
+        title={t.nav.suppliers}
+        description={tr('Suppliers and subcontractors you price with, kept for this workspace only.')}
+      />
       <Card>
         <CardHeader
           icon={<Building2 className="w-4 h-4" aria-hidden="true" />}

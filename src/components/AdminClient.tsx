@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Building2, ClipboardList, FileStack, ScrollText, Server, SlidersHorizontal, Users } from 'lucide-react';
+import { Building2, ClipboardList, FileStack, ScrollText, Server, Settings2, SlidersHorizontal, Users } from 'lucide-react';
 import type { SessionContext } from '@/lib/types';
 import { AuditPanel } from './admin/AuditPanel';
 import { SystemHealthPanel } from './admin/SystemHealthPanel';
@@ -32,6 +32,7 @@ export type {
   RetentionPolicyRow,
   TemplateRow,
 } from './admin/types';
+import { PageHeader } from './ui/PageHeader';
 
 type AdminTab = 'branding' | 'templates' | 'users' | 'settings' | 'privacy' | 'health' | 'audit';
 
@@ -115,17 +116,16 @@ export function AdminClient({
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="eyebrow">{tr('Administration')}</p>
-        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-sheen">
-          {isAdmin ? tr('Administration') : tr('Audit trail')}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600 max-w-[70ch]">
-          {isAdmin
+      <PageHeader
+        icon={<Settings2 className="w-6 h-6" aria-hidden="true" />}
+        eyebrow={tr('Administration')}
+        title={isAdmin ? tr('Administration') : tr('Audit trail')}
+        description={
+          isAdmin
             ? tr('Company branding, proposal templates, users, workspace controls, the privacy register and the audit trail.')
-            : tr('A read-only record of activity in this workspace.')}
-        </p>
-      </div>
+            : tr('A read-only record of activity in this workspace.')
+        }
+      />
 
       {tabs.length > 1 && <Tabs idBase={ID_BASE} label={tr('Administration sections')} items={tabs} value={tab} onChange={setTab} />}
 

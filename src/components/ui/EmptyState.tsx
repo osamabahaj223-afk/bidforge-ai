@@ -19,13 +19,13 @@ export function EmptyState({
   return (
     <div
       className={cx(
-        'flex flex-col items-center text-center rounded-lg border border-dashed border-line-strong bg-slate-50/60',
+        'flex flex-col items-center text-center rounded-card border border-dashed border-line-strong bg-surface-sunken/60',
         compact ? 'px-4 py-6' : 'px-6 py-10',
         className
       )}
     >
       {icon && (
-        <span className="mb-3 inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-line text-slate-500 shadow-card">
+        <span className="mb-3 inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-brand-50 ring-1 ring-inset ring-brand-200 text-brand-700 shadow-card">
           {icon}
         </span>
       )}

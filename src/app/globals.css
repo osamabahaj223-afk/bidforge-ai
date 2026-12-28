@@ -68,8 +68,10 @@
   /* Decorative glow (never carries meaning on its own). */
   --color-glow: #c9a04b;
 
-  --radius-control: 0.5rem;
-  --radius-card: 0.875rem;
+  --color-surface-sunken: #eceee9;
+
+  --radius-control: 0.625rem;
+  --radius-card: 1rem;
 
   --shadow-card: 0 1px 2px rgb(21 35 61 / 0.05);
   --shadow-raised: 0 10px 24px -12px rgb(21 35 61 / 0.22), 0 2px 4px rgb(21 35 61 / 0.05);
@@ -123,6 +125,7 @@
   --color-surface-raised: #142035;
   --color-line: #1d2a40;
   --color-line-strong: #33445f;
+  --color-surface-sunken: #0c1422;
 
   --color-slate-50: #111b2c;
   --color-slate-100: #162234;
@@ -217,6 +220,7 @@
   --color-surface-raised: #ffffff;
   --color-line: #dfe5ee;
   --color-line-strong: #c6cfdc;
+  --color-surface-sunken: #f1f4f8;
   --color-slate-50: #f8fafc;
   --color-slate-100: #f1f5f9;
   --color-slate-200: #e2e8f0;
@@ -448,6 +452,65 @@
   /* Numeric data aligns in columns. */
   .nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * App shell (2026-12-28 revamp). A side rail on large screens that folds down to icons, a top
+   * bar, and a bottom tab bar on phones. The rail width is one custom property so the content
+   * column follows it. The rail is folded when <html data-nav="collapsed"> (a cookie the server
+   * reads, so there is no flash), or when a page asks for the compact rail (the bid workspace).
+   */
+  .app-shell {
+    --sidebar-w: 16.5rem;
+  }
+  html[data-nav="collapsed"] .app-shell:not([data-collapsed="false"]),
+  .app-shell[data-collapsed="true"] {
+    --sidebar-w: 4.75rem;
+  }
+  html[data-nav="collapsed"] .app-shell:not([data-collapsed="false"]) .nav-label,
+  .app-shell[data-collapsed="true"] .nav-label {
+    /* !important: utilities such as flex sit in a later layer and would otherwise win. */
+    display: none !important;
+  }
+  html[data-nav="collapsed"] .app-shell:not([data-collapsed="false"]) .nav-center,
+  .app-shell[data-collapsed="true"] .nav-center {
+    justify-content: center !important;
+    padding-inline: 0 !important;
+  }
+  .app-sidebar {
+    width: var(--sidebar-w);
+    transition: width 200ms ease-out;
+  }
+
+  /* Soft light from the top corner of the page, under everything. Decorative. */
+  .app-ambient {
+    background-image:
+      radial-gradient(60rem 28rem at 100% -10%, color-mix(in oklab, var(--color-glow) 9%, transparent), transparent 70%),
+      radial-gradient(40rem 24rem at 0% 0%, color-mix(in oklab, var(--color-brand-300) 7%, transparent), transparent 70%);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+  [dir="rtl"] .app-ambient {
+    background-image:
+      radial-gradient(60rem 28rem at 0% -10%, color-mix(in oklab, var(--color-glow) 9%, transparent), transparent 70%),
+      radial-gradient(40rem 24rem at 100% 0%, color-mix(in oklab, var(--color-brand-300) 7%, transparent), transparent 70%);
+  }
+
+  /* Frosted bars (top bar, phone tab bar). */
+  .glass {
+    background-color: color-mix(in oklab, var(--color-canvas) 78%, transparent);
+    backdrop-filter: blur(18px) saturate(1.5);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  }
+
+  /* Card surface with a faint top highlight, for the larger panels and figures. */
+  .surface-grad {
+    background-image: linear-gradient(180deg, color-mix(in oklab, var(--color-slate-100) 55%, var(--color-surface)), var(--color-surface) 55%);
+  }
+
+  /* Keep clear of the phone's home indicator. */
+  .tabbar-safe {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   /*

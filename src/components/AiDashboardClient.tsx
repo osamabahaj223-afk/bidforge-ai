@@ -24,6 +24,7 @@ import { cx } from './ui/cx';
 import { AgentActivityBox } from './bid/AgentActivityBox';
 import { AgentModelLine, modelTextFromInfo, modelTextFromRun } from './bid/AgentModelLine';
 import { AssignmentCard, KeysCard, type AiKeysState } from './AiKeysCards';
+import { PageHeader } from './ui/PageHeader';
 
 export interface AiDashboardBid {
   id: string;
@@ -263,17 +264,18 @@ export function AiDashboardClient({
   const proposed = run?.agents.filter((a) => a.status === 'proposed').length ?? 0;
 
   return (
-    <div className="max-w-[90rem] mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-      <header className="space-y-1">
-        <p className="eyebrow">{tr('AI agents')}</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          {tr('AI dashboard')}
-          <ArabicTitle>لوحة الذكاء الاصطناعي</ArabicTitle>
-        </h1>
-        <p className="text-sm text-slate-600 max-w-[75ch]">
-          {tr('Save your AI keys, choose which key and model each agent uses, run the three agents together on a bid, and follow every step they take in the activity box below.')}
-        </p>
-      </header>
+    <div className="space-y-6">
+      <PageHeader
+        icon={<Bot className="w-6 h-6" aria-hidden="true" />}
+        eyebrow={tr('AI agents')}
+        title={
+          <>
+            {tr('AI dashboard')}
+            <ArabicTitle>لوحة الذكاء الاصطناعي</ArabicTitle>
+          </>
+        }
+        description={tr('Save your AI keys, choose which key and model each agent uses, run the three agents together on a bid, and follow every step they take in the activity box below.')}
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         <KeysCard isAdmin={isAdmin} state={keysState} onChange={(s) => void refreshModels(s)} />
