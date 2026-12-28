@@ -9,6 +9,7 @@
  */
 
 import { AR_PLATFORM } from './ar-catalogue-platform';
+import { AR_BILLING, AR_BILLING_PATTERNS } from './ar-catalogue-billing';
 
 export const ARABIC_REVIEW_STATUS: 'machine' | 'reviewed' = 'machine';
 
@@ -2083,4 +2084,12 @@ export const AR_PATTERNS: Record<string, string> = {
 // Platform build-out entries live in their own file; existing entries here win on a clash.
 for (const [key, value] of Object.entries(AR_PLATFORM)) {
   if (!(key in AR_CATALOGUE)) AR_CATALOGUE[key] = value;
+}
+
+// Subscription and billing entries live in their own file; existing entries here win on a clash.
+for (const [key, value] of Object.entries(AR_BILLING)) {
+  if (!(key in AR_CATALOGUE)) AR_CATALOGUE[key] = value;
+}
+for (const [key, value] of Object.entries(AR_BILLING_PATTERNS)) {
+  if (!(key in AR_PATTERNS)) AR_PATTERNS[key] = value;
 }

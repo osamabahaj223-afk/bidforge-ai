@@ -3,6 +3,7 @@ import { requireApiAuth } from '@/server/auth/session';
 import { canSeePrices } from '@/server/auth/price-visibility';
 import { tenantDb } from '@/server/db';
 import { loadLatestRun, startRun } from '@/server/services/bid-agent';
+import { enforceFeature, enforceLimit } from '@/server/services/subscription-gate';
 
 async function findBid(db: Awaited<ReturnType<typeof tenantDb>>, tenantId: string, bidId: string) {
   return db.queryOne<{ id: string; title: string; deadline: string; created_at: string | null }>(
@@ -31,6 +32,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const db = await tenantDb(auth.session.tenantId);
   const bid = await findBid(db, auth.session.tenantId, bidId);
   if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
+  const planRefusal =
+    (await enforceFeature(db, auth.session.tenantId, 'bid_agent')) ?? (await enforceLimit(db, auth.session.tenantId, 'aiRunsPerMonth'));
+  if (planRefusal) return planRefusal;
   const run = await startRun(
     { db, tenantId: auth.session.tenantId, userId: auth.session.userId, canSeePrices: canSeePrices(auth.session.role) },
     bid

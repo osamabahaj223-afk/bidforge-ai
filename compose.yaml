@@ -80,6 +80,8 @@ services:
       FILE_TOKEN_SECRET: local-only-file-token-secret-not-for-production-01
       STORAGE_ROOT: /data/storage
       ENABLE_DEMO_MODE: ${ENABLE_DEMO_MODE:-true}
+      # Your own admin email in .env gives you the "All companies" subscription view (docs/billing.md).
+      PLATFORM_OWNER_EMAILS: ${PLATFORM_OWNER_EMAILS:-}
       AI_PROVIDER: ${AI_PROVIDER:-demo_deterministic}
       AI_ALLOW_EXTERNAL_INFERENCE: ${AI_ALLOW_EXTERNAL_INFERENCE:-true}
       AI_ENDPOINT_URL: ${AI_ENDPOINT_URL:-}

@@ -26,6 +26,8 @@ Write each open item on its own line starting with `- [ ]` (the session-start ho
 - [ ] Q-021 Which Gulf countries are in scope for MVP, and who reviews the rules marked "requires authorized review" (Qatar bid bond rate, Oman bond rate, Kuwait Law 94/2026)? | blocks: selling outside Saudi Arabia | raised: 2026-12-14
 - [ ] Q-022 Kuwait Law 94/2026 (local products 30%, local subcontracting 30%) is known only from a law firm summary. When the official text is available, should the Kuwait rules switch to it? | blocks: Kuwait tenders after 2026-12-27 | raised: 2026-12-14
 - [ ] Q-023 Should the bid agent later draft proposal sections itself (each draft still reviewed), or stay a reviewer and planner as built? AGENTS.md 3.1 allows only bounded, schema-checked stages | blocks: V1 planning | raised: 2026-12-14
+- [ ] Q-026 What are the real AI run and storage limits per plan, and are the deck's prices confirmed with design partners? (`src/lib/subscriptions/plans.ts` marks the example values) | blocks: selling subscriptions | raised: 2026-12-28
+- [ ] Q-027 Which payment provider, payment methods and ZATCA e-invoicing route are used for real subscription payments? Needs a registered company first. See docs/billing.md | blocks: taking payments in the app | raised: 2026-12-28
 - [ ] Q-025 Confirm with a lawyer that running LibreDWG (GPL-3.0) as a separate converter container leaves BidForge AI's own code outside the GPL, and what is owed if the converter image is given to customers who self-host. See docs/cad-uploads.md | blocks: selling self-hosted installs with DWG reading | raised: 2026-12-21
 
 ## Resolved

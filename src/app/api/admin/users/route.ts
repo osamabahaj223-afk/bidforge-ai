@@ -6,6 +6,7 @@ import { requireApiAuth } from '@/server/auth/session';
 import { ensureDbReady } from '@/server/db';
 import { hashPassword, randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
+import { enforceLimit } from '@/server/services/subscription-gate';
 
 const CreateUserSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
@@ -60,6 +61,9 @@ export async function POST(request: NextRequest) {
 
   // `users` and `memberships` are identity tables shared across tenants (no tenant RLS), so
   // every statement below is explicitly scoped by this admin's tenant.
+  const seatRefusal = await enforceLimit(auth.db, auth.session.tenantId, 'users');
+  if (seatRefusal) return seatRefusal;
+
   const root = await ensureDbReady();
   const existing = await root.queryOne<{ id: string }>(`SELECT id FROM users WHERE email = ?`, [parsed.data.email]);
   if (existing) {
@@ -162,6 +166,11 @@ export async function PATCH(request: NextRequest) {
     if (Number(admins?.count ?? 0) <= 1) {
       return NextResponse.json({ error: 'A workspace must keep at least one active admin' }, { status: 409 });
     }
+  }
+
+  if (d.isActive === true && !Boolean(target.is_active)) {
+    const seatRefusal = await enforceLimit(auth.db, auth.session.tenantId, 'users');
+    if (seatRefusal) return seatRefusal;
   }
 
   let temporaryPassword: string | null = null;

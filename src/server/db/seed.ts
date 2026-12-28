@@ -5,6 +5,7 @@ import { getConfig } from '../config';
 import { hashPassword, sha256Hex } from '../security/crypto';
 import { recordAuditEvent } from '../services/audit';
 import { computeBidContentHash } from '../services/versioning';
+import { invoiceAmounts, addCycle, addDays } from '@/lib/subscriptions/state';
 
 /** Default password of the synthetic demo accounts; override with DEMO_USER_PASSWORD. */
 export const DEMO_PASSWORD = 'DemoBidForge!2026';
@@ -58,6 +59,8 @@ export async function seedDemoDataIfEmpty(db: DatabaseAdapter): Promise<void> {
       [`mem_${u.id}`, u.tenant, u.id, u.role, now]
     );
   }
+
+  await seedDemoSubscriptions(db, tenantA, tenantB, new Date(now));
 
   // Retention Policies
   await db.execute(
@@ -1199,4 +1202,48 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
       }
     }
   }
+}
+
+/**
+ * Synthetic subscriptions so the demo shows both cases: Najd on Professional with the founding
+ * customer discount and one paid invoice, Red Sea on a Starter trial that ends soon.
+ */
+async function seedDemoSubscriptions(db: DatabaseAdapter, tenantA: string, tenantB: string, now: Date): Promise<void> {
+  const start = addDays(now, -75);
+  const end = addCycle(start, 'yearly');
+  await db.execute(
+    `INSERT INTO tenant_subscriptions (tenant_id, plan_code, status, billing_cycle, trial_ends_at, current_period_start, current_period_end,
+       cancel_at_period_end, discount_pct, limit_overrides_json, payment_provider, notes, created_at, updated_at)
+     VALUES (?, 'professional', 'active', 'yearly', ?, ?, ?, ?, '40', '{}', 'manual', ?, ?, ?)`,
+    [tenantA, addDays(start, -1), start, end, false, 'DEMO: founding customer offer, 40% off the first year (synthetic).', now.toISOString(), now.toISOString()]
+  );
+  const amounts = invoiceAmounts('45000', '40');
+  await db.execute(
+    `INSERT INTO subscription_invoices (id, tenant_id, invoice_number, kind, plan_code, billing_cycle, period_start, period_end, description, currency,
+       subtotal_sar, discount_sar, vat_sar, total_sar, status, issued_at, due_at, paid_at, payment_provider, payment_reference, created_at)
+     VALUES (?, ?, ?, 'subscription', 'professional', 'yearly', ?, ?, ?, 'SAR', ?, ?, ?, ?, 'paid', ?, ?, ?, 'manual', ?, ?)`,
+    [
+      'inv_demo_a_1',
+      tenantA,
+      'BF-DEMO-0001',
+      start,
+      end,
+      `BidForge AI Professional plan, yearly, ${start.slice(0, 10)} to ${end.slice(0, 10)}`,
+      amounts.subtotalSar,
+      amounts.discountSar,
+      amounts.vatSar,
+      amounts.totalSar,
+      start,
+      addDays(start, 14),
+      addDays(start, 6),
+      'DEMO bank transfer (synthetic)',
+      start,
+    ]
+  );
+  await db.execute(
+    `INSERT INTO tenant_subscriptions (tenant_id, plan_code, status, billing_cycle, trial_ends_at, cancel_at_period_end, discount_pct,
+       limit_overrides_json, payment_provider, notes, created_at, updated_at)
+     VALUES (?, 'starter', 'trialing', 'yearly', ?, ?, '0', '{}', 'manual', ?, ?, ?)`,
+    [tenantB, addDays(now, 9), false, 'DEMO: free pilot (synthetic).', now.toISOString(), now.toISOString()]
+  );
 }

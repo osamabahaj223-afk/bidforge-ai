@@ -8,8 +8,10 @@ import {
   Bot,
   Building2,
   ChevronDown,
+  CreditCard,
   FlaskConical,
   FolderKanban,
+  Globe2,
   Languages,
   LayoutDashboard,
   LogOut,
@@ -30,6 +32,7 @@ import { applyNavMode } from '@/lib/nav';
 import { DEFAULT_THEME, applyTheme, resolveTheme, type Theme } from '@/lib/theme';
 import type { SessionContext } from '@/lib/types';
 import { InstallAppMenuItem } from './InstallAppMenuItem';
+import { SubscriptionBanner } from './SubscriptionBanner';
 import { BrandMark } from './ui/BrandMark';
 import { ToastProvider } from './ui/Toast';
 import { cx, humanize } from './ui/cx';
@@ -235,6 +238,8 @@ function AppShellInner({
         ...(showAdmin
           ? [{ href: '/admin', label: session.role === 'admin' ? t.nav.admin : t.nav.audit, icon: Settings2 }]
           : []),
+        ...(session.role === 'admin' ? [{ href: '/subscription', label: tr('Subscription'), icon: CreditCard }] : []),
+        ...(session.isPlatformOwner ? [{ href: '/platform', label: tr('All companies'), icon: Globe2 }] : []),
         { href: '/account', label: t.nav.security, icon: ShieldCheck },
       ],
     },
@@ -490,6 +495,7 @@ function AppShellInner({
           )}
 
           <main id="main-content" className="flex-1 w-full max-w-[90rem] mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-10 lg:pb-16">
+            <SubscriptionBanner pathname={pathname} />
             {children}
           </main>
 

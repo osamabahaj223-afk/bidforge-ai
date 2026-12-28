@@ -157,6 +157,7 @@ export async function resolveSessionFromToken(token: string | undefined | null):
     mfaEnabled: Boolean(row.mfa_enabled),
     mfaRequired: MFA_REQUIRED_ROLES.has(row.role),
     mustChangePassword: Boolean(row.must_change_password),
+    isPlatformOwner: row.role === 'admin' && getConfig().platformOwnerEmails.includes(row.email.trim().toLowerCase()),
   };
 }
 

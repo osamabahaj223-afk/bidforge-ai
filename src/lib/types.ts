@@ -264,6 +264,8 @@ export interface SessionContext {
   mfaEnabled?: boolean;
   mfaRequired?: boolean;
   mustChangePassword?: boolean;
+  /** A workspace admin listed in PLATFORM_OWNER_EMAILS: manages every company's subscription. */
+  isPlatformOwner?: boolean;
 }
 
 /**
