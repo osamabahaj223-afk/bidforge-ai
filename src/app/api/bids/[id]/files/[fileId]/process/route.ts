@@ -7,6 +7,7 @@ import { tenantDb } from '@/server/db';
 import { recordAuditEvent } from '@/server/services/audit';
 import { runRequirementExtractionStage } from '@/server/services/orchestrator';
 import { DwgConversionError } from '@/server/services/cad-dwg';
+import { ocrAdapterForWorkspace } from '@/server/services/ocr-policy';
 import { parseDocumentBuffer, serializeTables, type ParseExtension } from '@/server/services/parser';
 import { classifyTenderDocument } from '@/lib/tender-intelligence/classify-document';
 import { snapshotAllDocumentsOnSharedChange } from '@/server/services/versioning';
@@ -58,7 +59,7 @@ export async function POST(
       [fileId, auth.session.tenantId]
     );
 
-    const parsed = await parseDocumentBuffer(ext, buffer);
+    const parsed = await parseDocumentBuffer(ext, buffer, await ocrAdapterForWorkspace(db, auth.session.tenantId));
     const classification = classifyTenderDocument(
       fileRow.original_name,
       parsed.pages
