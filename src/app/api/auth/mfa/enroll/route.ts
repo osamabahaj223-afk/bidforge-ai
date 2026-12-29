@@ -5,11 +5,12 @@ import { ensureDbReady } from '@/server/db';
 import { verifyPassword } from '@/server/security/crypto';
 import {
   buildOtpAuthUri,
+  claimTotpStep,
   consumeRecoveryCode,
   decryptMfaSecret,
   encryptMfaSecret,
   generateTotpSecret,
-  verifyTotpCode,
+  matchTotpStep,
 } from '@/server/security/totp';
 import { recordAuditEvent } from '@/server/services/audit';
 
@@ -71,7 +72,8 @@ export async function POST(request: NextRequest) {
   if (Boolean(user.mfa_enabled)) {
     const code = parsed.data.code ?? '';
     const active = user.mfa_secret_enc ? decryptMfaSecret(user.mfa_secret_enc) : null;
-    let proven = active ? verifyTotpCode(active, code) : false;
+    const step = active ? matchTotpStep(active, code) : null;
+    let proven = step !== null && (await claimTotpStep(root, auth.session.userId, step));
     if (!proven) {
       const recovery = consumeRecoveryCode(user.mfa_recovery_hashes_json, code);
       if (recovery.matched) {

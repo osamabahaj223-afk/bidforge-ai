@@ -15,6 +15,10 @@
   outside AI; otherwise they are read on this server or marked for manual review.
 - Demo mode, with its published password, is now off on a new local install (D-045). A PC that already
   used BidForge keeps it on until `DEMO-MODE-OFF`.
+- An authenticator code now works once: using the same code again within its 90-second window, or an
+  older one, is refused at sign-in (migration 0031, `users.mfa_last_totp_step`).
+- A workspace admin can no longer create an account with an address listed in `PLATFORM_OWNER_EMAILS`,
+  which would have made that account the platform owner over every company.
 
 ### Added
 - `windows/BACKUP-BIDFORGE.bat` saves the database, the uploaded files and `.env` in one file encrypted
