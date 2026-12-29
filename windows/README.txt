@@ -9,6 +9,12 @@ START-BIDFORGE         Start BidForge and open it in your browser (http://localh
 STOP-BIDFORGE          Stop BidForge. Your workspaces, files and settings are kept.
 CHECK-STATUS           Show which parts are running, whether demo mode is on, and the addresses.
 
+Private keys
+------------
+The first time any of these files runs, it makes private keys for this PC and saves them in the .env
+file next to compose.yaml. Keep that file private: do not email it or put it in git. If it is lost,
+everyone signs in again, saved AI keys are entered again and authenticator apps are set up again.
+
 Demo mode
 ---------
 Demo mode adds two sample workspaces (Riyadh and Jeddah) with a published demo password, for trying

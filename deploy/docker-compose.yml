@@ -66,6 +66,9 @@ services:
       DATABASE_URL: postgres://bidforge_owner:${BIDFORGE_OWNER_PASSWORD:?Set BIDFORGE_OWNER_PASSWORD}@postgres:5432/bidforge
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET (32+ random characters)}
       FILE_TOKEN_SECRET: ${FILE_TOKEN_SECRET:?Set FILE_TOKEN_SECRET (32+ random characters)}
+      AI_KEY_ENCRYPTION_SECRET: ${AI_KEY_ENCRYPTION_SECRET:-}
+      # Old secret values, comma-separated, for one run after a rotation (RUNBOOKS/key-rotation.md).
+      PREVIOUS_SECRETS: ${PREVIOUS_SECRETS:-}
       APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL to the public https:// origin}
       STORAGE_ROOT: /data/storage
       # Demo mode is deliberately not set: no synthetic tenants or demo accounts are created.
@@ -103,6 +106,7 @@ services:
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET (32+ random characters)}
       FILE_TOKEN_SECRET: ${FILE_TOKEN_SECRET:?Set FILE_TOKEN_SECRET (32+ random characters)}
+      AI_KEY_ENCRYPTION_SECRET: ${AI_KEY_ENCRYPTION_SECRET:-}
       STORAGE_ROOT: /data/storage
       # Drafting engine. Default: deterministic templates, no model call.
       AI_PROVIDER: ${AI_PROVIDER:-demo_deterministic}

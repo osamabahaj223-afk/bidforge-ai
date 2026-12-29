@@ -14,9 +14,13 @@ import { getConfig } from '../config';
 
 const VERSION = 'v1';
 
-function deriveKey(): Buffer {
+/** The secret the key is derived from: AI_KEY_ENCRYPTION_SECRET, else SESSION_SECRET. */
+export function currentSecretBoxMaterial(): string {
   const cfg = getConfig();
-  const material = cfg.aiKeyEncryptionSecret ?? cfg.sessionSecret;
+  return cfg.aiKeyEncryptionSecret ?? cfg.sessionSecret;
+}
+
+function deriveKey(material: string = currentSecretBoxMaterial()): Buffer {
   return Buffer.from(crypto.hkdfSync('sha256', material, 'bidforge-secret-box', 'bidforge-ai-provider-key-v1', 32));
 }
 
@@ -24,9 +28,10 @@ function aad(tenantId: string): Buffer {
   return Buffer.from(`tenant:${tenantId}`, 'utf8');
 }
 
-export function sealTenantSecret(plain: string, tenantId: string): string {
+/** `material` is for tests and for re-sealing values stored under an old secret (reseal.ts). */
+export function sealTenantSecret(plain: string, tenantId: string, material?: string): string {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', deriveKey(), iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', deriveKey(material), iv);
   cipher.setAAD(aad(tenantId));
   const ct = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
@@ -34,11 +39,11 @@ export function sealTenantSecret(plain: string, tenantId: string): string {
 }
 
 /** Returns null when the value was not sealed for this workspace or with this server's key. */
-export function openTenantSecret(stored: string, tenantId: string): string | null {
+export function openTenantSecret(stored: string, tenantId: string, material?: string): string | null {
   try {
     const [version, ivB64, tagB64, ctB64] = stored.split('.');
     if (version !== VERSION || !ivB64 || !tagB64 || !ctB64) return null;
-    const decipher = crypto.createDecipheriv('aes-256-gcm', deriveKey(), Buffer.from(ivB64, 'base64url'));
+    const decipher = crypto.createDecipheriv('aes-256-gcm', deriveKey(material), Buffer.from(ivB64, 'base64url'));
     decipher.setAAD(aad(tenantId));
     decipher.setAuthTag(Buffer.from(tagB64, 'base64url'));
     return Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64url')), decipher.final()]).toString('utf8');

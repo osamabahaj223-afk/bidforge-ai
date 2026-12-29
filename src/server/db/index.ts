@@ -47,6 +47,13 @@ export async function ensureDbReady(): Promise<DatabaseAdapter> {
         return;
       }
       await db.runMigrations();
+      // Seeds and AI keys stored under an old or published secret are sealed again under this install's.
+      const { resealStoredSecrets } = await import('../security/reseal');
+      const resealed = await resealStoredSecrets(db);
+      if (resealed.mfaSecrets + resealed.aiKeys + resealed.unreadable > 0) {
+        const { logEvent } = await import('../logger');
+        logEvent(resealed.unreadable > 0 ? 'warn' : 'info', 'secrets.resealed', { ...resealed });
+      }
       if (cfg.enableDemoMode) {
         const { ensureDemoPipelineRun, seedDemoDataIfEmpty } = await import('./seed');
         await seedDemoDataIfEmpty(db);

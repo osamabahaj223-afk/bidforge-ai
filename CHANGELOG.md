@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Security
+- Each install now has its own secrets (D-044). The local Docker stack no longer uses the fixed
+  session and file-token secrets that were written in `compose.yaml`, which anyone reading the
+  repository could use to sign in as any user without a password or MFA. `START-BIDFORGE` (or
+  `deploy/make-local-secrets.sh`) writes random `SESSION_SECRET`, `FILE_TOKEN_SECRET` and
+  `AI_KEY_ENCRYPTION_SECRET` into `.env` once; production refuses any value that was ever published in
+  the repository. Saved AI keys and authenticator apps keep working: the migration job seals them again
+  under the new keys. Everyone signs in again once.
+
 ### Added
 - Buyer type on every bid (D-043): government, private company, or Aramco / oil and gas (Saudi Aramco,
   ADNOC, QatarEnergy, an operator in Oman, or another buyer). The new bid form suggests oil and gas when

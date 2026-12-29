@@ -80,13 +80,16 @@ export function verifyTotpCode(secretBase32: string, candidateCode: string, wind
   return false;
 }
 
-function deriveMfaEncryptionKey(): Buffer {
-  const { sessionSecret } = getConfig();
+function deriveMfaEncryptionKey(sessionSecret: string = getConfig().sessionSecret): Buffer {
   return crypto.createHash('sha256').update(`bidforge-mfa-key:${sessionSecret}`).digest();
 }
 
-export function encryptMfaSecret(secretBase32: string): string {
-  const key = deriveMfaEncryptionKey();
+/**
+ * `sessionSecret` is for tests and for re-sealing seeds stored under an old secret (reseal.ts);
+ * everything else uses the install's current SESSION_SECRET.
+ */
+export function encryptMfaSecret(secretBase32: string, sessionSecret?: string): string {
+  const key = deriveMfaEncryptionKey(sessionSecret);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const ciphertext = Buffer.concat([cipher.update(secretBase32, 'utf8'), cipher.final()]);
@@ -94,11 +97,11 @@ export function encryptMfaSecret(secretBase32: string): string {
   return `${iv.toString('base64url')}.${tag.toString('base64url')}.${ciphertext.toString('base64url')}`;
 }
 
-export function decryptMfaSecret(stored: string): string | null {
+export function decryptMfaSecret(stored: string, sessionSecret?: string): string | null {
   try {
     const [ivB64, tagB64, ctB64] = stored.split('.');
     if (!ivB64 || !tagB64 || !ctB64) return null;
-    const key = deriveMfaEncryptionKey();
+    const key = deriveMfaEncryptionKey(sessionSecret);
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64url'));
     decipher.setAuthTag(Buffer.from(tagB64, 'base64url'));
     const plain = Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64url')), decipher.final()]);
