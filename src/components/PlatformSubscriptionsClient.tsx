@@ -391,7 +391,7 @@ export function PlatformSubscriptionsClient({ initial }: { initial: PlatformPage
                 inputMode="decimal"
                 value={form.discountPct}
                 onChange={(e) => set('discountPct', e.target.value)}
-                hint={tr('40 for the founding customer offer.')}
+                hint={tr('Leave at 0 for the plan’s launch price.')}
               />
               <TextField
                 label={tr('Contract price per cycle (SAR)')}

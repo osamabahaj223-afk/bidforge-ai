@@ -48,7 +48,7 @@ export interface SubscriptionRecord {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   pendingPlanCode: PlanCode | null;
-  /** Percent off the plan price, e.g. "40" for the founding offer. */
+  /** Percent off the plan price, e.g. a negotiated discount. */
   discountPct: string;
   /** Contract price per billing cycle in SAR, replacing the plan price, or null. */
   priceOverrideSar: string | null;

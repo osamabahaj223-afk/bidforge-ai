@@ -12,22 +12,30 @@ section all use the same numbers.
 
 | | Starter | Professional | Enterprise |
 |---|---|---|---|
-| Price, yearly (excl. 15% VAT) | SAR 18,000 (USD 4,800) | SAR 45,000 (USD 12,000) | From SAR 120,000 (USD 32,000) |
-| Monthly | SAR 1,500 | yearly only | yearly only |
+| Launch price, yearly (excl. 15% VAT), charged now | SAR 9,000 (USD 2,400) | SAR 24,000 (USD 6,400) | From SAR 60,000 (USD 16,000) |
+| Launch price, monthly | SAR 900 | yearly only | yearly only |
+| Standard price, yearly (deck) | SAR 18,000 (USD 4,800) | SAR 45,000 (USD 12,000) | From SAR 120,000 (USD 32,000) |
+| Standard price, monthly (deck) | SAR 1,500 | yearly only | yearly only |
 | Users | 3 | 10 | No limit |
 | New bids a month | 5 | No limit | No limit |
 | AI runs a month | 60 (example) | 600 (example) | No limit (example) |
 | File storage | 5 GB (example) | 50 GB (example) | 500 GB (example) |
 | Chosen by | the company | the company | the platform owner, under a contract |
 
-Prices, users and bids come from the deck. **AI runs and storage are example values** that the deck
+Launch prices are about half the deck's prices: the owner chose lower prices at launch so that the
+first companies sign up, and plans to raise them after about a year (2026-12-29). Screens and the
+website show the standard price struck through beside the launch price. To end launch pricing, copy
+the standard prices into the charged prices in `plans.ts` and set `LAUNCH_PRICING` to false. To keep
+an early customer on the launch price after that, set their contract price from All companies.
+
+Standard prices, users and bids come from the deck. **AI runs and storage are example values** that the deck
 does not give: they are marked `example: true` in `plans.ts`, and the platform owner sees them with a
 star on the Subscription page. Set the real values before launch. Other example values in `plans.ts`:
 the 14-day grace period after a renewal date and the 14 days an invoice stays open.
 
-The deck's founding customer offer (first 10 customers: a free pilot of 30 to 60 days and 40% off the
-first year) is applied per company by the platform owner: the trial length when starting a trial, and
-the discount field.
+Launch pricing replaces the deck's founding offer of 40% off the first year, so the two are not added
+together. The free pilot of 30 to 60 days stays: the platform owner sets the trial length when
+starting a trial. The discount field remains for negotiated discounts.
 
 ## What each person sees
 

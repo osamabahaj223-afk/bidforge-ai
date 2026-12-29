@@ -46,10 +46,12 @@ function record(over: Partial<SubscriptionRecord> = {}): SubscriptionRecord {
 }
 
 describe('Plans', () => {
-  it('uses the prices and limits from the investor deck', () => {
-    expect(PLANS.starter).toMatchObject({ yearlyPriceSar: '18000', monthlyPriceSar: '1500', yearlyPriceUsd: '4800' });
-    expect(PLANS.professional).toMatchObject({ yearlyPriceSar: '45000', yearlyPriceUsd: '12000', monthlyPriceSar: null });
-    expect(PLANS.enterprise).toMatchObject({ yearlyPriceSar: '120000', priceIsFrom: true, selfServe: false });
+  it('charges launch prices and keeps the deck’s prices and limits', () => {
+    // Launch prices are charged; the deck's prices stay as the standard prices shown beside them.
+    expect(PLANS.starter).toMatchObject({ yearlyPriceSar: '9000', monthlyPriceSar: '900', yearlyPriceUsd: '2400' });
+    expect(PLANS.starter).toMatchObject({ standardYearlyPriceSar: '18000', standardMonthlyPriceSar: '1500', standardYearlyPriceUsd: '4800' });
+    expect(PLANS.professional).toMatchObject({ yearlyPriceSar: '24000', yearlyPriceUsd: '6400', standardYearlyPriceSar: '45000', monthlyPriceSar: null });
+    expect(PLANS.enterprise).toMatchObject({ yearlyPriceSar: '60000', standardYearlyPriceSar: '120000', priceIsFrom: true, selfServe: false });
     expect(planLimits(PLANS.starter)).toMatchObject({ users: 3, bidsPerMonth: 5 });
     expect(planLimits(PLANS.professional)).toMatchObject({ users: 10, bidsPerMonth: null });
     expect(planLimits(PLANS.enterprise).users).toBeNull();
@@ -87,9 +89,9 @@ describe('Subscription rules', () => {
   it('computes invoices with decimal maths, VAT at 15% and the founding discount', () => {
     expect(invoiceAmounts('45000', '40')).toEqual({ subtotalSar: '45000.00', discountSar: '18000.00', vatSar: '4050.00', totalSar: '31050.00' });
     expect(invoiceAmounts('1500', '0')).toEqual({ subtotalSar: '1500.00', discountSar: '0.00', vatSar: '225.00', totalSar: '1725.00' });
-    // Half way through a Starter year, Professional costs half the difference.
+    // Half way through a Starter year, Professional costs half the difference: (24,000 - 9,000) / 2.
     const half = prorationSubtotal(record({ currentPeriodStart: '2027-01-01T00:00:00.000Z', currentPeriodEnd: '2028-01-01T00:00:00.000Z' }), 'professional', new Date('2027-07-02T12:00:00.000Z'));
-    expect(half.toFixed(2)).toBe('13500.00');
+    expect(half.toFixed(2)).toBe('7500.00');
   });
 
   it('counts months from the 1st in Riyadh time and keeps month ends when renewing', () => {
@@ -145,7 +147,7 @@ describe('Subscriptions in the app', () => {
     const d = await res.json();
     expect(d.record.planCode).toBe('professional');
     expect(d.state.status).toBe('active');
-    expect(d.invoices[0]).toMatchObject({ status: 'paid', total_sar: '31050.00' });
+    expect(d.invoices[0]).toMatchObject({ status: 'paid', total_sar: '27600.00' });
     expect(d.meters.map((m: { key: string }) => m.key)).toEqual(['users', 'bidsPerMonth', 'aiRunsPerMonth', 'storageMb']);
     expect((await subGet(req('usr_owner_a', A, '/subscription'))).status).toBe(403);
     const notice = await (await noticeGet(req('usr_owner_a', A, '/subscription/notice'))).json();
@@ -186,7 +188,7 @@ describe('Subscriptions in the app', () => {
     const d = await start.json();
     expect(start.status).toBe(200);
     expect(d.state.status).toBe('active');
-    expect(d.invoice).toMatchObject({ kind: 'subscription', subtotal_sar: '45000.00', vat_sar: '6750.00', total_sar: '51750.00', status: 'issued' });
+    expect(d.invoice).toMatchObject({ kind: 'subscription', subtotal_sar: '24000.00', vat_sar: '3600.00', total_sar: '27600.00', status: 'issued' });
     // Enterprise is set by the platform owner under a contract.
     expect((await subPost(req('usr_admin_b', B, '/subscription', 'POST', { action: 'change_plan', planCode: 'enterprise' }))).status).toBe(409);
     // Downgrading at renewal is refused while the company has more users than Starter allows.

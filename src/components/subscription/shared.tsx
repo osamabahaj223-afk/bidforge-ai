@@ -4,7 +4,7 @@ import React from 'react';
 import type { Tone } from '../ui/Badge';
 import { cx, formatAmount } from '../ui/cx';
 import { useI18n } from '@/lib/i18n';
-import { LIMIT_LABELS, type LimitKey, type PlanDefinition } from '@/lib/subscriptions/plans';
+import { LAUNCH_PRICING, LIMIT_LABELS, type LimitKey, type PlanDefinition } from '@/lib/subscriptions/plans';
 import type { EffectiveStatus, MeterLevel, UsageMeter } from '@/lib/subscriptions/state';
 
 export const STATUS_LABEL: Record<EffectiveStatus, { label: string; tone: Tone }> = {
@@ -72,13 +72,25 @@ export function PlanPrice({ plan, cycle = 'yearly' }: { plan: PlanDefinition; cy
   const { tr } = useI18n();
   const monthly = cycle === 'monthly' && plan.monthlyPriceSar;
   const amount = formatAmount(monthly ? plan.monthlyPriceSar : plan.yearlyPriceSar);
+  const standard = monthly ? plan.standardMonthlyPriceSar : plan.standardYearlyPriceSar;
+  const showStandard = LAUNCH_PRICING && standard && standard !== (monthly ? plan.monthlyPriceSar : plan.yearlyPriceSar);
   return (
-    <p className="flex items-baseline gap-1.5">
-      {plan.priceIsFrom && <span className="text-xs text-slate-500">{tr('From')}</span>}
-      <span className="text-2xl font-semibold text-slate-950 nums" dir="ltr">
-        SAR {amount}
-      </span>
-      <span className="text-xs text-slate-500">{monthly ? tr('a month') : tr('a year')}</span>
-    </p>
+    <div>
+      <p className="flex flex-wrap items-baseline gap-1.5">
+        {plan.priceIsFrom && <span className="text-xs text-slate-500">{tr('From')}</span>}
+        <span className="text-2xl font-semibold text-slate-950 nums" dir="ltr">
+          SAR {amount}
+        </span>
+        <span className="text-xs text-slate-500">{monthly ? tr('a month') : tr('a year')}</span>
+      </p>
+      {showStandard && (
+        <p className="mt-0.5 text-xs text-slate-500">
+          {tr('Launch price')} ·{' '}
+          <span className="line-through nums" dir="ltr">
+            SAR {formatAmount(standard)}
+          </span>
+        </p>
+      )}
+    </div>
   );
 }

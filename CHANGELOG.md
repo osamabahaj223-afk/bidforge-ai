@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- Launch prices (D-040): plans now charge about half the deck's prices, SAR 9,000 a year (or SAR 900 a
+  month) for Starter, SAR 24,000 for Professional and from SAR 60,000 for Enterprise, excluding VAT. The
+  deck's prices stay as standard prices, shown struck through beside them in the app and on the
+  website. Launch pricing replaces the 40% founding discount; the free pilot stays.
+
 ### Added
 - Subscriptions (D-039, docs/billing.md). Each company has a plan (Starter, Professional or
   Enterprise, priced as in the deck), a status, trial and renewal dates, and a billing history. The new
