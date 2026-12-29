@@ -9,6 +9,7 @@ import { inspectUploadedFile } from '@/server/security/file-guard';
 import { readCappedFormData } from '@/server/security/upload';
 import { recordAuditEvent } from '@/server/services/audit';
 import { logEvent } from '@/server/logger';
+import { ocrAdapterForWorkspace } from '@/server/services/ocr-policy';
 import { parseDocumentBuffer, type ParseExtension } from '@/server/services/parser';
 import { enforceLimit } from '@/server/services/subscription-gate';
 import {
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const stored = guard.sanitizedBuffer ?? buffer;
   let parsed;
   try {
-    parsed = await parseDocumentBuffer(guard.extension as ParseExtension, stored);
+    parsed = await parseDocumentBuffer(guard.extension as ParseExtension, stored, await ocrAdapterForWorkspace(db, tenantId));
   } catch (err) {
     logEvent('warn', 'supplier_quote.read_failed', { bidId, error: err instanceof Error ? err.message : String(err) });
     return NextResponse.json(

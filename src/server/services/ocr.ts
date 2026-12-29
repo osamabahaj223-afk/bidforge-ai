@@ -265,14 +265,28 @@ function isLocalEndpoint(rawUrl: string): boolean {
  *   gemini    Google Gemini Vision (needs GEMINI_API_KEY and OCR_ALLOW_EXTERNAL=true).
  *   off       no OCR; scanned pages are marked for manual review.
  */
-export function createConfiguredOcrAdapter(): OcrAdapter {
+export interface OcrWorkspacePolicy {
+  /** The workspace allows text to leave Saudi Arabia for an outside service (ocr-policy.ts). */
+  externalAllowed: boolean;
+  /** Why not, in the workspace admin's terms, when externalAllowed is false. */
+  reason?: string;
+}
+
+export function createConfiguredOcrAdapter(workspace?: OcrWorkspacePolicy): OcrAdapter {
   const mode = (process.env.OCR_PROVIDER?.trim().toLowerCase() || 'auto') as
     | 'auto'
     | 'local'
     | 'endpoint'
     | 'gemini'
     | 'off';
-  const allowExternal = process.env.OCR_ALLOW_EXTERNAL?.trim().toLowerCase() === 'true';
+  // Outside OCR needs the server switch AND, when the caller knows the workspace, that workspace's
+  // consent: the same switches that gate outside AI (Data location and the external AI notice).
+  const serverAllowsExternal = process.env.OCR_ALLOW_EXTERNAL?.trim().toLowerCase() === 'true';
+  const workspaceBlocks = workspace !== undefined && !workspace.externalAllowed;
+  const allowExternal = serverAllowsExternal && !workspaceBlocks;
+  const workspaceNote = workspaceBlocks
+    ? `Outside OCR is off for this workspace${workspace?.reason ? ` (${workspace.reason})` : ''}.`
+    : null;
   const endpoint = process.env.OCR_ENDPOINT_URL?.trim();
   const apiKey = process.env.OCR_API_KEY?.trim();
   const noOcr = createManualReviewAdapter(
@@ -285,6 +299,10 @@ export function createConfiguredOcrAdapter(): OcrAdapter {
 
   if (mode === 'gemini') {
     const key = process.env.GEMINI_API_KEY?.trim();
+    if (workspaceNote) {
+      // Local Tesseract still reads the page on this server when it is installed.
+      return firstAvailable(createLocalTesseractAdapter(), createManualReviewAdapter(`${workspaceNote} Transcribe this page by hand.`));
+    }
     if (!allowExternal || !key) {
       return createManualReviewAdapter(
         'Outside OCR is not allowed (set OCR_ALLOW_EXTERNAL=true and GEMINI_API_KEY to send scanned pages to Google). Transcribe this page by hand.'
@@ -299,7 +317,9 @@ export function createConfiguredOcrAdapter(): OcrAdapter {
     return endpointAllowed
       ? createEndpointAdapter(endpoint!, apiKey)
       : createManualReviewAdapter(
-          'The OCR service is not set up or not allowed (a service on another host needs OCR_ALLOW_EXTERNAL=true). Transcribe this page by hand.'
+          workspaceNote && endpoint && !isLocalEndpoint(endpoint)
+            ? `${workspaceNote} Transcribe this page by hand.`
+            : 'The OCR service is not set up or not allowed (a service on another host needs OCR_ALLOW_EXTERNAL=true). Transcribe this page by hand.'
         );
   }
   if (mode === 'auto' && endpointAllowed) return createEndpointAdapter(endpoint!, apiKey);
