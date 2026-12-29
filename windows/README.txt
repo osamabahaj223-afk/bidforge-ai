@@ -18,7 +18,7 @@ everyone signs in again, saved AI keys are entered again and authenticator apps 
 Demo mode
 ---------
 Demo mode adds two sample workspaces (Riyadh and Jeddah) with a published demo password, for trying
-BidForge out. It is on until you turn it off.
+BidForge out. It is off on a new PC; on a PC that already used it, it stays on until you turn it off.
 
 DEMO-MODE-OFF          Turn the demo workspaces off. If you have no real workspace yet, it offers to
                        create one first, so you can still sign in. The sample data is kept, hidden.

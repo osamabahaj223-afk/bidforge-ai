@@ -146,4 +146,34 @@ describe('OCR Adapter & Gemini Vision Fallback', () => {
     expect(res.requiresManualReview).toBe(true);
     expect(res.text).toContain('[MANUAL_REVIEW_REQUIRED page=7]');
   });
+
+  it('keeps pages on this server when the workspace has not allowed outside services', async () => {
+    process.env.GEMINI_API_KEY = 'test-gemini-key';
+    process.env.OCR_ALLOW_EXTERNAL = 'true';
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const blocked = { externalAllowed: false, reason: 'This workspace keeps its data in Saudi Arabia only' };
+
+    process.env.OCR_PROVIDER = 'gemini';
+    delete process.env.OCR_ENDPOINT_URL;
+    expect(createConfiguredOcrAdapter(blocked).name).not.toBe('gemini-vision-ocr');
+
+    process.env.OCR_PROVIDER = 'endpoint';
+    process.env.OCR_ENDPOINT_URL = 'https://ocr.example.internal/extract';
+    const res = await createConfiguredOcrAdapter(blocked).extractWithMetadata!(1, Buffer.from('x'), 'image/png');
+    expect(res.requiresManualReview).toBe(true);
+    expect(res.text).toContain('Saudi Arabia only');
+
+    process.env.OCR_PROVIDER = 'auto';
+    expect(createConfiguredOcrAdapter(blocked).name).not.toBe('configured-ocr-endpoint');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // A service on this machine never leaves the server, so the workspace switch does not apply to it.
+    process.env.OCR_ENDPOINT_URL = 'http://127.0.0.1:8884/ocr';
+    expect(createConfiguredOcrAdapter(blocked).name).toBe('configured-ocr-endpoint');
+
+    // With the workspace's consent the server switch decides, as before.
+    process.env.OCR_PROVIDER = 'gemini';
+    expect(createConfiguredOcrAdapter({ externalAllowed: true }).name).toBe('gemini-vision-ocr');
+  });
 });

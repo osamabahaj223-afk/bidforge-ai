@@ -34,8 +34,8 @@ const production = {
 describe('local stack: demo mode switch', () => {
   const compose = read('compose.yaml');
 
-  it('reads ENABLE_DEMO_MODE from .env for both the migration job and the app, on by default', () => {
-    const matches = compose.match(/ENABLE_DEMO_MODE: \$\{ENABLE_DEMO_MODE:-true\}/g) ?? [];
+  it('reads ENABLE_DEMO_MODE from .env for both the migration job and the app, off by default', () => {
+    const matches = compose.match(/ENABLE_DEMO_MODE: \$\{ENABLE_DEMO_MODE:-false\}/g) ?? [];
     expect(matches).toHaveLength(2);
     expect(compose).not.toMatch(/ENABLE_DEMO_MODE: "true"/);
   });

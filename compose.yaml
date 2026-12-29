@@ -5,8 +5,8 @@
 #   docker compose down                stop (add -v to also wipe the local database and uploads)
 #
 # This file is for LOCAL use only: the database passwords below never leave the Docker network, and the
-# app's signing and encryption secrets come from .env (one random set per install). Unless
-# ENABLE_DEMO_MODE=false is set in .env, it also has the synthetic demo workspaces. Production reference: deploy/docker-compose.yml.
+# app's signing and encryption secrets come from .env (one random set per install). The synthetic
+# demo workspaces are there only when ENABLE_DEMO_MODE=true is set in .env. Production reference: deploy/docker-compose.yml.
 # On Windows, the files in windows/ start and stop this stack, switch demo mode and share it on the
 # local network (see windows/README.txt).
 name: bidforge-local
@@ -51,8 +51,8 @@ services:
       AI_KEY_ENCRYPTION_SECRET: ${AI_KEY_ENCRYPTION_SECRET:?Run windows/START-BIDFORGE.bat or deploy/make-local-secrets.sh once to create .env secrets}
       # Old secret values, comma-separated, for one run after a manual rotation (RUNBOOKS/key-rotation.md).
       PREVIOUS_SECRETS: ${PREVIOUS_SECRETS:-}
-      # Demo workspaces with a published password: on unless ENABLE_DEMO_MODE=false is set in .env.
-      ENABLE_DEMO_MODE: ${ENABLE_DEMO_MODE:-true}
+      # Demo workspaces with a published password: off unless ENABLE_DEMO_MODE=true is set in .env.
+      ENABLE_DEMO_MODE: ${ENABLE_DEMO_MODE:-false}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
       STORAGE_ROOT: /data/storage
     volumes:
@@ -88,7 +88,7 @@ services:
       FILE_TOKEN_SECRET: ${FILE_TOKEN_SECRET:?Run windows/START-BIDFORGE.bat or deploy/make-local-secrets.sh once to create .env secrets}
       AI_KEY_ENCRYPTION_SECRET: ${AI_KEY_ENCRYPTION_SECRET:?Run windows/START-BIDFORGE.bat or deploy/make-local-secrets.sh once to create .env secrets}
       STORAGE_ROOT: /data/storage
-      ENABLE_DEMO_MODE: ${ENABLE_DEMO_MODE:-true}
+      ENABLE_DEMO_MODE: ${ENABLE_DEMO_MODE:-false}
       # Your own admin email in .env gives you the "All companies" subscription view (docs/billing.md).
       PLATFORM_OWNER_EMAILS: ${PLATFORM_OWNER_EMAILS:-}
       AI_PROVIDER: ${AI_PROVIDER:-demo_deterministic}
