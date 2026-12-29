@@ -10,10 +10,11 @@ import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { EmptyState } from '../ui/EmptyState';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../ui/FormField';
 import { useToast } from '../ui/Toast';
-import { apiErrorText, formatDate, humanize, readJson } from '../ui/cx';
+import { apiErrorText, formatDate, formatDateTime, humanize, readJson } from '../ui/cx';
 import type { AdminSettingsBundle, DsrRow } from './types';
 import { OFFLINE_MESSAGE } from './types';
 import { useI18n } from '@/lib/i18n';
+import { recordDeadline } from '@/lib/privacy/deadlines';
 
 type DsrType = 'dsr_export' | 'dsr_delete' | 'incident';
 type DsrAction = 'fulfil' | 'in_progress' | 'rejected' | 'closed';
@@ -229,6 +230,9 @@ export function PrivacyRegisterPanel({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [exportFile, setExportFile] = useState<{ url: string; name: string } | null>(null);
+  const [detectedAt, setDetectedAt] = useState('');
+  const [authorityNotified, setAuthorityNotified] = useState(false);
+  const [subjectsNotified, setSubjectsNotified] = useState(false);
 
   function openUpdate(record: DsrRow) {
     setTarget(record);
@@ -236,6 +240,8 @@ export function PrivacyRegisterPanel({
     setNote('');
     setNoteError(null);
     setActionError(null);
+    setAuthorityNotified(Boolean(record.authority_notified_at));
+    setSubjectsNotified(Boolean(record.subjects_notified_at));
   }
 
   async function reload() {
@@ -259,7 +265,12 @@ export function PrivacyRegisterPanel({
       const res = await fetch('/api/admin/dsr', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: target.id, action, resolutionNote: note.trim() }),
+        body: JSON.stringify({
+          id: target.id,
+          action,
+          resolutionNote: note.trim(),
+          ...(target.record_type === 'incident' ? { authorityNotified, subjectsNotified } : {}),
+        }),
       });
       const out = await readJson(res);
       if (!res.ok) {
@@ -293,7 +304,12 @@ export function PrivacyRegisterPanel({
       const res = await fetch('/api/admin/dsr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recordType: type, subjectRef: subject.trim(), notes: 'Logged via Admin Console' }),
+        body: JSON.stringify({
+          recordType: type,
+          subjectRef: subject.trim(),
+          notes: 'Logged via Admin Console',
+          ...(type === 'incident' && detectedAt ? { detectedAt: new Date(detectedAt).toISOString() } : {}),
+        }),
       });
       if (!res.ok) {
         toast.error(apiErrorText(await readJson(res), tr('We couldn’t log the record.')));
@@ -301,6 +317,7 @@ export function PrivacyRegisterPanel({
       }
       const created = await readJson(res);
       setSubject('');
+      setDetectedAt('');
       toast.success(
         created.status === 'blocked_legal_hold'
           ? tr('Record logged. It is blocked while the legal hold is active.')
@@ -341,7 +358,21 @@ export function PrivacyRegisterPanel({
         <Button type="submit" variant="primary" loading={saving} className="sm:mt-[1.6875rem]">
           {tr('Log record')}
         </Button>
+        {type === 'incident' && (
+          <TextField
+            label={tr('When the company became aware of it')}
+            type="datetime-local"
+            value={detectedAt}
+            onChange={(e) => setDetectedAt(e.target.value)}
+            hint={tr('Leave empty if it is now. A personal data breach is reported to SDAIA within 72 hours of this time.')}
+            wrapperClassName="sm:col-span-2"
+          />
+        )}
       </form>
+
+      <p className="text-xs text-slate-500">
+        {tr('Requests are tracked against a reply date 30 days after they are logged (the rules allow one extension of 30 days). Incidents are tracked against the 72-hour notice to SDAIA. Check both periods with counsel.')}
+      </p>
 
       {records.length === 0 ? (
         <EmptyState
@@ -359,7 +390,9 @@ export function PrivacyRegisterPanel({
                 <p dir="auto" className="text-xs text-slate-500 break-all">
                   {d.subject_ref}
                   {d.created_at ? ` · ${formatDate(d.created_at, lang)}` : ''}
+                  {d.raised_by_subject ? ` · ${tr('asked by the person on their account page')}` : ''}
                 </p>
+                <DeadlineLine record={d} />
               </div>
               <div className="flex items-center gap-2">
                 <StatusPill status={d.status} />
@@ -432,6 +465,32 @@ export function PrivacyRegisterPanel({
               <option value="rejected">{tr(ACTION_LABEL.rejected)}</option>
               <option value="closed">{tr(ACTION_LABEL.closed)}</option>
             </SelectField>
+            {target.record_type === 'incident' && (
+              <div className="space-y-3">
+                <CheckboxField
+                  checked={authorityNotified}
+                  disabled={Boolean(target.authority_notified_at)}
+                  onChange={(e) => setAuthorityNotified(e.target.checked)}
+                  label={tr('SDAIA has been told about this breach')}
+                  hint={
+                    target.authority_notified_at
+                      ? tr('Recorded on {0}.', formatDateTime(target.authority_notified_at, lang))
+                      : tr('Tick once the report has gone to SDAIA. The time is recorded.')
+                  }
+                />
+                <CheckboxField
+                  checked={subjectsNotified}
+                  disabled={Boolean(target.subjects_notified_at)}
+                  onChange={(e) => setSubjectsNotified(e.target.checked)}
+                  label={tr('The people affected have been told')}
+                  hint={
+                    target.subjects_notified_at
+                      ? tr('Recorded on {0}.', formatDateTime(target.subjects_notified_at, lang))
+                      : tr('Needed when the breach could harm them. The time is recorded.')
+                  }
+                />
+              </div>
+            )}
             {action === 'fulfil' && target.record_type === 'dsr_delete' && (
               <Alert tone="danger" title={tr('This permanently erases the account')}>
                 {tr('The person will no longer be able to sign in and their personal details are removed. Audit entries are kept without their identity.')}
@@ -455,5 +514,30 @@ export function PrivacyRegisterPanel({
         )}
       </Dialog>
     </Card>
+  );
+}
+
+/** The reply date of a request, or the time by which SDAIA is told about an incident. */
+function DeadlineLine({ record }: { record: DsrRow }) {
+  const { tr, lang } = useI18n();
+  const d = recordDeadline(record);
+  if (!d) return null;
+  const when = d.kind === 'authority_notice' ? formatDateTime(d.dueAt, lang) : formatDate(d.dueAt, lang);
+  if (d.kind === 'authority_notice') {
+    if (record.authority_notified_at) {
+      return <p className="text-xs text-emerald-700">{tr('SDAIA told on {0}', formatDateTime(record.authority_notified_at, lang))}</p>;
+    }
+    if (d.done) return null;
+    return (
+      <p className={d.overdue ? 'text-xs font-medium text-red-700' : 'text-xs text-amber-800'}>
+        {d.overdue ? tr('The 72-hour notice to SDAIA was due on {0}', when) : tr('Tell SDAIA by {0} if personal data is affected', when)}
+      </p>
+    );
+  }
+  if (d.done) return null;
+  return (
+    <p className={d.overdue ? 'text-xs font-medium text-red-700' : 'text-xs text-slate-500'}>
+      {d.overdue ? tr('Reply was due on {0}', when) : tr('Reply due by {0}', when)}
+    </p>
   );
 }

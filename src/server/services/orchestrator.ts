@@ -21,6 +21,7 @@ import {
 import { applySavedConfirmationDetails } from '@/lib/confirmations';
 import { callChatCompletion, normalizeProviderType, resolveLlmTarget } from './llm';
 import { loadWorkspaceKey } from './ai-credentials';
+import { getPrivacySettings } from './data-protection';
 import { riyadhDate } from './saudi-submission';
 import type { ParsedPage } from './parser';
 import {
@@ -84,14 +85,17 @@ export async function getTenantProviderPolicy(db: DatabaseAdapter, tenantId: str
   }>(`SELECT * FROM provider_configs WHERE tenant_id = ?`, [tenantId]);
 
   const cfg = getConfig();
-  const workspaceKey = await loadWorkspaceKey(db, tenantId);
+  const [workspaceKey, privacy] = await Promise.all([loadWorkspaceKey(db, tenantId), getPrivacySettings(db, tenantId)]);
   return {
     workspaceKey,
+    dataLocationKsaOnly: privacy.dataLocation === 'ksa_only',
+    externalNoticeConfirmed: privacy.externalAi.current,
     providerType: normalizeProviderType(row?.provider_type ?? cfg.aiProvider),
     modelName: row?.model_name ?? 'deterministic-template-v1',
     dataRegion: row?.data_region ?? cfg.aiDataRegion,
     endpointUrl: row?.endpoint_url ?? cfg.aiEndpointUrl ?? null,
-    allowExternalInference: Boolean(row?.allow_external_inference ?? cfg.aiAllowExternalInference),
+    // External AI is the admin's opt-in: a workspace without settings does not send text out.
+    allowExternalInference: Boolean(row?.allow_external_inference ?? false),
     trainingOptOut: Boolean(row?.training_opt_out ?? true),
     maxTokensPerRun: row?.max_tokens_per_run ?? 4096,
     killSwitch: Boolean(row?.kill_switch ?? false),

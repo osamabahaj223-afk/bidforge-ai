@@ -5,11 +5,14 @@ import { ensureDbReady } from '@/server/db';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { eraseSubjectAccount, exportSubjectData, findSubjectAccount } from '@/server/services/privacy';
+import { breachNoticeDueAt, dsrDueAt, recordDeadline } from '@/lib/privacy/deadlines';
 
 const CreateDsrSchema = z.object({
   recordType: z.enum(['incident', 'dsr_export', 'dsr_delete']),
   subjectRef: z.string().trim().min(2).max(200),
   notes: z.string().max(2000).default(''),
+  /** For an incident: when the company became aware of it. The 72-hour notice to SDAIA counts from here. */
+  detectedAt: z.string().datetime({ offset: true }).optional(),
 });
 
 const UpdateDsrSchema = z.object({
@@ -18,6 +21,9 @@ const UpdateDsrSchema = z.object({
   // in_progress / rejected / closed: record a manual status change with a note.
   action: z.enum(['fulfil', 'in_progress', 'rejected', 'closed']),
   resolutionNote: z.string().trim().min(3).max(2000),
+  /** For an incident: SDAIA has been told / the people affected have been told (recorded once, with the time). */
+  authorityNotified: z.boolean().optional(),
+  subjectsNotified: z.boolean().optional(),
 });
 
 const OPEN_STATUSES = new Set(['open', 'in_progress']);
@@ -30,7 +36,12 @@ export async function GET(request: NextRequest) {
     `SELECT * FROM incidents_dsr WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500`,
     [auth.session.tenantId]
   );
-  return NextResponse.json({ records });
+  return NextResponse.json({
+    records: (records as Array<Record<string, unknown> & { record_type: string; status: string }>).map((r) => ({
+      ...r,
+      deadline: recordDeadline(r as Parameters<typeof recordDeadline>[0]),
+    })),
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -59,9 +70,13 @@ export async function POST(request: NextRequest) {
   const status =
     parsed.data.recordType === 'dsr_delete' && legalHoldActive ? 'blocked_legal_hold' : 'open';
 
+  const isIncident = parsed.data.recordType === 'incident';
+  const detectedAt = isIncident ? (parsed.data.detectedAt ? new Date(parsed.data.detectedAt).toISOString() : now) : null;
+  const dueAt = isIncident ? breachNoticeDueAt(detectedAt!) : dsrDueAt(now);
+
   await db.execute(
-    `INSERT INTO incidents_dsr (id, tenant_id, record_type, subject_ref, status, details_json, legal_hold, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO incidents_dsr (id, tenant_id, record_type, subject_ref, status, details_json, legal_hold, created_by, created_at, due_at, detected_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       auth.session.tenantId,
@@ -72,6 +87,8 @@ export async function POST(request: NextRequest) {
       legalHoldActive ? 1 : 0,
       auth.session.userId,
       now,
+      dueAt,
+      detectedAt,
     ]
   );
 
@@ -84,7 +101,7 @@ export async function POST(request: NextRequest) {
     metadata: { recordType: parsed.data.recordType, status, legalHoldActive },
   });
 
-  return NextResponse.json({ id, status, legalHoldActive }, { status: 201 });
+  return NextResponse.json({ id, status, legalHoldActive, dueAt }, { status: 201 });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -109,7 +126,9 @@ export async function PATCH(request: NextRequest) {
     subject_ref: string;
     status: string;
     details_json: string;
-  }>(`SELECT id, record_type, subject_ref, status, details_json FROM incidents_dsr WHERE id = ? AND tenant_id = ?`, [
+    authority_notified_at: string | null;
+    subjects_notified_at: string | null;
+  }>(`SELECT id, record_type, subject_ref, status, details_json, authority_notified_at, subjects_notified_at FROM incidents_dsr WHERE id = ? AND tenant_id = ?`, [
     d.id,
     tenantId,
   ]);
@@ -172,6 +191,15 @@ export async function PATCH(request: NextRequest) {
     newStatus = 'completed';
   }
 
+  if (record.record_type === 'incident') {
+    if (d.authorityNotified && !record.authority_notified_at) {
+      await db.execute(`UPDATE incidents_dsr SET authority_notified_at = ? WHERE id = ? AND tenant_id = ?`, [now, d.id, tenantId]);
+    }
+    if (d.subjectsNotified && !record.subjects_notified_at) {
+      await db.execute(`UPDATE incidents_dsr SET subjects_notified_at = ? WHERE id = ? AND tenant_id = ?`, [now, d.id, tenantId]);
+    }
+  }
+
   details.resolutionNote = d.resolutionNote;
   details.resolvedBy = auth.session.userId;
   const closing = newStatus !== 'in_progress';
@@ -187,7 +215,13 @@ export async function PATCH(request: NextRequest) {
     eventType: 'privacy.dsr_or_incident_updated',
     resourceType: 'incidents_dsr',
     resourceId: d.id,
-    metadata: { recordType: record.record_type, action: d.action, status: newStatus },
+    metadata: {
+      recordType: record.record_type,
+      action: d.action,
+      status: newStatus,
+      ...(d.authorityNotified ? { authorityNotified: true } : {}),
+      ...(d.subjectsNotified ? { subjectsNotified: true } : {}),
+    },
   });
 
   return NextResponse.json({ id: d.id, status: newStatus, ...(exportPayload ? { export: exportPayload } : {}) });

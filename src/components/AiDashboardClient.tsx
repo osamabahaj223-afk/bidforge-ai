@@ -111,6 +111,17 @@ function GateCard({ state, models }: { state: AiKeysState; models: ModelOption[]
           label={tr('Workspace allows external AI')}
           detail={gate.workspaceAllowsExternal ? tr('An admin allowed it.') : tr('An admin ticks the box under “Which key each agent uses”.')}
         />
+        <GateRow
+          ok={!gate.ksaOnly && gate.noticeConfirmed !== false}
+          label={tr('Data may leave Saudi Arabia')}
+          detail={
+            gate.ksaOnly
+              ? tr('Data location is set to Saudi Arabia only in Administration.')
+              : gate.noticeConfirmed === false
+                ? tr('An admin confirms the notice about sending data outside Saudi Arabia by saving the box ticked.')
+                : tr('An admin confirmed the notice about sending data outside Saudi Arabia.')
+          }
+        />
         <GateRow ok={!gate.killSwitch} label={tr('AI switched on')} detail={gate.killSwitch ? tr('The AI kill switch is on in Settings.') : tr('The kill switch is off.')} />
       </ul>
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-800">

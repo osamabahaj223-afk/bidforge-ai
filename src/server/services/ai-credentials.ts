@@ -4,6 +4,7 @@ import { randomId } from '../security/crypto';
 import { openTenantSecret, sealTenantSecret } from '../security/secret-box';
 import { recordAuditEvent } from './audit';
 import { friendlyNetworkNote } from './ai-network';
+import { confirmExternalAiNotice, getPrivacySettings, refuseExternalAiIfKsaOnly } from './data-protection';
 import { callChatCompletion, resolveWorkspaceKeyTarget, type WorkspaceProviderKey } from './llm';
 import {
   AGENT_CHOICE_MAIN,
@@ -177,10 +178,15 @@ export async function getAiGateStatus(db: DatabaseAdapter, tenantId: string): Pr
     [tenantId]
   );
   const cfg = getConfig();
+  const privacy = await getPrivacySettings(db, tenantId);
   return {
     serverAllowsExternal: cfg.aiAllowExternalInference,
-    workspaceAllowsExternal: row ? isTrue(row.allow_external_inference) : cfg.aiAllowExternalInference,
+    // External AI is the admin's opt-in, so a workspace without settings has it off.
+    workspaceAllowsExternal: row ? isTrue(row.allow_external_inference) : false,
     killSwitch: row ? isTrue(row.kill_switch) : false,
+    ksaOnly: privacy.dataLocation === 'ksa_only',
+    noticeConfirmed: privacy.externalAi.current,
+    noticeConfirmedAt: privacy.externalAi.confirmedAt,
   };
 }
 
@@ -336,6 +342,10 @@ export async function saveAiKeyAssignment(db: DatabaseAdapter, input: SaveAssign
     const c = input.agents[agent];
     if (c !== AGENT_CHOICE_MAIN && c !== AGENT_CHOICE_RULES && !ids.has(c)) return { ok: false, status: 400, error: 'Choose a saved key.' };
   }
+  if (input.allowExternal === true) {
+    const refused = await refuseExternalAiIfKsaOnly(db, input.tenantId);
+    if (refused) return { ok: false, status: 409, error: refused };
+  }
   const now = new Date().toISOString();
   await ensureSettingsRow(db, input.tenantId, input.userId, now);
   await db.execute(`UPDATE ai_key_settings SET mode = ?, main_key_id = ?, updated_by = ?, updated_at = ? WHERE tenant_id = ?`, [
@@ -372,6 +382,8 @@ export async function saveAiKeyAssignment(db: DatabaseAdapter, input: SaveAssign
       now,
       input.tenantId,
     ]);
+    // The box sits under the notice about sending data outside Saudi Arabia; saving it ticked confirms that notice.
+    if (input.allowExternal) await confirmExternalAiNotice(db, input.tenantId, input.userId);
   }
   await recordAuditEvent(db, {
     tenantId: input.tenantId,

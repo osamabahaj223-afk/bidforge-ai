@@ -46,6 +46,11 @@ export interface DsrRow {
   subject_ref: string;
   status: string;
   created_at?: string;
+  due_at?: string | null;
+  detected_at?: string | null;
+  authority_notified_at?: string | null;
+  subjects_notified_at?: string | null;
+  raised_by_subject?: number | boolean | null;
 }
 
 export interface CompanyProfileRow {

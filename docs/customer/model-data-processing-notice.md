@@ -8,7 +8,9 @@
 - **Local model (optional).** If your operator runs a model server inside the deployment and your
   administrator selects it, technical sections are drafted by that model. Content stays within the
   deployment.
-- **External provider (optional).** Only if your operator enables it and your administrator consents.
+- **External provider (optional).** Only if your operator enables it and your administrator consents by
+  ticking the box under a notice that the text leaves Saudi Arabia (recorded with the time and notice
+  version). With Data location set to **Saudi Arabia only**, no external provider is used.
   For each technical section drafted, the bid title, customer name, the section's requirements with your
   responses, and matching approved knowledge text are sent over HTTPS to the provider.
   Provider, processing region, retention and training terms:
