@@ -6,10 +6,11 @@ import { snapshotBidAndInvalidateApprovals } from './versioning';
 import { extractPendingConfirmations } from '@/lib/confirmations';
 import { proposalStructure, structureOfBid, type DocumentKind, type StructureEntry, type StructureKey } from '@/lib/proposal-templates/structures';
 import { buildRequirementResponses, type SixStepRequirement } from '@/lib/proposal-templates/six-step';
+import { bidBuyer } from '@/lib/bid-sector/sectors';
 
 export interface StructureView {
   structure: StructureKey;
-  /** Picked from the customer and the sections the bid already has. */
+  /** Picked from the buyer type and the sections the bid already has. */
   suggested: StructureKey;
   documentType: DocumentKind;
   language: 'en' | 'ar' | 'bilingual';
@@ -38,9 +39,12 @@ async function existingKeys(db: DatabaseAdapter, tenantId: string, bidId: string
 }
 
 export async function loadStructureView(db: DatabaseAdapter, tenantId: string, bidId: string, kind: DocumentKind, chosen?: StructureKey): Promise<StructureView> {
-  const bid = await db.queryOne<{ customer_name: string }>(`SELECT customer_name FROM bids WHERE id = ? AND tenant_id = ?`, [bidId, tenantId]);
+  const bid = await db.queryOne<{ customer_name: string; buyer_sector: string | null; oil_gas_buyer: string | null }>(
+    `SELECT customer_name, buyer_sector, oil_gas_buyer FROM bids WHERE id = ? AND tenant_id = ?`,
+    [bidId, tenantId]
+  );
   const allKeys = await db.query<{ section_key: string }>(`SELECT section_key FROM draft_sections WHERE tenant_id = ? AND bid_id = ?`, [tenantId, bidId]);
-  const suggested = structureOfBid(bid?.customer_name, allKeys.map((r) => r.section_key));
+  const suggested = structureOfBid(bid?.customer_name, allKeys.map((r) => r.section_key), bid ? bidBuyer(bid) : null);
   const structure = chosen ?? suggested;
   const rows = await existingKeys(db, tenantId, bidId, kind);
   const keys = new Set(rows.map((r) => r.section_key));

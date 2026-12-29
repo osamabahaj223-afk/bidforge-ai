@@ -9,7 +9,8 @@ import { apiErrorText, readJson } from '../ui/cx';
 import type { BidWorkspace } from './useBidWorkspace';
 import { useI18n } from '@/lib/i18n';
 
-type StructureKey = 'government' | 'aramco';
+type StructureKey = 'government' | 'aramco' | 'private' | 'oil_gas';
+const STRUCTURES: readonly StructureKey[] = ['government', 'aramco', 'private', 'oil_gas'];
 
 interface Entry {
   key: string;
@@ -28,7 +29,7 @@ interface StructureResponse {
 }
 
 /**
- * Offers the Saudi government or Aramco format for the open document. A person picks missing sections
+ * Offers the Saudi government, Saudi Aramco, private company or oil and gas format for the open document. A person picks missing sections
  * to add, or makes the whole document follow the format. Written text is never removed. For the
  * technical document it also writes the six-step responses to the requirements.
  */
@@ -142,7 +143,8 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
     }
   };
 
-  const structureName = (s: StructureKey) => (s === 'aramco' ? tr('Saudi Aramco') : tr('Saudi government'));
+  const structureName = (s: StructureKey) =>
+    s === 'aramco' ? tr('Saudi Aramco') : s === 'private' ? tr('Private company') : s === 'oil_gas' ? tr('Other oil and gas') : tr('Saudi government');
 
   return (
     <details className="group border-t border-line">
@@ -155,7 +157,7 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
       </summary>
       <div className="px-3 pb-3 space-y-2">
         <div className="flex flex-wrap items-center gap-2 px-1" role="group" aria-label={tr('Structure')}>
-          {(['government', 'aramco'] as const).map((s) => (
+          {STRUCTURES.map((s) => (
             <Button
               key={s}
               size="sm"
@@ -166,7 +168,7 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
               {structureName(s)}
             </Button>
           ))}
-          <span className="text-[11px] text-slate-500">{tr('Suggested for this customer: {0}', structureName(data.suggested))}</span>
+          <span className="text-[11px] text-slate-500">{tr('Suggested for this buyer: {0}', structureName(data.suggested))}</span>
         </div>
         <div className="rounded-md border border-line px-2.5 py-2 space-y-1.5">
           <p className="text-xs text-slate-600">

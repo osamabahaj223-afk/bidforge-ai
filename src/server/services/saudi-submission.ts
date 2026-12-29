@@ -3,7 +3,7 @@ import { randomId } from '../security/crypto';
 import { bidItemsWithCompanyDocuments, type CompanyProfileRef } from './company-documents';
 import { requirementByKey } from '@/lib/saudi-tender/catalogue';
 import { gulfDocumentByKey } from '@/lib/gulf-tender/countries';
-import { structureForCustomer } from '@/lib/proposal-templates/structures';
+import { bidBuyer, isSaudiAramco, procurementSectorOf, type BuyerChoice } from '@/lib/bid-sector/sectors';
 import { suggestRegime } from '@/lib/saudi-tender/dates';
 import {
   DEFAULT_PROFILE,
@@ -58,10 +58,18 @@ export interface StoredProfile extends SubmissionProfile {
   updatedAt: string | null;
 }
 
-/** True when the bid's customer is Saudi Aramco. */
+/** Who the bid is for, from its buyer type (older bids: from the customer name). */
+export async function loadBidBuyer(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<BuyerChoice> {
+  const bid = await db.queryOne<{ customer_name: string | null; buyer_sector: string | null; oil_gas_buyer: string | null }>(
+    `SELECT customer_name, buyer_sector, oil_gas_buyer FROM bids WHERE tenant_id = ? AND id = ?`,
+    [tenantId, bidId]
+  );
+  return bidBuyer(bid ?? {});
+}
+
+/** True when the bid's buyer is Saudi Aramco. */
 export async function isAramcoBid(db: DatabaseAdapter, tenantId: string, bidId: string): Promise<boolean> {
-  const bid = await db.queryOne<{ customer_name: string | null }>(`SELECT customer_name FROM bids WHERE tenant_id = ? AND id = ?`, [tenantId, bidId]);
-  return structureForCustomer(bid?.customer_name) === 'aramco';
+  return isSaudiAramco(await loadBidBuyer(db, tenantId, bidId));
 }
 
 export async function loadSubmissionProfile(
@@ -76,15 +84,17 @@ export async function loadSubmissionProfile(
      FROM bid_submission_profiles WHERE tenant_id = ? AND bid_id = ?`,
     [tenantId, bid.id]
   );
-  const isAramco = await isAramcoBid(db, tenantId, bid.id);
+  const buyer = await loadBidBuyer(db, tenantId, bid.id);
+  const isAramco = isSaudiAramco(buyer);
   if (!row) {
     // Until someone saves the profile, the bid deadline stands in for the opening date and the
     // regime follows the bid's creation date. Both are shown to the user as editable defaults.
     const announcement = bid.created_at ? riyadhDate(bid.created_at) : null;
     return {
       ...DEFAULT_PROFILE,
-      // Aramco buys under its own terms, not the government tenders law or Etimad.
-      sector: isAramco ? 'private' : DEFAULT_PROFILE.sector,
+      // Only government agencies fall under the government tenders law and Etimad. Aramco, other oil and
+      // gas buyers and private companies buy under their own terms.
+      sector: procurementSectorOf(buyer.sector),
       isAramco,
       regime: suggestRegime(announcement),
       openingDate: riyadhDate(bid.deadline),

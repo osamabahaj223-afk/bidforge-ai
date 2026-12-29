@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CreateBidSchema, type TemplateConfig } from '@/lib/types';
-import { structureForCustomer, structureSectionRows, usesSaudiFormats } from '@/lib/proposal-templates/structures';
+import { structureForBuyer, structureSectionRows, usesSaudiFormats } from '@/lib/proposal-templates/structures';
+import { normaliseBuyer, suggestBuyerFromName, type BuyerChoice } from '@/lib/bid-sector/sectors';
 import { countryFromJurisdiction, defaultSectionRows, sectionOutlineText } from '@/lib/gulf-tender/proposal-sections';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
@@ -28,11 +29,14 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ bids });
 }
 
-/** Saudi bids start from the government or Aramco format; other Gulf countries keep their own list. */
-function startingSections(kind: 'technical' | 'commercial', d: { jurisdiction: string; customerName: string; responseLanguage: string }) {
+/**
+ * The sections a new bid starts with. Private and oil and gas buyers set their own format in every
+ * country; government bids follow the Saudi government forms, or each Gulf country's own list.
+ */
+function startingSections(kind: 'technical' | 'commercial', d: { jurisdiction: string; responseLanguage: string }, buyer: BuyerChoice) {
   const country = countryFromJurisdiction(d.jurisdiction);
-  return usesSaudiFormats(country)
-    ? structureSectionRows(structureForCustomer(d.customerName), kind, d.responseLanguage)
+  return buyer.sector !== 'government' || usesSaudiFormats(country)
+    ? structureSectionRows(structureForBuyer(buyer), kind, d.responseLanguage)
     : defaultSectionRows(kind, country, d.responseLanguage);
 }
 
@@ -58,6 +62,9 @@ export async function POST(request: NextRequest) {
 
   const db = await tenantDb(auth.session.tenantId);
   const d = parsed.data;
+  const buyer = d.buyerSector
+    ? normaliseBuyer(d.buyerSector, d.oilGasBuyer, d.customerName)
+    : (suggestBuyerFromName(d.customerName) ?? { sector: 'government' as const, oilGasBuyer: null });
 
   const bidRefusal = await enforceLimit(db, auth.session.tenantId, 'bidsPerMonth');
   if (bidRefusal) return bidRefusal;
@@ -169,6 +176,12 @@ export async function POST(request: NextRequest) {
         now,
       ]
     );
+    await tx.execute(`UPDATE bids SET buyer_sector = ?, oil_gas_buyer = ? WHERE id = ? AND tenant_id = ?`, [
+      buyer.sector,
+      buyer.oilGasBuyer,
+      bidId,
+      auth.session.tenantId,
+    ]);
     if (d.referenceNumber || d.clientDepartment) {
       await tx.execute(`UPDATE bids SET reference_number = ?, client_department = ? WHERE id = ? AND tenant_id = ?`, [
         d.referenceNumber,
@@ -219,7 +232,7 @@ export async function POST(request: NextRequest) {
         templateConfig: chosenTechCfg,
       });
     } else {
-      const defaultTechSections = startingSections('technical', d);
+      const defaultTechSections = startingSections('technical', d, buyer);
       for (const sec of defaultTechSections) {
         await tx.execute(
           `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, title_ar, description, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
@@ -253,7 +266,7 @@ export async function POST(request: NextRequest) {
         templateConfig: chosenCommCfg,
       });
     } else {
-      const defaultCommSections = startingSections('commercial', d);
+      const defaultCommSections = startingSections('commercial', d, buyer);
       for (const sec of defaultCommSections) {
         await tx.execute(
           `INSERT INTO draft_sections (id, tenant_id, bid_id, document_type, section_key, title, title_ar, description, section_number, sort_order, current_version_id, is_controlled, is_optional, rtl_direction, updated_at)
@@ -289,6 +302,8 @@ export async function POST(request: NextRequest) {
         opportunityCode: d.opportunityCode,
         technicalTemplateId: chosenTechTplId,
         commercialTemplateId: chosenCommTplId,
+        buyerSector: buyer.sector,
+        oilGasBuyer: buyer.oilGasBuyer,
       },
     });
   }, auth.session.tenantId);

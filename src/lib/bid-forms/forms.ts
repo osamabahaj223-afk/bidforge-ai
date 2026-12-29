@@ -375,6 +375,8 @@ const BUILDERS: Record<string, Builder> = {
     ...evidenceList(c, t),
   ],
   hse_plan: (c, t) => {
+    // The Form L letters belong to the government (EXPRO) forms; company buyers get plain headings.
+    const gov = c.structure === 'government';
     const y = [t('Year 1', 'السنة 1'), t('Year 2', 'السنة 2'), t('Year 3', 'السنة 3')];
     const stats: Array<[string, string]> = [
       ['Lost workday cases', 'حالات أيام العمل المفقودة'],
@@ -384,18 +386,19 @@ const BUILDERS: Record<string, Builder> = {
       ['Hours worked', 'ساعات العمل'],
     ];
     return [
-      `### ${t('Form L: documents submitted', 'النموذج ل: الوثائق المقدمة')}`,
+      gov ? `### ${t('Form L: documents submitted', 'النموذج ل: الوثائق المقدمة')}` : `### ${t('HSE documents submitted', 'وثائق الصحة والسلامة والبيئة المقدمة')}`,
       ...points(c, t, [
         ['1. Written safety program', '1. برنامج السلامة المكتوب'],
         ['2. Safety and environmental accreditation from a second party', '2. اعتماد السلامة والبيئة من طرف ثانٍ'],
         ['3. Orientation program for new hires', '3. برنامج تهيئة الموظفين الجدد'],
         ['4. Program for new or promoted foremen', '4. برنامج المراقبين الجدد أو المترقين'],
         ['5. Risk assessment for this contract', '5. تقييم المخاطر لهذا العقد'],
+        ...(gov ? [] : ([['6. ISO 45001 certificate, or a description of the safety management system', '6. شهادة ISO 45001 أو وصف نظام إدارة السلامة']] as Array<[string, string]>)),
       ], [t('Document', 'الوثيقة'), t('Attached (reference) or not applicable', 'مرفق (المرجع) أو لا ينطبق')]),
-      `### ${t('Form L-1: safety performance, three most recent years', 'النموذج ل-1: أداء السلامة لآخر ثلاث سنوات')}`,
+      gov ? `### ${t('Form L-1: safety performance, three most recent years', 'النموذج ل-1: أداء السلامة لآخر ثلاث سنوات')}` : `### ${t('Safety performance, three most recent years', 'أداء السلامة لآخر ثلاث سنوات')}`,
       ...table([t('Our company', 'شركتنا'), ...y], stats.map(([en, ar]) => [t(en, ar), M, M, M])),
       ...table([t('Subcontractors under our direction', 'المقاولون من الباطن تحت إدارتنا'), ...y], stats.map(([en, ar]) => [t(en, ar), M, M, M])),
-      `### ${t('Form L-1: questionnaire', 'النموذج ل-1: الاستبيان')}`,
+      gov ? `### ${t('Form L-1: questionnaire', 'النموذج ل-1: الاستبيان')}` : `### ${t('Safety questionnaire', 'استبيان السلامة')}`,
       ...points(c, t, [
         ['Description of each fatality, ours and subcontractors’ (or none)', 'وصف كل حالة وفاة لدينا أو لدى المقاولين من الباطن (أو لا يوجد)'],
         ['Who receives accident reports, and how often', 'من يتلقى تقارير الحوادث ومعدل إرسالها'],
@@ -648,7 +651,7 @@ const BUILDERS: Record<string, Builder> = {
       c.paymentTerms.paymentDays !== null ? `- ${t('Payment period:', 'مدة السداد:')} ${c.paymentTerms.paymentDays} ${t('days', 'يومًا')}` : null,
     ].filter((x): x is string => x !== null);
     let running = new Decimal(0);
-    const agreed = c.payments.length || c.structure === 'aramco'
+    const agreed = c.payments.length || c.structure !== 'government'
       ? [
           `### ${t('Payment milestones', 'مراحل الدفع')}`,
           ...table(
@@ -730,6 +733,52 @@ const BUILDERS: Record<string, Builder> = {
     ]),
   signature_only: (c, t) => signature(c, t),
 
+  // ------------------------------------------------------------------ oil and gas sections
+  vendor_prequalification: (c, t) => {
+    const cr = c.documents.commercial_registration;
+    return [
+      ...table(field(t), [
+        [t('Vendor or supplier number with the buyer', 'رقم المورد لدى المشتري'), M],
+        [t('Registration status with the buyer', 'حالة التسجيل لدى المشتري'), M],
+        [t('Safety prequalification: status and date', 'التأهيل المسبق للسلامة: الحالة والتاريخ'), M],
+        [t('ISO 45001 certificate, or the safety management system used', 'شهادة ISO 45001 أو نظام إدارة السلامة المعتمد'), M],
+        [t('Technical and quality approvals for the items offered', 'الاعتمادات الفنية واعتمادات الجودة للبنود المعروضة'), M],
+        [t('Cybersecurity certificate the buyer asks for: type and expiry', 'شهادة الأمن السيبراني التي يطلبها المشتري: النوع وتاريخ الانتهاء'), M],
+        [t('Local value certificate (IKTVA, ICV or similar): score and expiry', 'شهادة القيمة المحلية (اكتفاء أو ICV أو ما يماثلها): الدرجة وتاريخ الانتهاء'), M],
+        [t('Commercial registration No. and expiry', 'رقم السجل التجاري وتاريخ انتهائه'), cr?.reference ? `${cell(cr.reference)} / ${soft(cr.expiry)}` : M],
+      ]),
+      draftNote(
+        c.lang,
+        'Give only what your registration records and certificates show. Write “not applicable” where the buyer does not ask for an item.',
+        'اذكر فقط ما تثبته سجلات التسجيل والشهادات لديك. واكتب "لا ينطبق" للبند الذي لا يطلبه المشتري.'
+      ),
+      '',
+      ...requirementTable(c, t),
+      ...evidenceList(c, t),
+    ];
+  },
+  engineering_standards_compliance: (c, t) => [
+    t(
+      'We have reviewed the standards and specifications listed in the bid pack. Our position on each one is below; every exception is also listed in the exceptions section.',
+      'راجعنا المعايير والمواصفات الواردة في حزمة المناقصة، وموقفنا من كل منها مبيّن أدناه، وكل استثناء مذكور أيضًا في قسم الاستثناءات.'
+    ),
+    '',
+    draftNote(c.lang, 'Copy each standard’s code and revision exactly as the bid pack lists it.', 'انسخ رمز كل معيار وإصداره كما وردا في حزمة المناقصة تمامًا.'),
+    '',
+    ...table(
+      [
+        t('No.', 'الرقم'),
+        t('Standard or specification (code and revision)', 'المعيار أو المواصفة (الرمز والإصدار)'),
+        t('Clause', 'البند'),
+        t('Position: comply, exception or not applicable', 'الموقف: ملتزم أو استثناء أو لا ينطبق'),
+        t('How it is met, or the proposed alternative', 'كيفية الالتزام أو البديل المقترح'),
+      ],
+      [['1', M, M, M, M]]
+    ),
+    ...requirementTable(c, t),
+    ...evidenceList(c, t),
+  ],
+
   // ------------------------------------------------------------------ Aramco sections
   bidding_instructions: (c, t) =>
     table(question(t), [
@@ -786,7 +835,7 @@ function deviations(c: FormContext, t: (en: string, ar: string) => string, comme
 }
 
 /** Forms with room for a written answer: an AI draft goes above the form's own fields. */
-const NARRATIVE = new Set(['design_execution_plan', 'project_schedule', 'project_management', 'hse_plan', 'quality_assurance', 'technical_architecture', 'technical_documents', 'environmental_compliance', 'importation_materials_plan', 'saudization_plan']);
+const NARRATIVE = new Set(['engineering_standards_compliance', 'design_execution_plan', 'project_schedule', 'project_management', 'hse_plan', 'quality_assurance', 'technical_architecture', 'technical_documents', 'environmental_compliance', 'importation_materials_plan', 'saudization_plan']);
 
 /** Section keys that older bids, templates and the section library use, and the content each one gets. */
 const ALIASES: Record<string, string> = {

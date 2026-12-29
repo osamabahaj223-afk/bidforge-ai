@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { addStructureSections, applyStructure, loadStructureView } from '@/server/services/proposal-structure';
+import { STRUCTURE_KEYS } from '@/lib/proposal-templates/structures';
 
 const Kind = z.enum(['technical', 'commercial']);
-const Structure = z.enum(['government', 'aramco']);
+const Structure = z.enum(STRUCTURE_KEYS);
 
-/** The government or Aramco format for one document, with the sections the bid already has. */
+/** One format (government, Aramco, private or oil and gas) for one document, with the sections the bid already has. */
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await requireApiAuth(request, 'bid:read');
   if (!auth.ok) return auth.response;

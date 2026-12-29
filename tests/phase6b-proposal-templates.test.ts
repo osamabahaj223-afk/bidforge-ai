@@ -112,8 +112,9 @@ describe('Phase 6b: adding structure sections and writing responses', () => {
       [TENANT, BID, docType]
     );
 
-  it('suggests the format from the customer and adds only what a person picks', async () => {
-    await ctx.db.execute(`UPDATE bids SET customer_name = 'Saudi Aramco' WHERE id = ?`, [BID]);
+  it('suggests the format from the buyer type and adds only what a person picks', async () => {
+    // The buyer type decides the format (migration 0030 set it from the customer name for older bids).
+    await ctx.db.execute(`UPDATE bids SET customer_name = 'Saudi Aramco', buyer_sector = 'oil_gas', oil_gas_buyer = 'saudi_aramco' WHERE id = ?`, [BID]);
     const view = await getStructure(buildAuthedRequest({ url: `${base}/sections/structure?documentType=technical`, method: 'GET', userId: 'usr_owner_a', tenantId: TENANT }), params);
     const data = await view.json();
     expect(data.structure).toBe('aramco');

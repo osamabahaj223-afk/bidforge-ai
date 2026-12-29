@@ -13,6 +13,7 @@ import { pipelineSignalsOf } from './bid/workflow';
 import { ConfirmDialog } from './ui/Dialog';
 import { Skeleton } from './ui/Skeleton';
 import { useI18n } from '@/lib/i18n';
+import { bidBuyer } from '@/lib/bid-sector/sectors';
 
 function StepLoading() {
   return (
@@ -43,6 +44,7 @@ const load = {
   requirements: () => import('./bid/RequirementsTab'),
   review: () => import('./bid/ReviewTab'),
   assistant: () => import('./bid/TenderAssistantPanel'),
+  buyer: () => import('./bid/BuyerRequirementsPanel'),
 };
 const BidTrackingPanel = dynamic(() => load.tracking().then((m) => m.BidTrackingPanel), { loading: StepLoading });
 const ContractRiskAndEpcPanel = dynamic(() => load.contract().then((m) => m.ContractRiskAndEpcPanel), { loading: StepLoading });
@@ -63,6 +65,7 @@ const PreviewDialog = dynamic(() => load.preview().then((m) => m.PreviewDialog))
 const RequirementsTab = dynamic(() => load.requirements().then((m) => m.RequirementsTab), { loading: StepLoading });
 const ReviewTab = dynamic(() => load.review().then((m) => m.ReviewTab), { loading: StepLoading });
 const TenderAssistantPanel = dynamic(() => load.assistant().then((m) => m.TenderAssistantPanel), { loading: StepLoading });
+const BuyerRequirementsPanel = dynamic(() => load.buyer().then((m) => m.BuyerRequirementsPanel), { loading: StepLoading });
 
 interface BidWorkspaceProps {
   session: SessionContext;
@@ -91,6 +94,7 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
     pipelineSignals,
   });
   const bid = ws.bid;
+  const buyer = bidBuyer(bid);
   // The side panel reloads whenever an agent runs or is decided, or the bid itself changes.
   const intelKey = `${pipeline.run?.id ?? ''}:${(pipeline.run?.agents ?? []).map((a) => `${a.status}${a.ranAt ?? ''}`).join(',')}:${bid.tender_fee ?? ''}:${bid.deadline}:${bid.reference_number ?? ''}`;
 
@@ -131,7 +135,7 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
             <div className="space-y-6">
               <IntakeTab ws={ws} mode="overview" />
               <BidDetailsCard
-                key={`${bid.deadline}|${bid.reference_number ?? ''}|${bid.client_department ?? ''}|${bid.tender_fee ?? ''}|${bid.contract_duration ?? ''}`}
+                key={`${bid.deadline}|${bid.reference_number ?? ''}|${bid.client_department ?? ''}|${bid.tender_fee ?? ''}|${bid.contract_duration ?? ''}|${buyer.sector}|${buyer.oilGasBuyer ?? ''}`}
                 bidId={bid.id}
                 canEdit={ws.can.editBid}
                 onSaved={() => ws.refresh()}
@@ -142,8 +146,11 @@ export function BidWorkspaceClient({ session, bidId, initialData, initialKnowled
                   contractDuration: bid.contract_duration ?? '',
                   currency: bid.currency,
                   deadline: bid.deadline,
+                  buyerSector: buyer.sector,
+                  oilGasBuyer: buyer.oilGasBuyer,
                 }}
               />
+              <BuyerRequirementsPanel bidId={bid.id} buyerKey={`${buyer.sector}|${buyer.oilGasBuyer ?? ''}`} />
               <BidAgentPanel bidId={bid.id} canRun={ws.can.editBid} />
               <BidTrackingPanel bidId={bid.id} canEdit={ws.can.editBid} />
             </div>

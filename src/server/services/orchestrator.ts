@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { bidBuyer, type BuyerChoice } from '@/lib/bid-sector/sectors';
+import { sectorPromptBlock } from '@/lib/bid-sector/prompts';
 import { isManualReviewMarker } from './text-quality';
 import type { ProposalDocumentType, TemplateConfig } from '@/lib/types';
 import type { DatabaseAdapter } from '../db/adapter';
@@ -498,8 +500,11 @@ export function buildTechnicalDraftPrompt(input: {
   projectFacts?: Array<{ label: string; value: string }>;
   /** Details the bid team entered against statements of this section, already framed as untrusted text. */
   teamDetails?: Array<{ id: string; confirmed: boolean; framedStatement: string; framedDetails: string }>;
+  /** Who the bid is for. Government bids, and calls that leave it out, add nothing to the prompt. */
+  buyer?: BuyerChoice | null;
 }): string {
   const scope = input.requirementsScope ?? 'mapped';
+  const buyerBlock = input.buyer ? sectorPromptBlock(input.buyer) : '';
   const facts = (input.projectFacts ?? []).filter((f) => f.value.trim());
   const team = input.teamDetails ?? [];
   return [
@@ -508,6 +513,7 @@ export function buildTechnicalDraftPrompt(input: {
     `CUSTOMER: ${input.customerName}`,
     `WRITE IN: ${input.language === 'ar' ? 'Arabic (formal, right-to-left)' : 'English'}`,
     '',
+    ...(buyerBlock ? [buyerBlock, ''] : []),
     'PROJECT FACTS (from the bid record; cite as [Bid record]):',
     ...(facts.length > 0 ? facts.map((f) => `- ${f.label}: ${f.value}`) : ['(none recorded)']),
     '',
@@ -806,6 +812,7 @@ export async function runScopedDraftSectionStage(params: {
         customerName: scanAndFrameUntrustedText(bid.customer_name, 'CUSTOMER_NAME').sanitizedText,
         sectionTitle: section.title.replace(/[<>]/g, ''),
         language: section.rtl_direction === 'rtl' ? 'ar' : 'en',
+        buyer: bidBuyer(bid as { buyer_sector?: unknown; oil_gas_buyer?: unknown; customer_name?: string | null }),
         formPoints: isForm ? formPoints(sectionKey, lang) : [],
         requirements: promptReqs,
         requirementsScope: mappedReqs.length > 0 ? 'mapped' : 'related',

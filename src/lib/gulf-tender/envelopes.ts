@@ -11,6 +11,7 @@ import Decimal from 'decimal.js';
 import { addCalendarDays, daysBetween, formatDualDate, parseIsoDate } from '../saudi-tender/dates';
 import type { ChecklistItemState, ReadinessIssue, ReadinessResult, TenderMention } from '../saudi-tender/readiness';
 import type { SourceRef, VerificationStatus } from '../saudi-tender/catalogue';
+import { OIL_GAS_BUYER_INFO, type BuyerChoice } from '../bid-sector/sectors';
 import {
   COUNTRIES,
   ENVELOPE_MODE_TEXT,
@@ -406,6 +407,12 @@ export function evaluateEnvelopes(params: {
   saudi?: ReadinessResult | null;
   /** Saudi Arabia only: the buyer is Saudi Aramco. */
   aramco?: boolean;
+  /**
+   * Who the bid is for. Outside Saudi Arabia a private or oil and gas buyer sets its own terms, so
+   * the country's public tender rules are not applied. In Saudi Arabia the submission profile's
+   * sector decides, as before.
+   */
+  buyer?: BuyerChoice | null;
   /** Settings for countries other than Saudi Arabia. */
   settings?: GulfTenderSettings;
   items?: ChecklistItemState[];
@@ -418,9 +425,12 @@ export function evaluateEnvelopes(params: {
   checkDocumentExpiry?: boolean;
 }): EnvelopeResult {
   const country = COUNTRIES[params.country] ?? COUNTRIES.SA;
-  // A company buyer in Saudi Arabia sets its own terms: the government law, its rules and Etimad do not apply.
-  const companyBuyer = country.code === 'SA' && params.saudi?.sector === 'private';
-  const aramco = companyBuyer && params.aramco === true;
+  // A company buyer sets its own terms: the government law, its rules and portals do not apply.
+  const companyBuyer =
+    country.code === 'SA' ? params.saudi?.sector === 'private' : Boolean(params.buyer && params.buyer.sector !== 'government');
+  const aramco = country.code === 'SA' && companyBuyer && params.aramco === true;
+  const buyerChannel =
+    companyBuyer && params.buyer?.sector === 'oil_gas' && params.buyer.oilGasBuyer ? OIL_GAS_BUYER_INFO[params.buyer.oilGasBuyer].channelEn : null;
   const today = params.today;
   const content = params.content ?? null;
   const general: ReadinessIssue[] = [];
@@ -487,8 +497,8 @@ export function evaluateEnvelopes(params: {
 
     // Envelopes
     const mode = country.envelopeMode.value;
-    separateEnvelopes = mode === 'required' ? true : s.tenderRequiresTwoEnvelopes;
-    if (mode !== 'required' && s.tenderRequiresTwoEnvelopes === null) {
+    separateEnvelopes = mode === 'required' && !companyBuyer ? true : s.tenderRequiresTwoEnvelopes;
+    if ((mode !== 'required' || companyBuyer) && s.tenderRequiresTwoEnvelopes === null) {
       general.push({
         severity: 'info',
         message: 'Record whether the tender documents ask for separate technical and commercial envelopes.',
@@ -496,7 +506,7 @@ export function evaluateEnvelopes(params: {
     }
 
     // Offer validity
-    const ov = country.offerValidityDays?.value;
+    const ov = companyBuyer ? undefined : country.offerValidityDays?.value;
     const validityDays = s.offerValidityDays ?? ov?.usual ?? null;
     if (s.offerValidityDays !== null && ov) {
       if (ov.min && s.offerValidityDays < ov.min) {
@@ -515,7 +525,8 @@ export function evaluateEnvelopes(params: {
     offerValidUntil = opening && validityDays ? addCalendarDays(opening, validityDays) : null;
 
     // Bid bond
-    const rule = country.bidBond?.value ?? null;
+    // A company buyer's bond, if any, is set by its tender documents, not by the country's law.
+    const rule = companyBuyer ? null : (country.bidBond?.value ?? null);
     const pct = parseMoney(s.bidBondPct);
     const base = rule?.base ?? 'offer_value';
     const offerValue = parseMoney(s.offerValue) ?? parseMoney(content?.commercial.estimate?.totalPrice ?? null);
@@ -548,7 +559,7 @@ export function evaluateEnvelopes(params: {
             ? `In ${country.nameEn} the bid bond is a share of the estimated tender value. Enter it to calculate the amount.`
             : 'Enter the offer value to calculate the bid bond amount.',
       });
-    } else if (!pct && country.bidBond) {
+    } else if (!pct && country.bidBond && !companyBuyer) {
       general.push({ severity: 'info', itemKey: 'gulf.bid_bond', message: 'Enter the bid bond rate from the tender documents.' });
     }
 
@@ -561,7 +572,7 @@ export function evaluateEnvelopes(params: {
       });
     }
 
-    const validityRule = country.bidBondValidity?.value ?? null;
+    const validityRule = companyBuyer ? null : (country.bidBondValidity?.value ?? null);
     const mustRunUntil = opening && validityRule ? bondRunsUntil(validityRule, opening, validityDays) : null;
     const bondUntil = isoOrNull(s.bidBondValidUntil);
     const bondDoc = documents.find((d) => d.key === 'gulf.bid_bond');
@@ -590,7 +601,7 @@ export function evaluateEnvelopes(params: {
 
     bidBond = {
       pct: pct ? pct.toString() : null,
-      base: country.bidBond ? base : null,
+      base: country.bidBond && !companyBuyer ? base : null,
       requiredAmount,
       mustRunUntil,
       mustRunUntilDisplay: formatDualDate(mustRunUntil),
@@ -621,7 +632,7 @@ export function evaluateEnvelopes(params: {
       nameEn: country.nameEn,
       nameAr: country.nameAr,
       currency: country.currency,
-      portal: aramco ? 'Saudi Aramco e-bidding portal' : companyBuyer ? 'The buyer’s own channel' : country.portal,
+      portal: aramco ? 'Saudi Aramco e-bidding portal' : buyerChannel ?? (companyBuyer ? 'The buyer’s own channel' : country.portal),
       lawEn: companyBuyer ? 'The buyer’s own tender terms' : country.lawEn,
     },
     envelopeMode: country.envelopeMode.value,

@@ -2,7 +2,8 @@ import Decimal from 'decimal.js';
 import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { inspectTechnicalPriceLeakage } from './leakage-guard';
-import { loadChecklistItems, buildSubmissionReadiness, isAramcoBid, riyadhDate, type StoredProfile } from './saudi-submission';
+import { loadChecklistItems, buildSubmissionReadiness, loadBidBuyer, riyadhDate, type StoredProfile } from './saudi-submission';
+import { procurementSectorOf } from '@/lib/bid-sector/sectors';
 import { bidItemsWithCompanyDocuments } from './company-documents';
 import { COUNTRIES, isCountryCode, type CountryCode } from '@/lib/gulf-tender/countries';
 import {
@@ -112,7 +113,7 @@ export async function saveGulfSettings(
     );
     return;
   }
-  const sector = (await isAramcoBid(db, tenantId, bidId)) ? 'private' : 'government';
+  const sector = procurementSectorOf((await loadBidBuyer(db, tenantId, bidId)).sector);
   await db.execute(
     `INSERT INTO bid_submission_profiles (
        id, tenant_id, bid_id, sector, country_code, opening_date, offer_value, estimated_value, bid_bond_pct,
@@ -266,6 +267,7 @@ export async function buildEnvelopes(
     mentions: findGulfMentions(files, country),
     content,
     checkDocumentExpiry: company.checkDocumentExpiry,
+    buyer: await loadBidBuyer(db, tenantId, bid.id),
   });
   if (!options.canSeePrices) {
     result.bidBond.requiredAmount = null;

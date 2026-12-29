@@ -1,6 +1,7 @@
 import type { DatabaseAdapter } from '../db/adapter';
 import { riyadhDate } from '@/lib/saudi-tender/dates';
 import { selectFrameworks, type FrameworkSelection } from '@/lib/regulatory/registry';
+import { bidBuyer } from '@/lib/bid-sector/sectors';
 import { loadCurrentConfiguration } from '@/server/services/project-configuration';
 
 const GOVERNMENT_CATEGORIES = new Set(['government', 'semi_government']);
@@ -33,7 +34,10 @@ export async function loadBidFrameworks(params: {
   now?: Date;
 }): Promise<BidFrameworks | null> {
   const { db, tenantId, bidId } = params;
-  const bid = await db.queryOne<{ deadline: string | null }>(`SELECT deadline FROM bids WHERE id = ? AND tenant_id = ?`, [bidId, tenantId]);
+  const bid = await db.queryOne<{ deadline: string | null; customer_name: string | null; buyer_sector: string | null; oil_gas_buyer: string | null }>(
+    `SELECT deadline, customer_name, buyer_sector, oil_gas_buyer FROM bids WHERE id = ? AND tenant_id = ?`,
+    [bidId, tenantId]
+  );
   if (!bid) return null;
   const { configuration } = await loadCurrentConfiguration(db, tenantId, bidId);
   const profile = await db.queryOne<{ announcement_date: string | null; opening_date: string | null }>(
@@ -51,6 +55,9 @@ export async function loadBidFrameworks(params: {
   let buyerIsGovernment: boolean | null = null;
   if (categories.some((c) => GOVERNMENT_CATEGORIES.has(c))) buyerIsGovernment = true;
   else if (categories.length > 0 && categories.every((c) => NON_GOVERNMENT_CATEGORIES.has(c))) buyerIsGovernment = false;
+  // With no client category set, a private or oil and gas buyer type on the bid settles it: the government
+  // tenders law covers government agencies only. A government buyer type leaves it open, as before.
+  else if (categories.length === 0 && bidBuyer(bid).sector !== 'government') buyerIsGovernment = false;
 
   const announcedOn = profile?.announcement_date ? riyadhDate(profile.announcement_date) : null;
   const submissionSource = profile?.opening_date ?? bid.deadline;

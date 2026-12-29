@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BUYER_SECTORS, OIL_GAS_BUYERS } from './bid-sector/sectors';
 
 export const ROLES = [
   'admin',
@@ -71,6 +72,10 @@ export const CreateBidSchema = z.object({
   crmNotes: z.string().max(5000).default(''),
   referenceNumber: z.string().trim().max(80).default(''),
   clientDepartment: z.string().trim().max(200).default(''),
+  /** Who the bid is for. Left out: oil and gas when the customer name points to one, else government. */
+  buyerSector: z.enum(BUYER_SECTORS).optional(),
+  /** The oil and gas buyer; kept only when buyerSector is oil_gas. */
+  oilGasBuyer: z.enum(OIL_GAS_BUYERS).nullable().optional(),
   companyProfileId: z.string().min(1).nullable().optional(),
   templateId: z.string().min(1).nullable().optional(),
   technicalTemplateId: z.string().min(1).nullable().optional(),

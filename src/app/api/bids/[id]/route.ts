@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { summarizeStoredPages } from '@/server/services/page-summary';
 import { z } from 'zod';
+import { BUYER_SECTORS, OIL_GAS_BUYERS, bidBuyer, normaliseBuyer, procurementSectorOf } from '@/lib/bid-sector/sectors';
 import { extractBoqItemsFromBidSources, type BoqRequirementInput, type BoqSourceFileInput } from '@/lib/boq-parser';
 import type { TemplateConfig } from '@/lib/types';
 import { bidPricesForRole } from '@/server/auth/price-visibility';
@@ -194,6 +195,9 @@ const PatchBidSchema = z.object({
   contractDuration: z.string().trim().max(80).optional(),
   /** A new submission deadline, for example after an addendum. It is part of what was approved, so approvals are withdrawn. */
   deadline: z.string().datetime({ offset: true }).optional(),
+  /** Who the bid is for. Changes what is checked and suggested; written sections stay as they are. */
+  buyerSector: z.enum(BUYER_SECTORS).optional(),
+  oilGasBuyer: z.enum(OIL_GAS_BUYERS).nullable().optional(),
 });
 
 const DETAIL_COLUMNS = {
@@ -224,13 +228,48 @@ export async function PATCH(
   }
 
   const db = await tenantDb(auth.session.tenantId);
-  const bid = await db.queryOne<{ id: string; deadline: string }>(`SELECT id, deadline FROM bids WHERE id = ? AND tenant_id = ?`, [
-    bidId,
-    auth.session.tenantId,
-  ]);
+  const bid = await db.queryOne<{ id: string; deadline: string; customer_name: string; buyer_sector: string | null; oil_gas_buyer: string | null }>(
+    `SELECT id, deadline, customer_name, buyer_sector, oil_gas_buyer FROM bids WHERE id = ? AND tenant_id = ?`,
+    [bidId, auth.session.tenantId]
+  );
   if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
 
   const now = new Date().toISOString();
+
+  const otherChanges =
+    parsed.data.deadline !== undefined ||
+    (Object.keys(DETAIL_COLUMNS) as Array<keyof typeof DETAIL_COLUMNS>).some((k) => parsed.data[k] !== undefined) ||
+    Boolean(parsed.data.companyProfileId || parsed.data.templateId || parsed.data.technicalTemplateId || parsed.data.commercialTemplateId);
+  if (parsed.data.buyerSector !== undefined) {
+    const before = bidBuyer(bid);
+    const after = normaliseBuyer(parsed.data.buyerSector, parsed.data.oilGasBuyer, bid.customer_name);
+    if (before.sector !== after.sector || before.oilGasBuyer !== after.oilGasBuyer) {
+      await db.transaction(async (tx) => {
+        await tx.execute(`UPDATE bids SET buyer_sector = ?, oil_gas_buyer = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`, [
+          after.sector,
+          after.oilGasBuyer,
+          now,
+          bidId,
+          auth.session.tenantId,
+        ]);
+        // A saved submission profile follows: only government agencies fall under the government tenders law.
+        await tx.execute(`UPDATE bid_submission_profiles SET sector = ? WHERE bid_id = ? AND tenant_id = ?`, [
+          procurementSectorOf(after.sector),
+          bidId,
+          auth.session.tenantId,
+        ]);
+        await recordAuditEvent(tx, {
+          tenantId: auth.session.tenantId,
+          actorId: auth.session.userId,
+          eventType: 'bid.buyer_changed',
+          resourceType: 'bid',
+          resourceId: bidId,
+          metadata: { from: before, to: after },
+        });
+      }, auth.session.tenantId);
+    }
+    if (!otherChanges) return NextResponse.json({ ok: true, buyer: after });
+  }
 
   const deadline = parsed.data.deadline;
   if (deadline && Date.parse(deadline) !== Date.parse(bid.deadline)) {
