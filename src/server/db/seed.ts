@@ -6,6 +6,7 @@ import { hashPassword, sha256Hex } from '../security/crypto';
 import { recordAuditEvent } from '../services/audit';
 import { computeBidContentHash } from '../services/versioning';
 import { invoiceAmounts, addCycle, addDays } from '@/lib/subscriptions/state';
+import { PLANS } from '@/lib/subscriptions/plans';
 
 /** Default password of the synthetic demo accounts; override with DEMO_USER_PASSWORD. */
 export const DEMO_PASSWORD = 'DemoBidForge!2026';
@@ -1205,8 +1206,8 @@ async function backfillDualDocDefaultsIfNeeded(db: DatabaseAdapter): Promise<voi
 }
 
 /**
- * Synthetic subscriptions so the demo shows both cases: Najd on Professional with the founding
- * customer discount and one paid invoice, Red Sea on a Starter trial that ends soon.
+ * Synthetic subscriptions so the demo shows both cases: Najd on Professional at the launch price
+ * with one paid invoice, Red Sea on a Starter trial that ends soon.
  */
 async function seedDemoSubscriptions(db: DatabaseAdapter, tenantA: string, tenantB: string, now: Date): Promise<void> {
   const start = addDays(now, -75);
@@ -1214,10 +1215,10 @@ async function seedDemoSubscriptions(db: DatabaseAdapter, tenantA: string, tenan
   await db.execute(
     `INSERT INTO tenant_subscriptions (tenant_id, plan_code, status, billing_cycle, trial_ends_at, current_period_start, current_period_end,
        cancel_at_period_end, discount_pct, limit_overrides_json, payment_provider, notes, created_at, updated_at)
-     VALUES (?, 'professional', 'active', 'yearly', ?, ?, ?, ?, '40', '{}', 'manual', ?, ?, ?)`,
-    [tenantA, addDays(start, -1), start, end, false, 'DEMO: founding customer offer, 40% off the first year (synthetic).', now.toISOString(), now.toISOString()]
+     VALUES (?, 'professional', 'active', 'yearly', ?, ?, ?, ?, '0', '{}', 'manual', ?, ?, ?)`,
+    [tenantA, addDays(start, -1), start, end, false, 'DEMO: launch price (synthetic).', now.toISOString(), now.toISOString()]
   );
-  const amounts = invoiceAmounts('45000', '40');
+  const amounts = invoiceAmounts(PLANS.professional.yearlyPriceSar, '0');
   await db.execute(
     `INSERT INTO subscription_invoices (id, tenant_id, invoice_number, kind, plan_code, billing_cycle, period_start, period_end, description, currency,
        subtotal_sar, discount_sar, vat_sar, total_sar, status, issued_at, due_at, paid_at, payment_provider, payment_reference, created_at)

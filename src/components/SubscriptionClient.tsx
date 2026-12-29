@@ -6,8 +6,7 @@ import type { SessionContext } from '@/lib/types';
 import { useI18n } from '@/lib/i18n';
 import {
   FEATURE_LABELS,
-  FOUNDING_CUSTOMER_SLOTS,
-  FOUNDING_DISCOUNT_PCT,
+  LAUNCH_PRICING,
   LIMIT_KEYS,
   LIMIT_LABELS,
   type BillingCycle,
@@ -346,7 +345,9 @@ export function SubscriptionClient({ session, initial }: { session: SessionConte
         </div>
         <p className="flex items-start gap-2 text-[13px] text-slate-600">
           <Sparkles className="w-4 h-4 mt-0.5 shrink-0 text-brand-600" aria-hidden="true" />
-          {tr('Founding customer offer for the first {0} companies: a free pilot of 30 to 60 days and {1}% off the first year. Ask BidForge AI to apply it.', FOUNDING_CUSTOMER_SLOTS, Number(FOUNDING_DISCOUNT_PCT))}
+          {LAUNCH_PRICING
+            ? tr('Launch prices: about half the standard price for companies that subscribe now, held for their first year. A free pilot of 30 to 60 days is available; ask BidForge AI.')
+            : tr('A free pilot of 30 to 60 days is available; ask BidForge AI.')}
         </p>
         {exampleNote && (
           <p className="text-xs text-amber-800">{tr('* Example value: not in the investor deck. Set the real limit in src/lib/subscriptions/plans.ts before launch.')}</p>

@@ -58,8 +58,10 @@ export const AR_BILLING: Record<string, string> = {
   'Single sign-on and audit exports': 'الدخول الموحد وتصدير سجلات التدقيق',
   'Saudi-hosted or private deployment': 'استضافة في السعودية أو نشر خاص',
   'Dedicated support': 'دعم مخصص',
-  'Founding customer offer for the first {0} companies: a free pilot of 30 to 60 days and {1}% off the first year. Ask BidForge AI to apply it.':
-    'عرض العملاء المؤسسين لأول {0} شركات: تجربة مجانية من ٣٠ إلى ٦٠ يوماً وخصم {1}٪ على السنة الأولى. اطلب من BidForge AI تطبيقه.',
+  'Launch price': 'سعر الإطلاق',
+  'Launch prices: about half the standard price for companies that subscribe now, held for their first year. A free pilot of 30 to 60 days is available; ask BidForge AI.':
+    'أسعار الإطلاق: نحو نصف السعر المعتاد للشركات التي تشترك الآن، وتبقى ثابتة في سنتها الأولى. تتوفر تجربة مجانية من ٣٠ إلى ٦٠ يوماً؛ اسأل BidForge AI.',
+  'A free pilot of 30 to 60 days is available; ask BidForge AI.': 'تتوفر تجربة مجانية من ٣٠ إلى ٦٠ يوماً؛ اسأل BidForge AI.',
   '* Example value: not in the investor deck. Set the real limit in src/lib/subscriptions/plans.ts before launch.':
     '* قيمة مثال: غير موجودة في عرض المستثمرين. حدّد القيمة الفعلية في src/lib/subscriptions/plans.ts قبل الإطلاق.',
 
@@ -202,7 +204,7 @@ export const AR_BILLING: Record<string, string> = {
   'Plan at renewal': 'الباقة عند التجديد',
   'Same plan': 'الباقة نفسها',
   'Discount (%)': 'الخصم (٪)',
-  '40 for the founding customer offer.': '٤٠ لعرض العملاء المؤسسين.',
+  'Leave at 0 for the plan’s launch price.': 'اتركه ٠ لاستخدام سعر الإطلاق للباقة.',
   'Contract price per cycle (SAR)': 'سعر العقد لكل دورة (ريال)',
   'Leave blank for the plan price.': 'اتركه فارغاً لاستخدام سعر الباقة.',
   'Contract limits': 'حدود العقد',
