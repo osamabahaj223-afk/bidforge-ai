@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { getConfig } from '@/server/config';
 import { z } from 'zod';
 import { ROLES } from '@/lib/types';
 import { requireApiAuth } from '@/server/auth/session';
@@ -66,7 +67,11 @@ export async function POST(request: NextRequest) {
 
   const root = await ensureDbReady();
   const existing = await root.queryOne<{ id: string }>(`SELECT id FROM users WHERE email = ?`, [parsed.data.email]);
-  if (existing) {
+  // An address on PLATFORM_OWNER_EMAILS makes its admin the platform owner, who sees every company. Only
+  // whoever runs the server creates that account (CREATE-WORKSPACE, scripts/create-tenant.ts), never a
+  // workspace admin: emails are not verified, so otherwise any company's admin could claim the address.
+  const reservedForOwner = getConfig().platformOwnerEmails.includes(parsed.data.email);
+  if (existing || reservedForOwner) {
     // Deliberately does not say which workspace the address belongs to.
     return NextResponse.json({ error: 'This email address cannot be added' }, { status: 409 });
   }
