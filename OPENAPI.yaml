@@ -2240,6 +2240,27 @@ paths:
       responses:
         '200': { description: Quote selected }
 
+  /api/bids/{id}/quotes/read:
+    post:
+      tags: [Suppliers]
+      summary: Upload a supplier quotation (multipart `file`) and read its lines into a draft for review. Nothing is priced or applied
+      x-permission: estimate:write
+      responses:
+        '201': { description: 'Draft lines, detected supplier, reference, currency and VAT treatment, bid currency and VAT rate' }
+        '400': { description: File refused by the upload checks or virus scan }
+        '415': { description: Not a quotation file type }
+        '422': { description: File could not be read }
+
+  /api/bids/{id}/quotes/apply:
+    post:
+      tags: [Suppliers]
+      summary: Record reviewed quotation lines with the chosen margin as supplier quotes and return the estimate lines they price (decimal.js, server-side)
+      x-permission: estimate:write
+      responses:
+        '201': { description: Supplier, priced lines and totals }
+        '400': { description: Invalid lines, exchange rate or margin }
+        '404': { description: Bid, supplier or uploaded quotation not found }
+
   /api/bids/{id}/contract-risks:
     get:
       tags: [ContractRisk]

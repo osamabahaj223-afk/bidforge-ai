@@ -18,6 +18,16 @@
   trial or subscription ends. The platform owner (`PLATFORM_OWNER_EMAILS`) gets "All companies" to
   manage every company's plan, contract price and limits, renewals and invoices. Payments are manual
   (test mode) until a payment provider is connected. English and Arabic.
+- Upload supplier quote (D-041). On the bid's Estimate step, upload a supplier's quotation (PDF, Excel,
+  CSV, Word, text, or a photo read with OCR). BidForge reads its lines (item, quantity, unit, unit price,
+  line total), the supplier, the quotation reference, the currency and whether prices include VAT, and
+  flags lines whose quantity × price does not match the printed total. You check and correct the lines,
+  enter the exchange rate for a foreign currency, and set your margin as a percentage on cost, a gross
+  margin %, or a fixed amount, for the whole quote or per line. Each line either prices an existing
+  estimate line (keeping the tender's quantity) or is added as a new one, and the estimate is saved and
+  recalculated straight away. Costs are kept before VAT; the estimate adds VAT from your tax profile. The
+  lines are kept as supplier quotes for the bid, and their cost is taken from the stored quote, not
+  counted as a manual cost. English and Arabic (Arabic machine-made, needs native review).
 
 ### Changed
 - New look and layout across the whole app (D-038). The main menu is now always in view: a side menu on

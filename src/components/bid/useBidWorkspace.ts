@@ -16,6 +16,7 @@ import type {
 import { DOC_LABEL, STAGE_LABEL, docTypeOf, parseJsonArray } from './types';
 import { gateFor, summarizeWorkflow, type PipelineSignals } from './workflow';
 import { useI18n, type TrFunction } from '@/lib/i18n';
+import { mergeQuotedLines, type QuotedEstimateLine } from '@/lib/commercial/quote-pricing';
 
 /** Upload refusals the server marks with a code, in the user's language. */
 function uploadRejectionText(code: unknown, name: string, tr: TrFunction): string | null {
@@ -667,15 +668,16 @@ export function useBidWorkspace({
       );
     });
 
-  const saveEstimate = () =>
+  const saveEstimate = (linesOverride?: EstimateLine[]) =>
     run('estimate', async () => {
+      const lines = linesOverride ?? lineItems;
       const { res, out } = await sendJson(`/api/bids/${bidId}/estimates`, 'POST', {
         rateCardVersionId: data.rateVersions?.[0]?.id ?? null,
         taxProfileId: data.ruleVersions?.[0]?.id ?? null,
         overallDiscountPct,
         assumptions,
         exclusions,
-        lineItems: lineItems.map((l) => ({ ...l, sourceRef: l.sourceRef || 'Manual scope input' })),
+        lineItems: lines.map((l) => ({ ...l, sourceRef: l.sourceRef || 'Manual scope input' })),
       });
       if (!res.ok) {
         toast.error(apiErrorText(out, tr('We couldn’t calculate the estimate. Check the quantities, rates and discounts.')));
@@ -698,6 +700,19 @@ export function useBidWorkspace({
       if (saved.length > 0) setLineItemsState(saved);
       setEstimateDirty(false);
     });
+
+  /**
+   * Puts the priced lines of an uploaded supplier quotation into the estimate and saves it, so the
+   * totals, VAT and margin are recalculated on the server straight away.
+   */
+  const applyQuotedLines = (quoted: QuotedEstimateLine[]) => {
+    // A bid with no saved estimate starts with one example line; quote lines replace it.
+    const onlyExample = !data.estimate && !estimateDirty && lineItems.length === 1 && lineItems[0]?.id === 'line_1';
+    const next = mergeQuotedLines(onlyExample ? [] : lineItems, quoted, String(Date.now()));
+    setLineItemsState(next);
+    setEstimateDirty(true);
+    return saveEstimate(next);
+  };
 
   // -------------------------------------------------------- review and export
 
@@ -886,6 +901,7 @@ export function useBidWorkspace({
     estimateDirty,
     loadBoqFromDocuments,
     saveEstimate,
+    applyQuotedLines,
     // review & export
     runCompliance,
     decideApproval,

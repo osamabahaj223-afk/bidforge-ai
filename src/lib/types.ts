@@ -215,6 +215,8 @@ export const EstimateLineItemSchema = z.object({
   unitCostRate: z.string().regex(/^\d+(\.\d{1,4})?$/),
   discountPct: z.string().regex(/^\d+(\.\d{1,4})?$/).default('0'),
   sourceRef: z.string().max(200).default('Manual scope input'),
+  /** The stored supplier quote this line is priced from. The server takes the line's cost from it. */
+  supplierQuoteId: z.string().min(1).max(60).nullable().optional(),
 });
 
 export const SaveEstimateSchema = z.object({

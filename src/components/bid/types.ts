@@ -130,7 +130,9 @@ export interface EstimateLine {
   discountPct: string;
   sourceRef: string;
   /** Set by the server on save: where the cost rate came from. */
-  costSource?: 'rate_card' | 'manual';
+  costSource?: 'rate_card' | 'supplier_quote' | 'manual';
+  /** The uploaded supplier quote line this estimate line is priced from. */
+  supplierQuoteId?: string | null;
 }
 
 export interface RateRole {
