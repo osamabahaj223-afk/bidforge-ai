@@ -9,6 +9,10 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 30000,
   },
+  // tsconfig.json keeps "jsx": "preserve" for Next.js; the test runner (Vite 8, Oxc) compiles JSX itself.
+  oxc: {
+    jsx: { runtime: 'automatic' },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

@@ -75,6 +75,11 @@ jobs:
       - name: Dependency audit (production dependencies, High and above)
         run: npm audit --omit=dev --audit-level=high
 
+      # Development tools run on the developer's own PC (Windows included), so a critical issue there
+      # fails the build too.
+      - name: Dependency audit (all dependencies, Critical)
+        run: npm audit --audit-level=critical
+
   secrets:
     name: Secret scan (gitleaks, full git history)
     runs-on: ubuntu-24.04
