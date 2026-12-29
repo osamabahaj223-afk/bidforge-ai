@@ -10,6 +10,11 @@
   `AI_KEY_ENCRYPTION_SECRET` into `.env` once; production refuses any value that was ever published in
   the repository. Saved AI keys and authenticator apps keep working: the migration job seals them again
   under the new keys. Everyone signs in again once.
+- Outside OCR now follows the workspace's privacy settings (D-045). Scanned pages go to Google Gemini or
+  an OCR service on another host only when the workspace allows text to leave Saudi Arabia, as for
+  outside AI; otherwise they are read on this server or marked for manual review.
+- Demo mode, with its published password, is now off on a new local install (D-045). A PC that already
+  used BidForge keeps it on until `DEMO-MODE-OFF`.
 
 ### Added
 - Buyer type on every bid (D-043): government, private company, or Aramco / oil and gas (Saudi Aramco,

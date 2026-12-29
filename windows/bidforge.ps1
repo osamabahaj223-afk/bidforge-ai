@@ -113,7 +113,7 @@ function Ensure-Secrets {
   }
 }
 
-function Test-DemoOn { return (Get-EnvValue 'ENABLE_DEMO_MODE') -ne 'false' }
+function Test-DemoOn { return (Get-EnvValue 'ENABLE_DEMO_MODE') -eq 'true' }
 function Test-SharingOn { return (Get-Profiles) -contains 'lan' }
 
 # ---------------------------------------------------------------- Docker helpers
@@ -206,14 +206,34 @@ function Restart-WithSettings {
 
 # ---------------------------------------------------------------- actions
 
+function Ensure-DemoSetting {
+  # Demo mode is off unless .env turns it on. A PC that already ran BidForge before this change keeps
+  # it on, so nobody loses the sample workspaces they were using; new installs start with it off.
+  if ($null -ne (Get-EnvValue 'ENABLE_DEMO_MODE')) { return }
+  $existing = Invoke-Native { & docker volume ls -q --filter 'name=bidforge-local_pgdata' 2>$null }
+  if ($LASTEXITCODE -ne 0) { return }
+  if ("$existing".Trim()) {
+    Set-EnvValue 'ENABLE_DEMO_MODE' 'true'
+    Say 'Demo mode stays on for this PC, as before. Run DEMO-MODE-OFF when real people use BidForge.' 'Yellow'
+  } else {
+    Set-EnvValue 'ENABLE_DEMO_MODE' 'false'
+  }
+}
+
 function Do-Start {
   Assert-Docker
+  Ensure-DemoSetting
   Step 'Step 1 of 2: starting BidForge. The first start can take 5 to 15 minutes.'
   Invoke-Compose @('up', '-d', '--build', '--remove-orphans')
   if (-not (Wait-ForApp)) { Fail 'BidForge did not answer at http://localhost:3000. Run CHECK-STATUS and send a screenshot.' }
   Step 'Step 2 of 2: opening BidForge in your browser.'
   Start-Process $LocalUrl
   Show-Addresses
+  if (-not (Test-DemoOn) -and (Get-RealWorkspaceCount) -eq 0) {
+    Say ''
+    Say 'There is no workspace to sign in to yet. Run CREATE-WORKSPACE to make one for your company,' 'Yellow'
+    Say 'or DEMO-MODE-ON to try the sample workspaces first.' 'Yellow'
+  }
   Say ''
   Say 'Done. You can close this window; BidForge keeps running until you run STOP-BIDFORGE.' 'Green'
 }
