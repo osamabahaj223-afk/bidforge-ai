@@ -1,4 +1,5 @@
 import type { DatabaseAdapter } from '../db/adapter';
+import { buyerFindings, loadBuyerRequirements } from './buyer-requirements';
 import { isManualReviewMarker } from './text-quality';
 import { randomId } from '../security/crypto';
 import { scanAndFrameUntrustedText } from '../security/injection';
@@ -226,11 +227,18 @@ export async function computeRequirements(ctx: AgentContext, bid: AgentBid): Pro
   };
 }
 
-export async function computeEnvelope(ctx: AgentContext, bid: AgentBid, envelope: 'technical' | 'commercial'): Promise<AgentStepOutput> {
+export async function computeEnvelope(
+  ctx: AgentContext,
+  bid: AgentBid,
+  envelope: 'technical' | 'commercial',
+  options: { includeBuyerChecks?: boolean } = {}
+): Promise<AgentStepOutput> {
   const payload = await buildEnvelopes(ctx.db, ctx.tenantId, bid, { canSeePrices: ctx.canSeePrices }, ctx.now);
   const view = payload.result[envelope];
   const shared = envelope === 'commercial' ? payload.result.issues.filter((i) => i.severity !== 'info') : [];
   const findings = [...shared.map((i) => ({ severity: i.severity, text: i.message }) as AgentFinding), ...envelopeFindings(view)];
+  // Private and oil and gas buyers: what that type of buyer asks for, checked once, with the technical envelope.
+  if (envelope === 'technical' && options.includeBuyerChecks !== false) findings.push(...buyerFindings(await loadBuyerRequirements(ctx.db, ctx.tenantId, bid.id)));
   const label = envelope === 'technical' ? 'technical' : 'commercial';
   return {
     summary:

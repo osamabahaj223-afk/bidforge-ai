@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+- Buyer type on every bid (D-043): government, private company, or Aramco / oil and gas (Saudi Aramco,
+  ADNOC, QatarEnergy, an operator in Oman, or another buyer). The new bid form suggests oil and gas when
+  the customer name points to it, and the bid's Tender details card can change it. New bids start from
+  the sections of their buyer type: a private RFP response (executive summary, solution, schedule,
+  exceptions to the buyer's terms, payment terms) or the oil and gas format (supplier registration and
+  prequalification, compliance with the company's engineering standards, HSE, quality, ICV), while
+  Aramco keeps its e-bidding format with IKTVA, CCC and engineering standards as "if it applies"
+  sections. A "What the buyer usually asks for" panel lists the buyer's own requirements with sources,
+  marks the ones that need authorised review, and shows where the tender mentions each one. The bid
+  agent and the compliance reviewer check them, and the AI writer is told the buyer's rules. Private and
+  oil and gas bids are no longer checked against Etimad or the government guarantee rates. Government
+  bids work as before. Arabic is machine-made and needs native review.
+
 ### Changed
 - Launch prices (D-040): plans now charge about half the deck's prices, SAR 9,000 a year (or SAR 900 a
   month) for Starter, SAR 24,000 for Professional and from SAR 60,000 for Enterprise, excluding VAT. The

@@ -186,6 +186,8 @@ components:
         templateId: { type: string, nullable: true }
         technicalTemplateId: { type: string, nullable: true }
         commercialTemplateId: { type: string, nullable: true }
+        buyerSector: { type: string, enum: [government, private, oil_gas], description: 'Left out: oil_gas when the customer name points to an oil and gas buyer, else government' }
+        oilGasBuyer: { type: string, nullable: true, enum: [saudi_aramco, adnoc, qatarenergy, oman_operator, other], description: Kept only when buyerSector is oil_gas }
     UpdateRequirement:
       type: object
       properties:
@@ -474,8 +476,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Bids]
-      summary: Change the bid's company profile or document template
-      description: Re-snapshots the affected document(s) and invalidates their approvals.
+      summary: Change the bid's details, buyer type, company profile or document template
+      description: A new company profile, template or deadline re-snapshots the affected document(s) and invalidates their approvals. A new buyer type is recorded in the audit log and changes the checks and suggested sections; written sections stay as they are.
       x-permission: bid:write
       requestBody:
         required: true
@@ -489,6 +491,8 @@ paths:
                 documentType: { $ref: '#/components/schemas/DocumentType' }
                 technicalTemplateId: { type: string }
                 commercialTemplateId: { type: string }
+                buyerSector: { type: string, enum: [government, private, oil_gas] }
+                oilGasBuyer: { type: string, nullable: true, enum: [saudi_aramco, adnoc, qatarenergy, oman_operator, other] }
       responses:
         '200': { description: 'Updated, with snapshot result' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -2143,6 +2147,19 @@ paths:
       x-permission: approve:bid_owner
       responses:
         '200': { description: Decision recorded }
+
+  /api/bids/{id}/buyer-requirements:
+    parameters:
+      - $ref: '#/components/parameters/BidId'
+    get:
+      tags: [SubmissionReadiness]
+      summary: The bid's buyer type and what that type of buyer usually asks for, with sources and where the tender mentions each item
+      description: Government bids return no items; their list is the submission checklist. A reminder list, not legal advice.
+      x-permission: bid:read
+      responses:
+        '200': { description: '`{ buyer, labelEn, labelAr, descriptionEn, descriptionAr, channelEn, channelAr, items, disclaimer }`' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/bids/{id}/submission-readiness:
     get:

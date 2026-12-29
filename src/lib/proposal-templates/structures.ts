@@ -6,6 +6,12 @@
  *   Procedure": Forms A to Y and the tender letter. Form letters and titles follow both language
  *   editions (the Arabic edition uses its own letters, for example Form S is النموذج ق).
  * - `aramco`: the sections of a bid in Saudi Aramco's e-bidding guide for suppliers (version 1.6).
+ * - `private`: a private company's request for proposals. No law sets the forms, so the list is
+ *   the usual content of a company RFP response; the buyer's own instructions decide.
+ * - `oil_gas`: an oil and gas buyer other than Saudi Aramco (ADNOC, QatarEnergy, operators in Oman
+ *   and others): registration and prequalification, compliance with the company's engineering
+ *   standards, HSE and local value (ICV) on top of the usual technical and commercial content.
+ *   Sources: docs/research/private-and-oil-gas-bids.md.
  *
  * Forms that carry prices, bank or security amounts sit in the commercial document, so the technical
  * envelope never shows them. Sections that are not in the source document are "if_applicable" extras,
@@ -16,8 +22,10 @@
  */
 import type { CountryCode } from '@/lib/gulf-tender/countries';
 import { gulfSectionByKey } from '@/lib/gulf-tender/proposal-sections';
+import type { BuyerChoice } from '@/lib/bid-sector/sectors';
 
-export type StructureKey = 'government' | 'aramco';
+export const STRUCTURE_KEYS = ['government', 'aramco', 'private', 'oil_gas'] as const;
+export type StructureKey = (typeof STRUCTURE_KEYS)[number];
 export type DocumentKind = 'technical' | 'commercial';
 
 export interface StructureEntry {
@@ -109,6 +117,10 @@ const ARAMCO_TECHNICAL: Raw[] = [
   ['quality_assurance', 'if_applicable', 'Quality Program', 'برنامج الجودة', ['quality assurance', 'quality plan', 'iso 9001']],
   ['hse_plan', 'if_applicable', 'Safety Program and Questionnaire', 'برنامج السلامة واستبيان السلامة والصحة', ['hse', 'safety program', 'iso 45001']],
   ['saudization_plan', 'if_applicable', 'Saudization Plan', 'خطة السعودة', ['saudization', 'nitaqat', 'iktva']],
+  ['local_content_plan', 'if_applicable', 'IKTVA Plan (In-Kingdom Total Value Add)', 'خطة اكتفاء (إجمالي القيمة المضافة داخل المملكة)', ['iktva', 'in-kingdom total value', 'اكتفاء']],
+  ['vendor_prequalification', 'if_applicable', 'Supplier Registration and Prequalification', 'تسجيل المورد والتأهيل المسبق', ['vendor id', 'safety prequalification', 'bid slate', 'prequalification']],
+  ['engineering_standards_compliance', 'if_applicable', 'Compliance with Saudi Aramco Engineering Standards', 'الالتزام بالمعايير الهندسية لأرامكو السعودية', ['saes', 'samss', 'saep', 'engineering standard']],
+  ['cybersecurity_data_protection', 'if_applicable', 'Cybersecurity Compliance (CCC)', 'الالتزام بالأمن السيبراني (CCC)', ['cybersecurity compliance', 'sacs-210', 'sacs-002', 'ccc']],
   ['subcontractors', 'if_applicable', 'Subcontractors and Supply Chain', 'المتعاقدون من الباطن وسلسلة التوريد', ['subcontract']],
   ['deviations_register', 'if_applicable', 'Exceptions and Deviations (Technical)', 'حالات الاستثناء والانحراف (الفنية)', ['exception', 'deviation']],
   ...TECHNICAL_EXTRAS,
@@ -129,10 +141,94 @@ const ARAMCO_COMMERCIAL: Raw[] = [
   ['pricing_appendices', 'if_applicable', 'Pricing Appendices', 'الملاحق المالية'],
 ];
 
+/** A private company's RFP: the usual response content, with the buyer's terms answered in the exceptions sections. */
+const PRIVATE_TECHNICAL: Raw[] = [
+  ...GENERATED,
+  ['technical_cover_letter', 'required', 'Covering Letter', 'خطاب التقديم'],
+  ['executive_summary', 'required', 'Executive Summary', 'الملخص التنفيذي'],
+  ['company_profile', 'required', 'Company Profile', 'نبذة عن الشركة'],
+  ['understanding_requirements', 'required', 'Understanding of the Requirements', 'فهم المتطلبات'],
+  ['delivery_methodology', 'required', 'Proposed Solution and Methodology', 'الحل المقترح والمنهجية'],
+  ['project_schedule', 'required', 'Project Schedule', 'الجدول الزمني للمشروع'],
+  ['team_cvs', 'required', 'Key Personnel and CVs', 'الفريق الرئيسي والسير الذاتية'],
+  ['past_experience', 'required', 'Relevant Experience and References', 'الخبرات السابقة والمراجع'],
+  ['deviations_register', 'required', 'Exceptions to the Technical Requirements', 'الاستثناءات على المتطلبات الفنية'],
+  ['administrative_documents', 'if_applicable', 'Company Documents', 'مستندات الشركة', ['commercial registration', 'vendor registration', 'company documents', 'السجل التجاري']],
+  ['technical_compliance', 'if_applicable', 'Technical Compliance Matrix', 'مصفوفة الالتزام الفني', ['compliance matrix', 'compliance statement', 'مصفوفة الالتزام']],
+  ['requirement_responses', 'if_applicable', 'Responses to RFP Requirements', 'الردود على متطلبات طلب العروض'],
+  ['project_management', 'if_applicable', 'Project Management and Governance', 'إدارة المشروع والحوكمة', ['project management', 'governance', 'إدارة المشروع']],
+  ['quality_assurance', 'if_applicable', 'Quality Plan', 'خطة الجودة', ['quality plan', 'quality assurance', 'iso 9001']],
+  ['hse_plan', 'if_applicable', 'Health, Safety and Environment', 'الصحة والسلامة والبيئة', ['hse', 'health and safety', 'iso 45001']],
+  ['subcontractors', 'if_applicable', 'Subcontractors and Partners', 'المتعاقدون من الباطن والشركاء', ['subcontract', 'teaming partner']],
+  ['cybersecurity_data_protection', 'if_applicable', 'Information Security and Data Protection', 'أمن المعلومات وحماية البيانات', ['information security', 'data protection', 'cybersecurity', 'iso 27001']],
+  ['joint_venture', 'if_applicable', 'Joint Venture or Consortium', 'التضامن أو الائتلاف', ['joint venture', 'consortium', 'تضامن', 'ائتلاف']],
+  ['appendices', 'if_applicable', 'Technical Appendices', 'الملاحق الفنية'],
+];
+
+const PRIVATE_COMMERCIAL: Raw[] = [
+  COMMERCIAL_COVER,
+  ['offer_letter', 'required', 'Commercial Offer Letter', 'خطاب العرض التجاري'],
+  ['priced_boq', 'required', 'Price Schedule', 'جدول الأسعار'],
+  ['commercial_payment_milestones', 'required', 'Payment Terms and Milestones', 'شروط الدفع ومراحله'],
+  ['commercial_assumptions', 'required', 'Commercial Assumptions and Exclusions', 'الافتراضات والاستثناءات التجارية'],
+  ['commercial_deviations', 'required', 'Exceptions to Commercial Terms', 'الاستثناءات على الشروط التجارية'],
+  ['bid_bond', 'if_applicable', 'Bid Bond', 'ضمان العطاء', ['bid bond', 'bid security', 'bank guarantee', 'ضمان']],
+  ['change_rates', 'if_applicable', 'Rates for Changes and Additional Work', 'أسعار التغييرات والأعمال الإضافية', ['hourly rate', 'day rate', 'change order', 'additional work']],
+  ['alternative_offer', 'if_applicable', 'Alternative Offer', 'العرض البديل', ['alternative offer', 'alternative bid', 'عرض بديل']],
+  ['pricing_appendices', 'if_applicable', 'Pricing Appendices', 'الملاحق المالية'],
+];
+
+/** An oil and gas buyer other than Saudi Aramco: its bid pack, standards and local value rules decide. */
+const OIL_GAS_TECHNICAL: Raw[] = [
+  ...GENERATED,
+  ['technical_cover_letter', 'required', 'Technical Covering Letter', 'خطاب تقديم العرض الفني'],
+  ['vendor_prequalification', 'required', 'Supplier Registration and Prequalification', 'تسجيل المورد والتأهيل المسبق'],
+  ['company_profile', 'required', 'Company Information', 'معلومات الشركة'],
+  ['delivery_methodology', 'required', 'Technical Proposal and Execution Methodology', 'العرض الفني ومنهجية التنفيذ'],
+  ['engineering_standards_compliance', 'required', 'Compliance with Company Engineering Standards', 'الالتزام بالمعايير الهندسية للشركة'],
+  ['project_schedule', 'required', 'Execution Schedule', 'الجدول الزمني للتنفيذ'],
+  ['project_management', 'required', 'Project Organization and Execution Plan', 'الهيكل التنظيمي للمشروع وخطة التنفيذ'],
+  ['resource_manpower_plan', 'required', 'Manpower Plan', 'خطة القوى العاملة'],
+  ['team_cvs', 'required', 'Resumes of Key Personnel', 'السير الذاتية للموظفين الرئيسيين'],
+  ['hse_plan', 'required', 'HSE Plan and Safety Performance', 'خطة الصحة والسلامة والبيئة وأداء السلامة'],
+  ['quality_assurance', 'required', 'Quality Plan', 'خطة الجودة'],
+  ['past_experience', 'required', 'Relevant Experience', 'الخبرات السابقة'],
+  ['deviations_register', 'required', 'Technical Exceptions and Deviations', 'الاستثناءات والانحرافات الفنية'],
+  ['local_content_plan', 'if_applicable', 'In-Country Value (ICV) Plan', 'خطة القيمة المحلية المضافة', ['icv', 'in-country value', 'local content', 'tawteen', 'jsrs', 'القيمة المحلية']],
+  ['cybersecurity_data_protection', 'if_applicable', 'Cybersecurity Compliance', 'الالتزام بالأمن السيبراني', ['cybersecurity', 'cyber security', 'information security']],
+  ['subcontractors', 'if_applicable', 'Subcontractors and Supply Chain', 'المتعاقدون من الباطن وسلسلة التوريد', ['subcontract', 'vendor list']],
+  ['environmental_compliance', 'if_applicable', 'Environmental Management', 'الإدارة البيئية', ['environmental management', 'iso 14001', 'environmental permit']],
+  ['executive_summary', 'if_applicable', 'Executive Summary', 'الملخص التنفيذي', ['executive summary', 'ملخص تنفيذي']],
+  ['technical_compliance', 'if_applicable', 'Technical Compliance Matrix', 'مصفوفة الالتزام الفني', ['compliance matrix', 'compliance statement', 'مصفوفة الالتزام']],
+  ['requirement_responses', 'if_applicable', 'Responses to Tender Requirements', 'الردود على متطلبات المناقصة'],
+  ['joint_venture', 'if_applicable', 'Joint Venture or Consortium', 'التضامن أو الائتلاف', ['joint venture', 'consortium', 'تضامن', 'ائتلاف']],
+  ['appendices', 'if_applicable', 'Technical Appendices', 'الملاحق الفنية'],
+];
+
+const OIL_GAS_COMMERCIAL: Raw[] = [
+  COMMERCIAL_COVER,
+  ['offer_letter', 'required', 'Form of Tender and Commercial Offer Letter', 'نموذج العطاء وخطاب العرض التجاري'],
+  ['priced_boq', 'required', 'Price Schedule', 'جدول الأسعار'],
+  ['commercial_payment_milestones', 'required', 'Payment Schedule', 'جدول المدفوعات'],
+  ['commercial_deviations', 'required', 'Commercial Exceptions and Deviations', 'الاستثناءات والانحرافات التجارية'],
+  ['commercial_assumptions', 'required', 'Commercial Assumptions and Exclusions', 'الافتراضات والاستثناءات التجارية'],
+  ['bid_bond', 'if_applicable', 'Tender Bond', 'ضمان المناقصة', ['tender bond', 'bid bond', 'bid security', 'provisional guarantee', 'ضمان']],
+  ['local_content_pricing', 'if_applicable', 'In-Country Value Documents', 'مستندات القيمة المحلية المضافة', ['icv', 'in-country value', 'local content', 'tawteen']],
+  ['change_rates', 'if_applicable', 'Unit Rates for Changes', 'أسعار الوحدات في حالة وجود تغيير', ['hourly rate', 'change order', 'day work', 'call-off']],
+  ['alternative_offer', 'if_applicable', 'Price Alternative', 'السعر البديل', ['alternative bid', 'alternative price', 'alternative offer']],
+  ['pricing_appendices', 'if_applicable', 'Pricing Appendices', 'الملاحق المالية'],
+];
+
 const RAW: Record<StructureKey, Record<DocumentKind, Raw[]>> = {
   government: { technical: GOVERNMENT_TECHNICAL, commercial: GOVERNMENT_COMMERCIAL },
   aramco: { technical: ARAMCO_TECHNICAL, commercial: ARAMCO_COMMERCIAL },
+  private: { technical: PRIVATE_TECHNICAL, commercial: PRIVATE_COMMERCIAL },
+  oil_gas: { technical: OIL_GAS_TECHNICAL, commercial: OIL_GAS_COMMERCIAL },
 };
+
+export function isStructureKey(v: unknown): v is StructureKey {
+  return typeof v === 'string' && (STRUCTURE_KEYS as readonly string[]).includes(v);
+}
 
 export function proposalStructure(structure: StructureKey, kind: DocumentKind): StructureEntry[] {
   return RAW[structure][kind].map(([key, level, titleEn, titleAr, keywords]) => ({
@@ -150,10 +246,24 @@ export function structureForCustomer(customerName: string | null | undefined): S
   return /\baramco\b|أرامكو|ارامكو/i.test(customerName ?? '') ? 'aramco' : 'government';
 }
 
-/** The format a bid is written in: Aramco's when its own sections are there, else by the customer. */
-export function structureOfBid(customerName: string | null | undefined, sectionKeys: readonly string[]): StructureKey {
+/** The format for a buyer type: Saudi Aramco keeps its e-bidding format, other oil and gas buyers share one. */
+export function structureForBuyer(choice: BuyerChoice): StructureKey {
+  if (choice.sector === 'private') return 'private';
+  if (choice.sector === 'oil_gas') return choice.oilGasBuyer === 'saudi_aramco' ? 'aramco' : 'oil_gas';
+  return 'government';
+}
+
+/**
+ * The format a bid is written in. Sections that only one format has decide first, since a person may
+ * have applied a format by hand; then the buyer type; then, for bids without one, the customer name.
+ */
+export function structureOfBid(customerName: string | null | undefined, sectionKeys: readonly string[], buyer?: BuyerChoice | null): StructureKey {
   if (sectionKeys.includes('bidding_instructions') || sectionKeys.includes('line_item_details')) return 'aramco';
   if (sectionKeys.includes('saudization_plan') || sectionKeys.includes('method_of_measurement')) return 'government';
+  if (buyer) return structureForBuyer(buyer);
+  if (sectionKeys.includes('vendor_prequalification') || sectionKeys.includes('engineering_standards_compliance')) {
+    return structureForCustomer(customerName) === 'aramco' ? 'aramco' : 'oil_gas';
+  }
   return structureForCustomer(customerName);
 }
 

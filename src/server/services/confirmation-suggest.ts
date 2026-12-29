@@ -12,6 +12,8 @@
  * by rules from the same sources.
  */
 import type { DatabaseAdapter } from '../db/adapter';
+import { bidBuyer } from '@/lib/bid-sector/sectors';
+import { sectorPromptBlock } from '@/lib/bid-sector/prompts';
 import { scanAndFrameUntrustedText } from '../security/injection';
 import { recordAuditEvent } from './audit';
 import { enforceGrounding, NEEDS_CONFIRMATION } from './grounding';
@@ -90,8 +92,8 @@ export async function suggestConfirmationDetails(params: {
   if (policy.killSwitch) return { ok: false, status: 409, error: 'AI drafting is switched off for this workspace.' };
 
   const [bid, section] = await Promise.all([
-    db.queryOne<{ title: string; customer_name: string; opportunity_code: string; reference_number: string | null; deadline: string; company_profile_id: string | null }>(
-      `SELECT title, customer_name, opportunity_code, reference_number, deadline, company_profile_id FROM bids WHERE id = ? AND tenant_id = ?`,
+    db.queryOne<{ title: string; customer_name: string; opportunity_code: string; reference_number: string | null; deadline: string; company_profile_id: string | null; buyer_sector: string | null; oil_gas_buyer: string | null }>(
+      `SELECT title, customer_name, opportunity_code, reference_number, deadline, company_profile_id, buyer_sector, oil_gas_buyer FROM bids WHERE id = ? AND tenant_id = ?`,
       [bidId, tenantId]
     ),
     db.queryOne<{ id: string; section_key: string; title: string; document_type: 'technical' | 'commercial'; rtl_direction: string }>(
@@ -169,6 +171,7 @@ export async function suggestConfirmationDetails(params: {
       `SECTION: ${section.title.replace(/[<>]/g, '')}`,
       `WRITE IN: ${lang === 'ar' ? 'Arabic (formal)' : 'English'}`,
       '',
+      ...(sectorPromptBlock(bidBuyer(bid)) ? [sectorPromptBlock(bidBuyer(bid)), ''] : []),
       'BID RECORD (cite as [Bid record]):',
       `- Project: ${scanAndFrameUntrustedText(bid.title, 'BID_TITLE').sanitizedText}`,
       `- Customer: ${scanAndFrameUntrustedText(bid.customer_name, 'CUSTOMER').sanitizedText}`,

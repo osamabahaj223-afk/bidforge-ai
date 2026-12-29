@@ -140,6 +140,19 @@ export const SECTION_OUTLINE: Readonly<Record<string, readonly OutlineHeading[]>
     h('National products and local suppliers', 'المنتجات الوطنية والموردون المحليون'),
     h('Local content development plan', 'خطة تنمية المحتوى المحلي'),
   ],
+  // Oil and gas buyers (docs/research/private-and-oil-gas-bids.md). The Arabic of these two is
+  // machine-made and waits for the same native review as the rest.
+  vendor_prequalification: [
+    h('Supplier registration status and vendor number', 'حالة تسجيل المورد ورقم المورد'),
+    h('Safety prequalification status', 'حالة التأهيل المسبق للسلامة'),
+    h('Technical and quality approvals held', 'الاعتمادات الفنية واعتمادات الجودة الحاصل عليها'),
+    h('Certificates the buyer asks for, with expiry dates', 'الشهادات التي يطلبها المشتري وتواريخ انتهائها'),
+  ],
+  engineering_standards_compliance: [
+    h('Standards and specifications cited in the bid pack', 'المعايير والمواصفات المذكورة في حزمة المناقصة'),
+    h('How each one is met', 'كيفية الالتزام بكل منها'),
+    h('Exceptions and proposed alternatives', 'الاستثناءات والبدائل المقترحة'),
+  ],
   joint_venture: [
     h('Members of the consortium and the lead member', 'أعضاء التحالف والعضو القائد'),
     h('Share of work of each member', 'نصيب كل عضو من الأعمال'),

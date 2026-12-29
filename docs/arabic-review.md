@@ -32,3 +32,14 @@ the app shows a short notice at the top of every signed-in screen in Arabic mode
 
 When the review is done, set `ARABIC_REVIEW_STATUS` to `'reviewed'` to remove the notice.
 `tests/unit/i18n-arabic.test.ts` fails if a screen text has no Arabic.
+
+## Buyer type and buyer checklist (D-043)
+
+New Arabic, all machine-made: `src/lib/i18n/ar-catalogue-sector.ts` (screen text), the buyer type and
+buyer names in `src/lib/bid-sector/sectors.ts`, the checklist titles and guidance in
+`src/lib/bid-sector/requirements.ts`, the private and oil and gas section titles in
+`src/lib/proposal-templates/structures.ts`, the two new outlines in
+`src/lib/gulf-tender/section-outline.ts` and the two new forms in `src/lib/bid-forms/forms.ts`. Points to
+check: "اكتفاء" for IKTVA, "القيمة المحلية المضافة" for ICV, "التأهيل المسبق للسلامة" for safety
+prequalification and "شهادة الالتزام بالأمن السيبراني" for Aramco's CCC.
+

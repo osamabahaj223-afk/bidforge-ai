@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import type { FormContext, FormPriceLine } from '@/lib/bid-forms/forms';
 import { structureOfBid } from '@/lib/proposal-templates/structures';
+import { bidBuyer } from '@/lib/bid-sector/sectors';
 import type { DatabaseAdapter } from '../db/adapter';
 import { getLatestNormalizedBoq } from './boq';
 import { buildCommercialModelView } from './commercial-model';
@@ -60,7 +61,11 @@ export async function loadFormContext(params: {
 
   const sectionRows = await db.query<{ section_key: string }>(`SELECT section_key FROM draft_sections WHERE tenant_id = ? AND bid_id = ?`, [tenantId, bidId]);
   const sectionKeys = sectionRows.map((r) => r.section_key);
-  const structure = structureOfBid(bid.customer_name, sectionKeys);
+  const buyerRow = await db.queryOne<{ buyer_sector: string | null; oil_gas_buyer: string | null }>(
+    `SELECT buyer_sector, oil_gas_buyer FROM bids WHERE tenant_id = ? AND id = ?`,
+    [tenantId, bidId]
+  );
+  const structure = structureOfBid(bid.customer_name, sectionKeys, buyerRow ? bidBuyer({ ...buyerRow, customer_name: bid.customer_name }) : null);
 
   type Company = { id: string; legal_name: string; address: string | null; registration_id: string | null; tax_id: string | null; contact_email: string | null; contact_phone: string | null };
   const companySql = `SELECT id, legal_name, address, registration_id, tax_id, contact_email, contact_phone FROM company_profiles WHERE tenant_id = ?`;

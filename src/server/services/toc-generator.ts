@@ -1,6 +1,7 @@
 import type { DatabaseAdapter } from '../db/adapter';
 import { countryFromJurisdiction } from '@/lib/gulf-tender/proposal-sections';
-import { proposalStructure, structureForCustomer, usesSaudiFormats, type StructureKey } from '@/lib/proposal-templates/structures';
+import { proposalStructure, structureForBuyer, usesSaudiFormats, type StructureKey } from '@/lib/proposal-templates/structures';
+import { bidBuyer } from '@/lib/bid-sector/sectors';
 import { masterTitleAr } from '@/lib/proposal-templates/master-library-ar';
 import { randomId } from '../security/crypto';
 import { recordAuditEvent } from './audit';
@@ -411,7 +412,8 @@ function selectRelevantSections(
 }
 
 /**
- * Saudi bids: the government or Aramco format, with its "if it applies" sections added when the
+ * Saudi government bids and every company buyer's bid: the format of its buyer type (government, Aramco,
+ * private or oil and gas), with its "if it applies" sections added when the
  * tender's own text calls for them.
  */
 function selectFormatSections(structure: StructureKey, kind: ProposalDocumentType, pages: PageSnippet[], reqsText: string): SelectedSection[] {
@@ -477,8 +479,8 @@ export async function generateTenderToc(params: {
   );
   const boqCount = Number(boqCountRow?.c ?? 0);
 
-  const bidRow = await db.queryOne<{ response_language: string; jurisdiction: string | null; customer_name: string }>(
-    `SELECT response_language, jurisdiction, customer_name FROM bids WHERE id = ? AND tenant_id = ?`,
+  const bidRow = await db.queryOne<{ response_language: string; jurisdiction: string | null; customer_name: string; buyer_sector: string | null; oil_gas_buyer: string | null }>(
+    `SELECT response_language, jurisdiction, customer_name, buyer_sector, oil_gas_buyer FROM bids WHERE id = ? AND tenant_id = ?`,
     [bidId, tenantId]
   );
   const rtlDir = bidRow?.response_language === 'ar' ? 'rtl' : 'ltr';
@@ -491,8 +493,10 @@ export async function generateTenderToc(params: {
     for (const dt of docTypes) {
       const library = dt === 'technical' ? TECHNICAL_MASTER_LIBRARY : COMMERCIAL_MASTER_LIBRARY;
       const packKeys = dt === 'technical' ? pack.technicalSectionKeys : pack.commercialSectionKeys;
-      const chosen = usesSaudiFormats(countryFromJurisdiction(bidRow?.jurisdiction))
-        ? selectFormatSections(structureForCustomer(bidRow?.customer_name), dt, pages, reqsText)
+      // Company buyers have their own format in every country; government bids follow the Saudi forms in Saudi Arabia.
+      const buyer = bidBuyer(bidRow ?? {});
+      const chosen = buyer.sector !== 'government' || usesSaudiFormats(countryFromJurisdiction(bidRow?.jurisdiction))
+        ? selectFormatSections(structureForBuyer(buyer), dt, pages, reqsText)
         : selectRelevantSections(library, packKeys, pages, reqsText, boqCount);
 
       const existing = await tx.query<{

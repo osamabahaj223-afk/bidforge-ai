@@ -37,6 +37,9 @@ export interface BidRecord {
   client_department?: string | null;
   tender_fee?: string | null;
   contract_duration?: string | null;
+  /** Who the bid is for (migration 0030): government, private or oil_gas. */
+  buyer_sector?: string | null;
+  oil_gas_buyer?: string | null;
 }
 
 export interface VersionRow {

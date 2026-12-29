@@ -1,4 +1,5 @@
 import { effectiveSectionKeys } from './confirmation-details';
+import { buyerFindings, loadBuyerRequirements } from './buyer-requirements';
 import Decimal from 'decimal.js';
 import { isManualReviewMarker } from './text-quality';
 import type { DatabaseAdapter } from '../db/adapter';
@@ -745,7 +746,11 @@ async function runComplianceReviewer(
     }))
   );
 
-  const [tech, comm] = await Promise.all([computeEnvelope(ctx, bid, 'technical'), computeEnvelope(ctx, bid, 'commercial')]);
+  const [tech, comm, buyer] = await Promise.all([
+    computeEnvelope(ctx, bid, 'technical', { includeBuyerChecks: false }),
+    computeEnvelope(ctx, bid, 'commercial'),
+    loadBuyerRequirements(ctx.db, ctx.tenantId, bid.id),
+  ]);
   const r = envelopes.result;
   const missing: MissingItem[] = [];
   for (const env of ['technical', 'commercial'] as const) {
@@ -785,6 +790,8 @@ async function runComplianceReviewer(
     },
     ...tech.findings.slice(0, 6),
     ...comm.findings.slice(0, 6),
+    // Private and oil and gas buyers: what that type of buyer asks for, the tender's mentions first.
+    ...buyerFindings(buyer).sort((a, b) => Number(b.severity === 'warning') - Number(a.severity === 'warning')).slice(0, 4),
   ];
   let summary =
     blockers > 0

@@ -6,7 +6,8 @@ import { formatDualDate } from '@/lib/saudi-tender/dates';
 import type { BidIntelligence } from '@/lib/bid-agent/pipeline';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
-import { TextField } from '../ui/FormField';
+import { SelectField, TextField } from '../ui/FormField';
+import { BUYER_SECTORS, OIL_GAS_BUYERS, OIL_GAS_BUYER_INFO, SECTOR_INFO, type BuyerSector, type OilGasBuyer } from '@/lib/bid-sector/sectors';
 import { cx } from '../ui/cx';
 import { useI18n } from '@/lib/i18n';
 import { ArabicTitle } from '@/components/ui/ArabicTitle';
@@ -229,11 +230,20 @@ export function BidDetailsCard({
   onSaved,
 }: {
   bidId: string;
-  initial: { referenceNumber: string; clientDepartment: string; tenderFee: string; contractDuration: string; currency: string; deadline: string };
+  initial: {
+    referenceNumber: string;
+    clientDepartment: string;
+    tenderFee: string;
+    contractDuration: string;
+    currency: string;
+    deadline: string;
+    buyerSector: BuyerSector;
+    oilGasBuyer: OilGasBuyer | null;
+  };
   canEdit: boolean;
   onSaved: () => Promise<unknown>;
 }) {
-  const { tr } = useI18n();
+  const { tr, lang } = useI18n();
   const [form, setForm] = useState(initial);
   // The deadline is a Riyadh date; its time of day is kept when only the date changes.
   const riyadh = new Date(Date.parse(initial.deadline) + 3 * 3_600_000);
@@ -262,6 +272,9 @@ export function BidDetailsCard({
           tenderFee: fee || null,
           contractDuration: form.contractDuration,
           ...(day && day !== savedDay ? { deadline: `${day}T${savedTime}+03:00` } : {}),
+          ...(form.buyerSector !== initial.buyerSector || form.oilGasBuyer !== initial.oilGasBuyer
+            ? { buyerSector: form.buyerSector, oilGasBuyer: form.buyerSector === 'oil_gas' ? (form.oilGasBuyer ?? 'other') : null }
+            : {}),
         }),
       });
       if (!res.ok) {
@@ -295,6 +308,36 @@ export function BidDetailsCard({
           disabled={!canEdit}
           onChange={(e) => setDay(e.target.value)}
         />
+        <SelectField
+          label={tr('Buyer type')}
+          value={form.buyerSector}
+          disabled={!canEdit}
+          hint={tr('Changes the checks, the suggested sections and what the AI writer is told. Written sections stay as they are.')}
+          onChange={(e) => {
+            const next = e.target.value as BuyerSector;
+            setForm({ ...form, buyerSector: next, oilGasBuyer: next === 'oil_gas' ? (form.oilGasBuyer ?? 'saudi_aramco') : null });
+          }}
+        >
+          {BUYER_SECTORS.map((s) => (
+            <option key={s} value={s}>
+              {lang === 'ar' ? SECTOR_INFO[s].titleAr : SECTOR_INFO[s].titleEn}
+            </option>
+          ))}
+        </SelectField>
+        {form.buyerSector === 'oil_gas' && (
+          <SelectField
+            label={tr('Oil and gas buyer')}
+            value={form.oilGasBuyer ?? 'other'}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, oilGasBuyer: e.target.value as OilGasBuyer })}
+          >
+            {OIL_GAS_BUYERS.map((b) => (
+              <option key={b} value={b}>
+                {lang === 'ar' ? OIL_GAS_BUYER_INFO[b].nameAr : OIL_GAS_BUYER_INFO[b].nameEn}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <TextField
           label={tr('Reference number (internal)')}
           value={form.referenceNumber}

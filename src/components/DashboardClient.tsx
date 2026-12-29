@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { BUYER_SECTORS, OIL_GAS_BUYERS, OIL_GAS_BUYER_INFO, SECTOR_INFO, suggestBuyerFromName, type BuyerSector, type OilGasBuyer } from '@/lib/bid-sector/sectors';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -162,8 +163,28 @@ export function DashboardClient({
   const [crmNotes, setCrmNotes] = useState('');
   const [referenceNumber, setReferenceNumber] = useState('');
   const [clientDepartment, setClientDepartment] = useState('');
+  const [buyerSector, setBuyerSector] = useState<BuyerSector>('government');
+  const [oilGasBuyer, setOilGasBuyer] = useState<OilGasBuyer>('saudi_aramco');
+  // Until a person picks the buyer type, it follows the customer name (Aramco, ADNOC... are oil and gas).
+  const [buyerPicked, setBuyerPicked] = useState(false);
 
   const canCreate = session.role === 'admin' || session.role === 'bid_owner';
+
+  /**
+   * Private and oil and gas buyers start from the standard sections of their buyer type, since the
+   * workspace templates follow government forms. A person can still pick a template.
+   */
+  function chooseBuyer(next: BuyerSector) {
+    if (next === buyerSector) return;
+    setBuyerSector(next);
+    if (next === 'government') {
+      setTechnicalTemplateId(techTemplates[0]?.id ?? templates[0]?.id ?? '');
+      setCommercialTemplateId(commTemplates[0]?.id ?? templates[0]?.id ?? '');
+    } else {
+      setTechnicalTemplateId('');
+      setCommercialTemplateId('');
+    }
+  }
 
   const stats = useMemo(() => {
     const open = bids.filter((b) => !DONE_STATUSES.has(b.status));
@@ -233,6 +254,8 @@ export function DashboardClient({
           crmNotes,
           referenceNumber: referenceNumber.trim(),
           clientDepartment: clientDepartment.trim(),
+          buyerSector,
+          oilGasBuyer: buyerSector === 'oil_gas' ? oilGasBuyer : null,
         }),
       });
       const data = await readJson(res);
@@ -252,6 +275,8 @@ export function DashboardClient({
       setCrmNotes('');
       setReferenceNumber('');
       setClientDepartment('');
+      setBuyerSector('government');
+      setBuyerPicked(false);
       router.push(`/bids/${created.id}`);
     } catch {
       setError(tr('We couldn’t reach the server. Check your connection and try again.'));
@@ -947,9 +972,49 @@ export function DashboardClient({
             dir="auto"
             value={customerName}
             error={fieldErrors.customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
+            onChange={(e) => {
+              setCustomerName(e.target.value);
+              if (!buyerPicked) {
+                const suggested = suggestBuyerFromName(e.target.value);
+                chooseBuyer(suggested?.sector ?? 'government');
+                if (suggested?.oilGasBuyer) setOilGasBuyer(suggested.oilGasBuyer);
+              }
+            }}
             placeholder={tr('Al Noor Logistics Group')}
           />
+          <SelectField
+            id="bid-buyer-sector"
+            label={tr('Buyer type')}
+            value={buyerSector}
+            hint={lang === 'ar' ? SECTOR_INFO[buyerSector].descriptionAr : SECTOR_INFO[buyerSector].descriptionEn}
+            onChange={(e) => {
+              setBuyerPicked(true);
+              chooseBuyer(e.target.value as BuyerSector);
+            }}
+          >
+            {BUYER_SECTORS.map((s) => (
+              <option key={s} value={s}>
+                {lang === 'ar' ? SECTOR_INFO[s].titleAr : SECTOR_INFO[s].titleEn}
+              </option>
+            ))}
+          </SelectField>
+          {buyerSector === 'oil_gas' && (
+            <SelectField
+              id="bid-oil-gas-buyer"
+              label={tr('Oil and gas buyer')}
+              value={oilGasBuyer}
+              onChange={(e) => {
+                setBuyerPicked(true);
+                setOilGasBuyer(e.target.value as OilGasBuyer);
+              }}
+            >
+              {OIL_GAS_BUYERS.map((b) => (
+                <option key={b} value={b}>
+                  {lang === 'ar' ? OIL_GAS_BUYER_INFO[b].nameAr : OIL_GAS_BUYER_INFO[b].nameEn}
+                </option>
+              ))}
+            </SelectField>
+          )}
           <TextField
             id="bid-opp"
             label={tr('Opportunity or RFP reference')}
@@ -1052,6 +1117,7 @@ export function DashboardClient({
               value={technicalTemplateId}
               onChange={(e) => setTechnicalTemplateId(e.target.value)}
             >
+              <option value="">{tr('Standard sections for the buyer type')}</option>
               {techTemplates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} ({t.industry})
@@ -1066,6 +1132,7 @@ export function DashboardClient({
               value={commercialTemplateId}
               onChange={(e) => setCommercialTemplateId(e.target.value)}
             >
+              <option value="">{tr('Standard sections for the buyer type')}</option>
               {commTemplates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} ({t.industry})
