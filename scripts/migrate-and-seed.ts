@@ -11,6 +11,13 @@ async function main() {
     console.log(`Applying migrations (${db.dialect})...`);
     await db.runMigrations();
     console.log('Migrations are up to date.');
+    // Authenticator seeds and workspace AI keys sealed under an old or published secret are sealed
+    // again under this install's own keys (see src/server/security/reseal.ts).
+    const { resealStoredSecrets } = await import('../src/server/security/reseal');
+    const resealed = await resealStoredSecrets(db);
+    console.log(
+      `Stored secrets: ${resealed.mfaSecrets} authenticator seed(s) and ${resealed.aiKeys} AI key(s) sealed again; ${resealed.unreadable} could not be opened with any known secret.`
+    );
     if (cfg.enableDemoMode) {
       const { ensureDemoPipelineRun, seedDemoDataIfEmpty } = await import('../src/server/db/seed');
       await seedDemoDataIfEmpty(db);

@@ -1,4 +1,7 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
+import { isPublishedSecret } from './security/published-secrets';
 
 export interface AppConfig {
   nodeEnv: 'development' | 'test' | 'production';
@@ -58,6 +61,74 @@ function requireStrongSecret(name: string, value: string): void {
   if (value.length < MIN_SECRET_LENGTH || PLACEHOLDER_SECRET.test(value)) {
     throw new Error(`${name} must be a random value of at least ${MIN_SECRET_LENGTH} characters (placeholders are rejected)`);
   }
+  if (isPublishedSecret(value)) {
+    throw new Error(
+      `${name} is a value that was published in the BidForge repository, so anyone can know it. Set a new random value (windows/START-BIDFORGE.bat does this for you).`
+    );
+  }
+}
+
+/** Fixed secrets for the automated tests only, so a test can sign its own session tokens. */
+const TEST_SESSION_SECRET = 'dev-only-session-secret-do-not-use-in-production-32bytes';
+const TEST_FILE_TOKEN_SECRET = 'dev-only-file-token-secret-do-not-use-in-production-32b';
+
+interface LocalSecrets {
+  sessionSecret: string;
+  fileTokenSecret: string;
+}
+
+let localSecretsCache: { file: string; secrets: LocalSecrets } | null = null;
+
+/**
+ * Secrets for `npm run dev` when SESSION_SECRET or FILE_TOKEN_SECRET is not set. Each install makes
+ * its own random pair once and keeps it in data/.local-secrets.json (git-ignored, readable by this
+ * user only), so sessions survive a restart but no two installs share a key. Earlier versions used a
+ * fixed value printed in this file; anything sealed under it is sealed again on start (reseal.ts).
+ */
+function localDevSecrets(): LocalSecrets {
+  const file = path.resolve(process.cwd(), 'data', '.local-secrets.json');
+  if (localSecretsCache?.file === file) return localSecretsCache.secrets;
+  let secrets: LocalSecrets | null = null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<LocalSecrets>;
+    if (
+      typeof parsed.sessionSecret === 'string' &&
+      typeof parsed.fileTokenSecret === 'string' &&
+      parsed.sessionSecret.length >= MIN_SECRET_LENGTH &&
+      parsed.fileTokenSecret.length >= MIN_SECRET_LENGTH
+    ) {
+      secrets = { sessionSecret: parsed.sessionSecret, fileTokenSecret: parsed.fileTokenSecret };
+    }
+  } catch {
+    // Not there yet, or unreadable: make a new pair below.
+  }
+  if (!secrets) {
+    secrets = {
+      sessionSecret: crypto.randomBytes(48).toString('base64url'),
+      fileTokenSecret: crypto.randomBytes(48).toString('base64url'),
+    };
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      // 'wx' creates the file only if it is not there, so two dev workers starting together agree.
+      fs.writeFileSync(file, JSON.stringify(secrets), { mode: 0o600, flag: 'wx' });
+    } catch {
+      try {
+        const winner = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<LocalSecrets>;
+        if (
+          typeof winner.sessionSecret === 'string' &&
+          typeof winner.fileTokenSecret === 'string' &&
+          winner.sessionSecret.length >= MIN_SECRET_LENGTH &&
+          winner.fileTokenSecret.length >= MIN_SECRET_LENGTH
+        ) {
+          secrets = { sessionSecret: winner.sessionSecret, fileTokenSecret: winner.fileTokenSecret };
+        }
+      } catch {
+        // Read-only folder: the pair lives for this process only, so sessions end on restart.
+      }
+    }
+  }
+  localSecretsCache = { file, secrets };
+  return secrets;
 }
 
 function isLoopbackUrl(url: string): boolean {
@@ -104,7 +175,9 @@ export function getConfig(): AppConfig {
       ? (() => {
           throw new Error('SESSION_SECRET must be set in production');
         })()
-      : 'dev-only-session-secret-do-not-use-in-production-32bytes');
+      : nodeEnv === 'test'
+        ? TEST_SESSION_SECRET
+        : localDevSecrets().sessionSecret);
 
   const fileTokenSecret =
     process.env.FILE_TOKEN_SECRET ||
@@ -112,7 +185,9 @@ export function getConfig(): AppConfig {
       ? (() => {
           throw new Error('FILE_TOKEN_SECRET must be set in production');
         })()
-      : 'dev-only-file-token-secret-do-not-use-in-production-32b');
+      : nodeEnv === 'test'
+        ? TEST_FILE_TOKEN_SECRET
+        : localDevSecrets().fileTokenSecret);
 
   if (nodeEnv === 'production' && dbDialect !== 'postgres') {
     throw new Error('Production deployment requires DB_DIALECT=postgres (SQLite is allowed only for local demo/test).');
@@ -127,6 +202,9 @@ export function getConfig(): AppConfig {
     }
     if (process.env.AI_KEY_ENCRYPTION_SECRET) {
       requireStrongSecret('AI_KEY_ENCRYPTION_SECRET', process.env.AI_KEY_ENCRYPTION_SECRET);
+      if (process.env.AI_KEY_ENCRYPTION_SECRET === sessionSecret || process.env.AI_KEY_ENCRYPTION_SECRET === fileTokenSecret) {
+        throw new Error('AI_KEY_ENCRYPTION_SECRET must be different from SESSION_SECRET and FILE_TOKEN_SECRET');
+      }
     }
     // Session cookies are only marked Secure over HTTPS; plain HTTP is tolerated for loopback only.
     if (!appBaseUrl.startsWith('https://') && !isLoopbackUrl(appBaseUrl)) {

@@ -80,6 +80,39 @@ function Set-Profiles([string[]]$Profiles) {
   if ($list.Count -eq 0) { Remove-EnvValue 'COMPOSE_PROFILES' } else { Set-EnvValue 'COMPOSE_PROFILES' ($list -join ',') }
 }
 
+# ---------------------------------------------------------------- this install's secrets
+
+# Values that were published in the BidForge repository: never good enough to keep.
+$PublishedSecrets = @(
+  'local-only-session-secret-not-for-production-0001',
+  'local-only-file-token-secret-not-for-production-01',
+  'dev-only-session-secret-do-not-use-in-production-32bytes',
+  'dev-only-file-token-secret-do-not-use-in-production-32b'
+)
+
+function New-Secret {
+  $bytes = New-Object byte[] 48
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+  return ([Convert]::ToBase64String($bytes)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+function Ensure-Secrets {
+  # compose.yaml reads these from .env and will not start without them. Each PC makes its own once.
+  $made = $false
+  foreach ($name in @('SESSION_SECRET', 'FILE_TOKEN_SECRET', 'AI_KEY_ENCRYPTION_SECRET')) {
+    $value = Get-EnvValue $name
+    if (-not $value -or $value.Length -lt 32 -or ($PublishedSecrets -contains $value)) {
+      Set-EnvValue $name (New-Secret)
+      $made = $true
+    }
+  }
+  if ($made) {
+    Say 'Made new private keys for this PC and saved them in the .env file. Keep that file private.' 'Yellow'
+    Say 'Everyone signs in again once. Saved AI keys and authenticator apps keep working.' 'Yellow'
+  }
+}
+
 function Test-DemoOn { return (Get-EnvValue 'ENABLE_DEMO_MODE') -ne 'false' }
 function Test-SharingOn { return (Get-Profiles) -contains 'lan' }
 
@@ -335,6 +368,8 @@ function Do-ShareOff {
   Say ''
   Say "Sharing is off. BidForge opens on this PC only, at $LocalUrl." 'Green'
 }
+
+Ensure-Secrets
 
 switch ($Action) {
   'start' { Do-Start }
