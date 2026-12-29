@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Security
+- An authenticator code now works once: using the same code again within its 90-second window, or an
+  older one, is refused at sign-in (migration 0031, `users.mfa_last_totp_step`).
+- A workspace admin can no longer create an account with an address listed in `PLATFORM_OWNER_EMAILS`,
+  which would have made that account the platform owner over every company.
 - Each install now has its own secrets (D-044). The local Docker stack no longer uses the fixed
   session and file-token secrets that were written in `compose.yaml`, which anyone reading the
   repository could use to sign in as any user without a password or MFA. `START-BIDFORGE` (or

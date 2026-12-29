@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getConfig } from '../config';
+import type { DatabaseAdapter } from '../db/adapter';
 import { sha256Hex } from './crypto';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -66,18 +67,43 @@ export function generateTotpCode(secretBase32: string, stepOffset = 0, nowMs = D
   return String(codeInt).padStart(6, '0');
 }
 
-export function verifyTotpCode(secretBase32: string, candidateCode: string, window = 1): boolean {
+/**
+ * The time step (30-second counter since 1970) that the code belongs to, or null when it matches none
+ * of the steps within `window` of now. Callers that sign someone in pass the step to claimTotpStep, so
+ * the same code cannot be used twice.
+ */
+export function matchTotpStep(secretBase32: string, candidateCode: string, window = 1, nowMs = Date.now()): number | null {
   const normalized = candidateCode.replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(normalized)) return false;
+  if (!/^\d{6}$/.test(normalized)) return null;
   const candBuf = Buffer.from(normalized, 'utf8');
+  const current = Math.floor(nowMs / 1000 / 30);
+  let matched: number | null = null;
+  // Every step is compared, so the time taken does not depend on which one matched.
   for (let offset = -window; offset <= window; offset += 1) {
-    const expected = generateTotpCode(secretBase32, offset);
+    const expected = generateTotpCode(secretBase32, offset, nowMs);
     const expBuf = Buffer.from(expected, 'utf8');
-    if (candBuf.length === expBuf.length && crypto.timingSafeEqual(candBuf, expBuf)) {
-      return true;
+    if (candBuf.length === expBuf.length && crypto.timingSafeEqual(candBuf, expBuf) && matched === null) {
+      matched = current + offset;
     }
   }
-  return false;
+  return matched;
+}
+
+export function verifyTotpCode(secretBase32: string, candidateCode: string, window = 1): boolean {
+  return matchTotpStep(secretBase32, candidateCode, window) !== null;
+}
+
+/**
+ * Records `step` as this user's last accepted authenticator step, only if it is later than the last
+ * one. Returns false when the code (or an older one) was already used: one atomic update, so two
+ * requests with the same code cannot both pass.
+ */
+export async function claimTotpStep(db: DatabaseAdapter, userId: string, step: number): Promise<boolean> {
+  const res = await db.execute(
+    `UPDATE users SET mfa_last_totp_step = ? WHERE id = ? AND (mfa_last_totp_step IS NULL OR mfa_last_totp_step < ?)`,
+    [step, userId, step]
+  );
+  return res.changes === 1;
 }
 
 function deriveMfaEncryptionKey(sessionSecret: string = getConfig().sessionSecret): Buffer {

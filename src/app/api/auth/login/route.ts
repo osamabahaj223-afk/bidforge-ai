@@ -7,10 +7,11 @@ import { verifyPassword, verifyPasswordAgainstDummy } from '@/server/security/cr
 import { verifyCsrfOrigin } from '@/server/security/csrf';
 import { checkRateLimit } from '@/server/security/rate-limit';
 import {
+  claimTotpStep,
   consumeRecoveryCode,
   decryptMfaSecret,
+  matchTotpStep,
   signMfaChallengeToken,
-  verifyTotpCode,
 } from '@/server/security/totp';
 import { recordAuditEvent } from '@/server/services/audit';
 
@@ -148,7 +149,9 @@ export async function POST(request: NextRequest) {
     }
 
     const secret = user.mfa_secret_enc ? decryptMfaSecret(user.mfa_secret_enc) : null;
-    const totpOk = suppliedTotp && secret ? verifyTotpCode(secret, suppliedTotp) : false;
+    const step = suppliedTotp && secret ? matchTotpStep(secret, suppliedTotp) : null;
+    // A code already used to sign in (here or on the MFA step) is refused the second time.
+    const totpOk = step !== null && (await claimTotpStep(db, user.id, step));
     let recoveryOk = false;
     if (!totpOk && suppliedRecovery) {
       const consumed = consumeRecoveryCode(user.mfa_recovery_hashes_json, suppliedRecovery);
