@@ -5,6 +5,7 @@ import { tenantDb } from '@/server/db';
 import { randomId } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { calculateEstimate, type TaxProfileInput } from '@/server/services/estimator';
+import { quoteCostsForEstimate } from '@/server/services/supplier-quote-import';
 import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
 
 export async function POST(
@@ -108,11 +109,25 @@ export async function POST(
     : [];
   const cardCostByRole = new Map(cardRoles.map((r) => [r.roleCode, String(r.unitCostRate)]));
 
+  // Lines priced from an uploaded supplier quotation take their cost from the stored quote of this
+  // bid (cost per unit in the bid currency, before VAT), not from what the client sends.
+  const quoteCosts = await quoteCostsForEstimate(
+    db,
+    auth.session.tenantId,
+    bidId,
+    parsed.data.lineItems.map((li) => li.supplierQuoteId ?? '')
+  );
+
   const lineItems = parsed.data.lineItems.map((li) => {
+    const quoteCost = li.supplierQuoteId ? quoteCosts.get(li.supplierQuoteId) : undefined;
+    if (quoteCost !== undefined) {
+      return { ...li, unitCostRate: quoteCost, costSource: 'supplier_quote' as const };
+    }
+    const base = { ...li, supplierQuoteId: null };
     const cardCost = cardCostByRole.get(li.roleCode);
     return cardCost !== undefined
-      ? { ...li, unitCostRate: cardCost, costSource: 'rate_card' as const }
-      : { ...li, costSource: 'manual' as const };
+      ? { ...base, unitCostRate: cardCost, costSource: 'rate_card' as const }
+      : { ...base, costSource: 'manual' as const };
   });
   const manualCostLineCount = lineItems.filter((li) => li.costSource === 'manual').length;
 

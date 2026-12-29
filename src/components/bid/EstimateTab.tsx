@@ -13,6 +13,7 @@ import type { EstimateLine, RateRole } from './types';
 import type { BidWorkspace } from './useBidWorkspace';
 import { NormalizedBoqPanel } from './NormalizedBoqPanel';
 import { CommercialScenariosPanel } from './CommercialScenariosPanel';
+import { SupplierQuoteImport } from './SupplierQuoteImport';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '../ui/Toast';
 import { FieldSuggestion, SuggestionFootnote } from './FieldSuggestion';
@@ -238,10 +239,11 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
           <CardHeader
             icon={<Calculator className="w-4 h-4" aria-hidden="true" />}
             title={tr('Estimate ({0})', bid.currency)}
-            description={tr('Enter quantities and rates. Totals, tax and margin are calculated on the server with exact decimal arithmetic when you save. For roles on the approved rate card, the server uses the rate card’s cost.')}
+            description={tr('Enter quantities and rates, or upload a supplier’s quotation to fill costs and prices with your margin. Totals, tax and margin are calculated on the server with exact decimal arithmetic when you save. For roles on the approved rate card, the server uses the rate card’s cost; for lines from a supplier quotation, the quoted cost.')}
             actions={
               !readOnly && (
                 <div className="flex flex-wrap items-center gap-2">
+                  <SupplierQuoteImport ws={ws} />
                   <Button
                     type="button"
                     onClick={() => void ws.loadBoqFromDocuments()}
@@ -376,9 +378,12 @@ export function EstimateTab({ ws }: { ws: BidWorkspace }) {
                           label={tr('Line {0}: cost rate', n)}
                           value={item.unitCostRate}
                           error={errs.unitCostRate}
-                          onChange={(v) => update(idx, { unitCostRate: v, costSource: undefined })}
+                          onChange={(v) => update(idx, { unitCostRate: v, costSource: undefined, supplierQuoteId: null })}
                           disabled={disabled}
                         />
+                        {(item.costSource === 'supplier_quote' || (item.supplierQuoteId && !item.costSource)) && (
+                          <p className="mt-1 text-xs text-slate-500 lg:text-end">{tr('From supplier quote')}</p>
+                        )}
                         {item.costSource === 'rate_card' && (
                           <p className="mt-1 text-xs text-slate-500 lg:text-end">{tr('From rate card')}</p>
                         )}

@@ -13,7 +13,9 @@ export interface EstimateLineInput {
   discountPct: string;
   sourceRef: string;
   /** Where the cost rate came from. Set by the server, never trusted from the client. */
-  costSource?: 'rate_card' | 'manual';
+  costSource?: 'rate_card' | 'supplier_quote' | 'manual';
+  /** The stored supplier quote the cost was taken from (costSource 'supplier_quote'). */
+  supplierQuoteId?: string | null;
 }
 
 export interface TaxProfileInput {
