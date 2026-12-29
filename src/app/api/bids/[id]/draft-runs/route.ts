@@ -5,6 +5,7 @@ import { tenantDb } from '@/server/db';
 import { recordAuditEvent } from '@/server/services/audit';
 import { runScopedDraftSectionStage } from '@/server/services/orchestrator';
 import { snapshotBidAndInvalidateApprovals } from '@/server/services/versioning';
+import { enforceLimit } from '@/server/services/subscription-gate';
 
 export async function POST(
   request: NextRequest,
@@ -36,6 +37,9 @@ export async function POST(
     auth.session.tenantId,
   ]);
   if (!bid) return NextResponse.json({ error: 'Bid not found' }, { status: 404 });
+
+  const aiRefusal = await enforceLimit(db, auth.session.tenantId, 'aiRunsPerMonth');
+  if (aiRefusal) return aiRefusal;
 
   const scopeDocType = parsed.data.documentType;
   const sections =

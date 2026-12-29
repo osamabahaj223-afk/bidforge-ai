@@ -2,7 +2,11 @@
 // role, for example from the migration image:
 //
 //   npx tsx scripts/create-tenant.ts --name "Acme Systems" --slug acme \
-//     --admin-email admin@acme.example --admin-name "A. Admin" --margin-floor 20
+//     --admin-email admin@acme.example --admin-name "A. Admin" --margin-floor 20 \
+//     [--plan starter|professional|enterprise] [--trial-days 30] [--no-plan]
+//
+// The company starts on a free pilot (trial) of the chosen plan, Professional and 30 days unless
+// given; --no-plan leaves it without a plan (no limits) for the platform owner to set later.
 //
 // The admin's temporary password is printed once. Nothing is defaulted silently: the margin floor
 // must be given, the tax profile starts unconfigured ("Requires Authorized Review"), the model
@@ -12,6 +16,8 @@ import crypto from 'node:crypto';
 import { createAdapterFromConfig } from '../src/server/db';
 import { hashPassword, randomId } from '../src/server/security/crypto';
 import { recordAuditEvent } from '../src/server/services/audit';
+import { startTrial } from '../src/server/services/subscriptions';
+import { DEFAULT_TRIAL_DAYS, MAX_TRIAL_DAYS, isPlanCode } from '../src/lib/subscriptions/plans';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -35,6 +41,14 @@ async function main() {
   const marginFloor = required('margin-floor');
   const currency = arg('currency') ?? 'SAR';
   const jurisdiction = arg('jurisdiction') ?? 'KSA';
+
+  const noPlan = process.argv.includes('--no-plan');
+  const plan = arg('plan') ?? 'professional';
+  const trialDays = Number(arg('trial-days') ?? DEFAULT_TRIAL_DAYS);
+  if (!noPlan && !isPlanCode(plan)) throw new Error('--plan must be starter, professional or enterprise');
+  if (!noPlan && (!Number.isInteger(trialDays) || trialDays < 1 || trialDays > MAX_TRIAL_DAYS)) {
+    throw new Error(`--trial-days must be a whole number from 1 to ${MAX_TRIAL_DAYS}`);
+  }
 
   if (!/^[a-z0-9-]{2,40}$/.test(slug)) throw new Error('--slug must be 2-40 characters: a-z, 0-9, hyphen');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) throw new Error('--admin-email is not a valid address');
@@ -117,11 +131,13 @@ async function main() {
         resourceId: tenantId,
         metadata: { createdBy: 'scripts/create-tenant.ts' },
       });
+      if (!noPlan && isPlanCode(plan)) await startTrial(tx, tenantId, plan, trialDays, userId);
     }, tenantId);
 
     console.log(`Workspace created: ${name} (${tenantId})`);
     console.log(`Admin sign-in:     ${adminEmail}`);
     console.log(`Temporary password (shown once): ${password}`);
+    console.log(noPlan ? 'Plan:              none (no limits until the platform owner sets one)' : `Plan:              ${plan}, free trial for ${trialDays} days`);
     console.log('Next: sign in, add users, add and approve a rate card version, and have the retention and tax settings reviewed.');
   } finally {
     await db.close();

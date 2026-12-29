@@ -41,6 +41,14 @@ export interface AppConfig {
   /** Unix socket path; when set it is used instead of host and port. */
   clamdSocket?: string;
   clamdTimeoutMs: number;
+  /**
+   * Email addresses of the platform owner's admin accounts (comma-separated PLATFORM_OWNER_EMAILS).
+   * Only these accounts see the platform view that manages every company's subscription. Empty by
+   * default, so nobody has it until the owner names their own account.
+   */
+  platformOwnerEmails: string[];
+  /** How subscription payments are collected. Only "manual" (invoices recorded by hand, test mode) exists today. */
+  billingProvider: 'manual';
 }
 
 const MIN_SECRET_LENGTH = 32;
@@ -165,5 +173,11 @@ export function getConfig(): AppConfig {
     clamdPort: positiveInt(process.env.CLAMD_PORT, 3310),
     clamdSocket: process.env.CLAMD_SOCKET || undefined,
     clamdTimeoutMs: positiveInt(process.env.CLAMD_TIMEOUT_MS, 60_000),
+    platformOwnerEmails: (process.env.PLATFORM_OWNER_EMAILS ?? '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)),
+    // A real payment provider plugs in behind src/server/services/billing/provider.ts; see docs/billing.md.
+    billingProvider: 'manual',
   };
 }

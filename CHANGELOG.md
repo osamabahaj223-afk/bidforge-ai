@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+- Subscriptions (D-039, docs/billing.md). Each company has a plan (Starter, Professional or
+  Enterprise, priced as in the deck), a status, trial and renewal dates, and a billing history. The new
+  Subscription page shows usage against the plan's limits (users, new bids a month, AI runs a month,
+  file storage) with warnings, and lets the company admin pick a plan in the trial, start paying,
+  upgrade now or downgrade at renewal, and cancel or keep at renewal. The server refuses new users,
+  bids, AI runs and uploads beyond the plan, and pauses new work (never reading or exporting) when a
+  trial or subscription ends. The platform owner (`PLATFORM_OWNER_EMAILS`) gets "All companies" to
+  manage every company's plan, contract price and limits, renewals and invoices. Payments are manual
+  (test mode) until a payment provider is connected. English and Arabic.
+
 ### Changed
 - New look and layout across the whole app (D-038). The main menu is now always in view: a side menu on
   large screens (Work, Library, Workspace) that folds down to icons and remembers your choice, and on

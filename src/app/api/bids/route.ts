@@ -7,6 +7,7 @@ import { tenantDb } from '@/server/db';
 import { randomId, sha256Hex } from '@/server/security/crypto';
 import { recordAuditEvent } from '@/server/services/audit';
 import { applyTemplateToBidSections } from '@/server/services/template-analyzer';
+import { enforceLimit } from '@/server/services/subscription-gate';
 
 export async function GET(request: NextRequest) {
   const auth = await requireApiAuth(request, 'bid:read');
@@ -57,6 +58,9 @@ export async function POST(request: NextRequest) {
 
   const db = await tenantDb(auth.session.tenantId);
   const d = parsed.data;
+
+  const bidRefusal = await enforceLimit(db, auth.session.tenantId, 'bidsPerMonth');
+  if (bidRefusal) return bidRefusal;
 
   let chosenProfileId: string | null = null;
   if (d.companyProfileId) {

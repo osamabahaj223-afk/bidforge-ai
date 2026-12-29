@@ -9,6 +9,7 @@ import { inspectUploadedFile } from '@/server/security/file-guard';
 import { readCappedFormData } from '@/server/security/upload';
 import { recordAuditEvent } from '@/server/services/audit';
 import { dwgReaderAvailable } from '@/server/services/cad-dwg';
+import { enforceLimit } from '@/server/services/subscription-gate';
 
 export async function POST(
   request: NextRequest,
@@ -42,6 +43,9 @@ export async function POST(
   if (!(file instanceof File)) {
     return NextResponse.json({ error: 'Missing file field' }, { status: 400 });
   }
+
+  const storageRefusal = await enforceLimit(db, auth.session.tenantId, 'storageMb', file.size / (1024 * 1024));
+  if (storageRefusal) return storageRefusal;
 
   const sourceType = String(formData.get('sourceType') || 'rfp').slice(0, 40);
   const classification = String(formData.get('classification') || 'confidential').slice(0, 40);
