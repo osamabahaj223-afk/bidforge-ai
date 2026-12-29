@@ -24,6 +24,9 @@
   agent and the compliance reviewer check them, and the AI writer is told the buyer's rules. Private and
   oil and gas bids are no longer checked against Etimad or the government guarantee rates. Government
   bids work as before. Arabic is machine-made and needs native review.
+- `windows/BACKUP-BIDFORGE.bat` saves the database, the uploaded files and `.env` in one file encrypted
+  with a password you choose (AES-256-GCM, `scripts/backup-crypto.mjs`), checks that the password opens
+  it and removes the unencrypted copies. `RUNBOOKS/backup-restore.md` has the restore steps.
 
 ### Changed
 - Launch prices (D-040): plans now charge about half the deck's prices, SAR 9,000 a year (or SAR 900 a

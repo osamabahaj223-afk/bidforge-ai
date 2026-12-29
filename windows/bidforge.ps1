@@ -8,11 +8,12 @@
 #   create-workspace  create a real workspace and its first admin (prints a temporary password once)
 #   share-on          let other computers on the local network open BidForge over HTTPS
 #   share-off         stop sharing; BidForge is reachable from this PC only
+#   backup            save the database, uploads and .env in one password-encrypted file
 #
 # Settings are kept in the .env file next to compose.yaml. Written for Windows PowerShell 5.1.
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('start', 'stop', 'status', 'demo-on', 'demo-off', 'create-workspace', 'share-on', 'share-off')]
+  [ValidateSet('start', 'stop', 'status', 'demo-on', 'demo-off', 'create-workspace', 'share-on', 'share-off', 'backup')]
   [string]$Action,
   [string]$Root = (Split-Path -Parent $PSScriptRoot)
 )
@@ -369,6 +370,69 @@ function Do-ShareOff {
   Say "Sharing is off. BidForge opens on this PC only, at $LocalUrl." 'Green'
 }
 
+function Read-BackupPassword {
+  while ($true) {
+    $first = Read-Host 'Choose a backup password (12 or more characters; you need it to restore)' -AsSecureString
+    $second = Read-Host 'Type the same password again' -AsSecureString
+    $a = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($first))
+    $b = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($second))
+    if ($a -ne $b) { Say '  The two passwords are different. Try again.' 'Yellow'; continue }
+    if ($a.Length -lt 12) { Say '  Use at least 12 characters.' 'Yellow'; continue }
+    return $a
+  }
+}
+
+function Do-Backup {
+  Assert-Docker
+  if (-not (Test-AppRunning)) { Fail 'BidForge is not running. Run START-BIDFORGE first, then BACKUP-BIDFORGE.' }
+  $defaultDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'BidForge-backups'
+  Say 'Backups hold every tender, quote and price. Save them on an external drive or a folder that is'
+  Say 'copied off this PC, and keep the password somewhere safe: without it the backup cannot be opened.'
+  $dest = Read-Host "Folder for the backup [$defaultDir]"
+  if (-not "$dest".Trim()) { $dest = $defaultDir }
+  $dest = "$dest".Trim()
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
+  $work = Join-Path $dest ".bidforge-backup-work-$stamp"
+  $final = Join-Path $dest "BidForge-backup-$stamp.bfbak"
+  $secret = Read-BackupPassword
+  New-Item -ItemType Directory -Force -Path $work | Out-Null
+  try {
+    Step 'Step 1 of 4: copying the database.'
+    Invoke-Native { & docker compose exec -T postgres sh -c 'pg_dump -U postgres -d bidforge -Fc -f /tmp/bidforge.dump' | Out-Host }
+    if ($LASTEXITCODE -ne 0) { Fail 'The database copy failed. The lines above say why.' }
+    Invoke-Native { & docker compose cp postgres:/tmp/bidforge.dump (Join-Path $work 'bidforge.dump') *> $null }
+    if ($LASTEXITCODE -ne 0) { Fail 'The database copy could not be saved to the backup folder.' }
+    Invoke-Native { & docker compose exec -T postgres rm -f /tmp/bidforge.dump *> $null }
+
+    Step 'Step 2 of 4: copying uploaded files and exports.'
+    Invoke-Native { & docker compose run --rm --no-deps -T -v "${work}:/backup" --entrypoint tar app -C /data -czf /backup/storage.tgz storage | Out-Host }
+    if ($LASTEXITCODE -ne 0) { Fail 'The uploaded files could not be copied.' }
+    # The keys in .env open saved AI keys and authenticator apps after a restore, so they travel with it.
+    Copy-Item -LiteralPath $EnvFile -Destination (Join-Path $work 'env.txt')
+
+    Step 'Step 3 of 4: packing and encrypting.'
+    Compress-Archive -Path (Join-Path $work 'bidforge.dump'), (Join-Path $work 'storage.tgz'), (Join-Path $work 'env.txt') -DestinationPath (Join-Path $work 'bundle.zip') -Force
+    $env:BACKUP_PASSWORD = $secret
+    Invoke-Native { & docker compose run --rm --no-deps -T -e BACKUP_PASSWORD -v "${work}:/backup" --entrypoint node migrate scripts/backup-crypto.mjs encrypt /backup/bundle.zip /backup/bundle.bfbak | Out-Host }
+    if ($LASTEXITCODE -ne 0) { Fail 'Encrypting the backup failed. The lines above say why. Nothing was saved.' }
+
+    Step 'Step 4 of 4: checking that the password opens the backup.'
+    Invoke-Native { & docker compose run --rm --no-deps -T -e BACKUP_PASSWORD -v "${work}:/backup" --entrypoint node migrate scripts/backup-crypto.mjs verify /backup/bundle.bfbak | Out-Host }
+    if ($LASTEXITCODE -ne 0) { Fail 'The new backup did not pass its check. Nothing was saved; run BACKUP-BIDFORGE again.' }
+    Move-Item -LiteralPath (Join-Path $work 'bundle.bfbak') -Destination $final
+  } finally {
+    Remove-Item Env:\BACKUP_PASSWORD -ErrorAction SilentlyContinue
+    # Only this run's own work folder, which holds unencrypted copies, is removed.
+    if ($work -and (Split-Path -Leaf $work) -like '.bidforge-backup-work-*' -and (Test-Path -LiteralPath $work)) {
+      Remove-Item -LiteralPath $work -Recurse -Force
+    }
+  }
+  Say ''
+  Say "Done. The encrypted backup is $final" 'Green'
+  Say 'Copy it off this PC (an external drive or another location). RUNBOOKS/backup-restore.md says how to restore it.' 'Green'
+}
+
 Ensure-Secrets
 
 switch ($Action) {
@@ -380,4 +444,5 @@ switch ($Action) {
   'create-workspace' { [void](Do-CreateWorkspace) }
   'share-on' { Do-ShareOn }
   'share-off' { Do-ShareOff }
+  'backup' { Do-Backup }
 }

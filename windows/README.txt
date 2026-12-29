@@ -8,6 +8,8 @@ START-BIDFORGE         Start BidForge and open it in your browser (http://localh
                        The first start downloads and builds everything: 5 to 15 minutes.
 STOP-BIDFORGE          Stop BidForge. Your workspaces, files and settings are kept.
 CHECK-STATUS           Show which parts are running, whether demo mode is on, and the addresses.
+BACKUP-BIDFORGE        Save the database, uploaded files and keys in one file locked with a password
+                       you choose. Copy it off this PC. RUNBOOKS/backup-restore.md says how to restore.
 
 Private keys
 ------------
