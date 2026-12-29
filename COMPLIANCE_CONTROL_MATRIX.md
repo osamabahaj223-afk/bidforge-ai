@@ -29,7 +29,7 @@ gap is stated. **Not implemented** = no code. **Owner decision** = needs a value
 | Encryption at rest | None in the application | Not implemented | Operator must use encrypted volumes / managed database | Cryptography topics |
 | Secrets management | Startup validation of secrets; `.env.example` placeholders | Partial | No integration with a secret manager; rotation is manual | Key management topics |
 | Vulnerability management | `npm audit` in CI; lockfile | Partial | No SAST/DAST; no penetration test | Vulnerability management topics |
-| Backup and restore | Runbook only | Not implemented | No automated backups in this repository | Business continuity topics |
+| Backup and restore | `windows/BACKUP-BIDFORGE.bat`, `scripts/backup-crypto.mjs`; `tests/security/backup-crypto.test.ts`; runbook | Partial | Encrypted backup on demand on the Windows stack; no schedule, no off-site copy by the app, restore is manual | Business continuity topics |
 | Monitoring and alerting | `/api/health`; structured stdout logs | Partial | No metrics, alerting or error tracking | Monitoring topics |
 | Hosting region and subprocessors | None | Owner decision | `[OWNER TO PROVIDE: hosting provider, region, subprocessors]` | Data residency / cloud topics (NCA CCC, PDPL transfer rules), subject to counsel |
 | Privacy notice, terms, DPA | Templates in `docs/customer/` | Owner decision | Legal text must come from counsel | PDPL, subject to counsel |

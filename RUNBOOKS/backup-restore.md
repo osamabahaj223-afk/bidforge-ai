@@ -1,8 +1,46 @@
 # Runbook: backup and restore
 
-The application takes no backups itself. Two things must be backed up **together**: the PostgreSQL
+On a server the application takes no backups itself; on the Windows local stack, BACKUP-BIDFORGE does. Two things must be backed up **together**: the PostgreSQL
 database and the storage volume (uploads, logos, exports). A database without its files, or the reverse,
 is an incomplete restore.
+
+## Windows PC (local stack)
+
+`windows/BACKUP-BIDFORGE.bat` makes one password-encrypted file, `BidForge-backup-<date>.bfbak`, holding
+the database (`bidforge.dump`), the storage volume (`storage.tgz`) and the `.env` file (`env.txt`, whose
+keys open saved AI keys and authenticator apps). It encrypts with AES-256-GCM and a key made from your
+password (`scripts/backup-crypto.mjs`), checks that the password opens the new file, and removes the
+unencrypted copies. BidForge must be running. Save the file off the PC; without the password it cannot
+be opened. Schedule: `[OWNER TO PROVIDE: how often]`; weekly at the least while real bids are in it.
+
+Restore on a PC with BidForge installed (PowerShell, in the BidForge folder; `C:\Restore` holds the file):
+
+```powershell
+# 0. Run START-BIDFORGE once so the stack and its images exist, then:
+$env:BACKUP_PASSWORD = Read-Host 'Backup password'      # visible while typed; close the window after
+docker compose run --rm --no-deps -T -e BACKUP_PASSWORD -v "C:\Restore:/backup" --entrypoint node migrate scripts/backup-crypto.mjs decrypt /backup/BidForge-backup-YYYYMMDD-HHMM.bfbak /backup/bundle.zip
+Remove-Item Env:\BACKUP_PASSWORD
+Expand-Archive C:\Restore\bundle.zip -DestinationPath C:\Restore\bundle
+
+# 1. Keys first: the restored data was sealed with them
+docker compose stop app
+Copy-Item C:\Restore\bundle\env.txt .env -Force          # then check BIDFORGE_LAN_IP and APP_BASE_URL for this PC
+
+# 2. Database and files
+docker compose cp C:\Restore\bundle\bidforge.dump postgres:/tmp/bidforge.dump
+docker compose exec -T postgres pg_restore -U postgres -d bidforge --clean --if-exists /tmp/bidforge.dump
+docker compose exec -T postgres rm -f /tmp/bidforge.dump
+docker compose run --rm --no-deps -T -v "C:\Restore\bundle:/backup" --entrypoint tar app -C /data -xzf /backup/storage.tgz
+
+# 3. Start, check, and remove the unencrypted copies
+docker compose up -d
+docker compose run --rm migrate npx tsx scripts/verify-audit.ts
+Remove-Item C:\Restore\bundle, C:\Restore\bundle.zip -Recurse -Force
+```
+
+Try this once on a spare PC before you rely on it, and note the date here: `[OWNER TO PROVIDE: last restore test]`.
+
+## Server (reference stack)
 
 Commands assume the reference stack (`deploy/docker-compose.yml`). Set once per shell:
 

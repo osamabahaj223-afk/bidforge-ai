@@ -17,6 +17,11 @@
   used BidForge keeps it on until `DEMO-MODE-OFF`.
 
 ### Added
+- `windows/BACKUP-BIDFORGE.bat` saves the database, the uploaded files and `.env` in one file encrypted
+  with a password you choose (AES-256-GCM, `scripts/backup-crypto.mjs`), checks that the password opens
+  it and removes the unencrypted copies. `RUNBOOKS/backup-restore.md` has the restore steps.
+
+### Added
 - Buyer type on every bid (D-043): government, private company, or Aramco / oil and gas (Saudi Aramco,
   ADNOC, QatarEnergy, an operator in Oman, or another buyer). The new bid form suggests oil and gas when
   the customer name points to it, and the bid's Tender details card can change it. New bids start from

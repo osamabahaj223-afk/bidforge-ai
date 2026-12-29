@@ -104,6 +104,7 @@ describe('Windows start files', () => {
   it('has one .bat per action, each calling the script with a known action and Windows line endings', () => {
     expect(bats.sort()).toEqual(
       [
+        'BACKUP-BIDFORGE.bat',
         'CHECK-STATUS.bat',
         'CREATE-WORKSPACE.bat',
         'DEMO-MODE-OFF.bat',
