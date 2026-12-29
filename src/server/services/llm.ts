@@ -38,6 +38,24 @@ export interface LlmTenantPolicy {
   maxTokensPerRun: number;
   /** Set when an admin saved the workspace's own API key on the AI dashboard. */
   workspaceKey?: WorkspaceProviderKey | null;
+  /** The workspace keeps its data in Saudi Arabia only (Administration, Data location). */
+  dataLocationKsaOnly?: boolean;
+  /** An admin confirmed the current notice about sending data outside Saudi Arabia. Treated as true when not given. */
+  externalNoticeConfirmed?: boolean;
+}
+
+/** Reasons that a workspace's data-location settings stop text from going to an external provider. */
+export const KSA_ONLY_REASON = 'This workspace keeps its data in Saudi Arabia only (Data location in Administration)';
+export const NOTICE_NOT_CONFIRMED_REASON = 'An admin has not yet confirmed the notice about sending data outside Saudi Arabia';
+
+function dataLocationBlock(policy: LlmTenantPolicy): string | null {
+  if (policy.dataLocationKsaOnly) return KSA_ONLY_REASON;
+  return null;
+}
+
+function noticeBlock(policy: LlmTenantPolicy): string | null {
+  if (policy.externalNoticeConfirmed === false) return NOTICE_NOT_CONFIRMED_REASON;
+  return null;
 }
 
 export type LlmTarget =
@@ -113,9 +131,13 @@ export function resolveWorkspaceKeyTarget(policy: LlmTenantPolicy): LlmTarget | 
   if (!cfg.aiAllowExternalInference) {
     return { kind: 'none', reason: 'External AI is switched off on this server (AI_ALLOW_EXTERNAL_INFERENCE=false)' };
   }
+  const location = dataLocationBlock(policy);
+  if (location) return { kind: 'none', reason: location };
   if (!policy.allowExternalInference) {
     return { kind: 'none', reason: 'External AI is not allowed for this workspace yet' };
   }
+  const notice = noticeBlock(policy);
+  if (notice) return { kind: 'none', reason: notice };
   const egress = validateOutboundEndpoint(AI_PROVIDER_PRESETS[key.provider].endpoint);
   if (!egress.ok) return { kind: 'none', reason: `Endpoint blocked by egress policy: ${egress.reason}` };
   return { kind: 'external', provider: 'openai_compatible', url: egress.url, model: key.model, apiKey: key.apiKey, keySource: 'workspace' };
@@ -148,6 +170,8 @@ export function resolveLlmTarget(policy: LlmTenantPolicy): LlmTarget {
   if (!cfg.aiAllowExternalInference || !policy.allowExternalInference) {
     return { kind: 'none', reason: 'External inference is not permitted by deployment and tenant settings' };
   }
+  const blocked = dataLocationBlock(policy) ?? noticeBlock(policy);
+  if (blocked) return { kind: 'none', reason: blocked };
   const endpoint = policy.endpointUrl ?? cfg.aiEndpointUrl;
   if (!cfg.aiApiKey || !endpoint) {
     return { kind: 'none', reason: 'External provider endpoint or API key is not configured' };

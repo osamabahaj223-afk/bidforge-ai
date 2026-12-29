@@ -7,6 +7,7 @@ import { AuditPanel } from './admin/AuditPanel';
 import { SystemHealthPanel } from './admin/SystemHealthPanel';
 import { BrandingPanel } from './admin/BrandingPanel';
 import { PrivacyRegisterPanel, SettingsPanel } from './admin/GovernancePanel';
+import { PrivacyControlsPanel } from './admin/PrivacyControlsPanel';
 import { TemplatesPanel } from './admin/TemplatesPanel';
 import { UsersPanel } from './admin/UsersPanel';
 import type {
@@ -162,13 +163,16 @@ export function AdminClient({
             />
           </TabPanel>
           <TabPanel idBase={ID_BASE} tabKey="privacy" active={tab === 'privacy'}>
-            <PrivacyRegisterPanel
-              records={dsrList}
-              onChanged={async (next) => {
-                setDsrList(next);
-                await refreshAudit();
-              }}
-            />
+            <div className="space-y-6">
+              {tab === 'privacy' && <PrivacyControlsPanel />}
+              <PrivacyRegisterPanel
+                records={dsrList}
+                onChanged={async (next) => {
+                  setDsrList(next);
+                  await refreshAudit();
+                }}
+              />
+            </div>
           </TabPanel>
           <TabPanel idBase={ID_BASE} tabKey="health" active={tab === 'health'}>
             {tab === 'health' && <SystemHealthPanel />}

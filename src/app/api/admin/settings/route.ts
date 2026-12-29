@@ -4,6 +4,7 @@ import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { validateOutboundEndpoint } from '@/server/security/ssrf';
 import { recordAuditEvent } from '@/server/services/audit';
+import { confirmExternalAiNotice, refuseExternalAiIfKsaOnly } from '@/server/services/data-protection';
 
 const UpdateSettingsSchema = z.object({
   providerConfig: z
@@ -88,6 +89,15 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: `Endpoint blocked: ${check.reason}` }, { status: 400 });
       }
     }
+    const before = await db.queryOne<{ allow_external_inference: number | boolean }>(
+      `SELECT allow_external_inference FROM provider_configs WHERE tenant_id = ?`,
+      [auth.session.tenantId]
+    );
+    const turningExternalOn = d.providerConfig.allowExternalInference && !Boolean(before?.allow_external_inference);
+    if (turningExternalOn) {
+      const refused = await refuseExternalAiIfKsaOnly(db, auth.session.tenantId);
+      if (refused) return NextResponse.json({ error: refused }, { status: 409 });
+    }
     await db.execute(
       `UPDATE provider_configs
        SET provider_type = ?, model_name = ?, data_region = ?, endpoint_url = ?, allow_external_inference = ?, training_opt_out = ?, max_tokens_per_run = ?, kill_switch = ?, updated_at = ?
@@ -105,6 +115,7 @@ export async function PATCH(request: NextRequest) {
         auth.session.tenantId,
       ]
     );
+    if (turningExternalOn) await confirmExternalAiNotice(db, auth.session.tenantId, auth.session.userId);
   }
 
   if (d.approvalPolicy) {

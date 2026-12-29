@@ -335,6 +335,13 @@ export function LoginForm({
           </form>
           )}
 
+          <p className="mt-6 text-xs text-slate-500">
+            {tr('By signing in you use BidForge under your company’s agreement.')}{' '}
+            <a href="/privacy" className="font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800">
+              {tr('How BidForge handles personal data')}
+            </a>
+          </p>
+
           {demoAccounts.length > 0 && (
             <div className="mt-10 rounded-card border border-line bg-slate-50 p-4 sm:p-5">
               <div className="flex items-center gap-2 text-slate-900">

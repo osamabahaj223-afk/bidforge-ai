@@ -246,5 +246,10 @@ export interface AiGateStatus {
   serverAllowsExternal: boolean;
   workspaceAllowsExternal: boolean;
   killSwitch: boolean;
+  /** Data location is "Saudi Arabia only": external providers are never used. */
+  ksaOnly?: boolean;
+  /** An admin confirmed the current notice about sending data outside Saudi Arabia. */
+  noticeConfirmed?: boolean;
+  noticeConfirmedAt?: string | null;
 }
 

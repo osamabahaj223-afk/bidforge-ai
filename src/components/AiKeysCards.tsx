@@ -608,7 +608,7 @@ function keyOptionLabel(k: AiKeyView): string {
 }
 
 export function AssignmentCard({ isAdmin, state, onChange }: { isAdmin: boolean; state: AiKeysState; onChange: (s: AiKeysState) => void }) {
-  const { tr } = useI18n();
+  const { tr, lang } = useI18n();
   const [mode, setMode] = useState<AiKeyMode>(state.assignment.mode);
   const [mainKeyId, setMainKeyId] = useState<string>(state.assignment.mainKeyId ?? '');
   const [agents, setAgents] = useState<Record<AiAgentKey, string>>(state.assignment.agents);
@@ -718,12 +718,25 @@ export function AssignmentCard({ isAdmin, state, onChange }: { isAdmin: boolean;
             </div>
           )}
 
-          <CheckboxField
-            label={tr('Allow the agents to send tender text to these providers')}
-            hint={tr('Needed before any key is used. Prices and amounts are never sent; figures are always worked out on the server.')}
-            checked={allowExternal}
-            onChange={(e) => setAllowExternal(e.target.checked)}
-          />
+          <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 space-y-1.5 text-[13px] text-slate-700">
+            <p className="font-semibold text-slate-900">{tr('Before you allow this: data leaves Saudi Arabia')}</p>
+            <p>
+              {tr('These providers process requests outside Saudi Arabia. The agents send the tender text each step needs, which can include personal data such as names and CVs. Under the Saudi Personal Data Protection Law your company needs a lawful basis for this, such as standard contractual clauses with the provider. Keep government or confidential tenders in the Kingdom with Data location in Administration.')}
+            </p>
+            {state.gate.noticeConfirmed && state.gate.noticeConfirmedAt && (
+              <p className="text-slate-600">{tr('An admin confirmed this notice on {0}.', formatDateTime(state.gate.noticeConfirmedAt, lang))}</p>
+            )}
+          </div>
+          {state.gate.ksaOnly ? (
+            <Alert tone="info">{tr('This workspace keeps its data in Saudi Arabia only, so external providers are not used. An admin can change Data location in Administration.')}</Alert>
+          ) : (
+            <CheckboxField
+              label={tr('I have read the notice above. Allow the agents to send tender text to these providers')}
+              hint={tr('Needed before any key is used. Prices and amounts are never sent; figures are always worked out on the server.')}
+              checked={allowExternal}
+              onChange={(e) => setAllowExternal(e.target.checked)}
+            />
+          )}
           <Button type="submit" variant="primary" loading={busy} disabled={busy} icon={<Save className="w-4 h-4" aria-hidden="true" />}>
             {tr('Save choices')}
           </Button>

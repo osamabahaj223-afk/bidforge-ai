@@ -186,11 +186,12 @@ describe('Export re-check, page guards, authenticator replacement and erasure', 
       expect(await visit('usr_pilot')).toBe('usr_pilot');
     });
 
-    it('every page that is not sign-in, home or account uses that guard', () => {
+    it('every page that is not sign-in, home, account or the public privacy notice uses that guard', () => {
       const root = path.resolve(__dirname, '../../src/app');
       const pages = (fs.readdirSync(root, { recursive: true }) as string[]).map((p) => p.replaceAll('\\', '/')).filter((p) => /(^|\/)page\.tsx$/.test(p));
       const unguarded = pages.filter((p) => !fs.readFileSync(path.join(root, p), 'utf8').includes('await requirePageSession()'));
-      expect(unguarded.sort()).toEqual(['account/page.tsx', 'login/page.tsx', 'page.tsx']);
+      // privacy/page.tsx is the PDPL notice, readable before sign-in; it shows no workspace data.
+      expect(unguarded.sort()).toEqual(['account/page.tsx', 'login/page.tsx', 'page.tsx', 'privacy/page.tsx']);
     });
   });
 
