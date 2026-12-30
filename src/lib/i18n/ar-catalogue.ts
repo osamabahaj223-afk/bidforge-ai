@@ -13,6 +13,7 @@ import { AR_BILLING, AR_BILLING_PATTERNS } from './ar-catalogue-billing';
 import { AR_QUOTES } from './ar-catalogue-quotes';
 import { AR_PRIVACY } from './ar-catalogue-privacy';
 import { AR_SECTOR } from './ar-catalogue-sector';
+import { AR_SUGGEST } from './ar-catalogue-suggest';
 
 export const ARABIC_REVIEW_STATUS: 'machine' | 'reviewed' = 'machine';
 
@@ -2109,5 +2110,10 @@ for (const [key, value] of Object.entries(AR_PRIVACY)) {
 
 // Buyer type and buyer checklist entries live in their own file; existing entries here win on a clash.
 for (const [key, value] of Object.entries(AR_SECTOR)) {
+  if (!(key in AR_CATALOGUE)) AR_CATALOGUE[key] = value;
+}
+
+// "Suggest with AI" draft and bid type switch entries live in their own file; existing entries here win on a clash.
+for (const [key, value] of Object.entries(AR_SUGGEST)) {
   if (!(key in AR_CATALOGUE)) AR_CATALOGUE[key] = value;
 }

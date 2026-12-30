@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireApiAuth } from '@/server/auth/session';
 import { tenantDb } from '@/server/db';
 import { CONFIRMATION_DETAILS_MAX } from '@/lib/confirmations';
+import { hasUnfilledPlaceholder } from '@/lib/draft-placeholders';
 import { listSectionConfirmationDetails, saveConfirmationDetails } from '@/server/services/confirmation-details';
 
 const SaveSchema = z.object({
@@ -54,6 +55,14 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
   }
   const parsed = SaveSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  // A suggested draft keeps [ADD: …] placeholders for facts nobody has supplied yet. It can be saved, but
+  // a statement is only confirmed once a person has filled them in.
+  if (parsed.data.items.some((i) => i.confirm && hasUnfilledPlaceholder(i.details))) {
+    return NextResponse.json(
+      { error: 'Replace each [ADD: …] placeholder with the real detail before you confirm.' },
+      { status: 422 }
+    );
+  }
   const { db, section } = await loadSection(auth.session.tenantId, bidId, sectionId);
   if (!section) return NextResponse.json({ error: 'Section not found' }, { status: 404 });
   const saved = await saveConfirmationDetails({

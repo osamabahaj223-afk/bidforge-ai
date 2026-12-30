@@ -24,8 +24,49 @@ export interface EstimateTermsSuggestion {
   missing: string[];
   sources: Array<{ kind: 'requirement'; label: string }>;
   generator: 'model' | 'rules';
+  /** True when the tender states nothing for the field, so the lines are common starting conditions to check. */
+  draft: boolean;
   fallbackReason?: string;
 }
+
+/**
+ * Common starting conditions for when the tender states none. They are general conditions a bid team
+ * often writes, not facts about this tender or this company, and they hold no figure (AGENTS.md §3.3).
+ */
+const STARTERS: Record<SuggestLang, Record<EstimateTermsField, string[]>> = {
+  en: {
+    assumptions: [
+      'The price is based on the scope and quantities in the tender documents; any change is handled as a variation.',
+      'The client gives the team access to the site, premises and systems needed for the work during normal working hours.',
+      'The client provides the information, approvals and staff input the work depends on without delay.',
+      'Work is carried out on normal working days; work outside these hours is agreed separately.',
+      'Government fees, permits and approvals not listed in the bill of quantities are arranged by the client.',
+    ],
+    exclusions: [
+      'Third-party software licences and subscriptions not listed in the bill of quantities.',
+      'Hardware, equipment and materials not listed in the bill of quantities.',
+      'Civil, electrical and other works by others.',
+      'Work outside the scope described in the tender documents.',
+      'Delays and extra costs caused by others or by late client approvals.',
+    ],
+  },
+  ar: {
+    assumptions: [
+      'يستند السعر إلى النطاق والكميات الواردة في وثائق المنافسة، وأي تغيير يُعالج كأمر تغييري.',
+      'يتيح العميل للفريق الوصول إلى الموقع والمباني والأنظمة اللازمة للعمل خلال ساعات العمل الرسمية.',
+      'يوفر العميل المعلومات والموافقات ومشاركة الموظفين التي يعتمد عليها العمل دون تأخير.',
+      'يُنفذ العمل في أيام العمل الرسمية، ويُتفق على العمل خارجها بشكل منفصل.',
+      'يتولى العميل الرسوم الحكومية والتصاريح والموافقات غير الواردة في جدول الكميات.',
+    ],
+    exclusions: [
+      'تراخيص البرامج والاشتراكات من أطراف أخرى غير الواردة في جدول الكميات.',
+      'الأجهزة والمعدات والمواد غير الواردة في جدول الكميات.',
+      'الأعمال المدنية والكهربائية وغيرها التي ينفذها آخرون.',
+      'الأعمال الخارجة عن النطاق الموصوف في وثائق المنافسة.',
+      'التأخير والتكاليف الإضافية الناتجة عن آخرين أو عن تأخر موافقات العميل.',
+    ],
+  },
+};
 
 const PATTERNS: Record<EstimateTermsField, RegExp> = {
   assumptions:
@@ -42,6 +83,7 @@ const T = {
     },
     dropped: (n: number) => `${n} line(s) left out because the tender does not support them.`,
     check: 'Check each line against your own price before you save.',
+    starter: 'These are common conditions, not taken from the tender. Keep only the ones your price really depends on, and edit them to fit.',
   },
   ar: {
     none: {
@@ -50,6 +92,7 @@ const T = {
     },
     dropped: (n: number) => `حُذف ${n} سطر لأن المنافسة لا تدعمه.`,
     check: 'تحقق من كل سطر مقابل سعرك قبل الحفظ.',
+    starter: 'هذه شروط شائعة وليست مأخوذة من المنافسة. احتفظ فقط بما يعتمد عليه سعرك فعلًا وعدّله ليناسبك.',
   },
 } as const;
 
@@ -153,8 +196,18 @@ export async function suggestEstimateTerms(params: {
       }
     }
 
+    // The tender states nothing for this field: offer common starting conditions instead of an empty box.
+    let draft = false;
+    if (!suggestion.trim()) {
+      draft = true;
+      suggestion = STARTERS[lang][field].join('\n');
+      missing.length = 0;
+      missing.push(T[lang].starter, T[lang].none[field]);
+    }
+
     results.push({
       field,
+      draft,
       suggestion: suggestion.slice(0, 5000),
       missing: [...new Set(missing)].slice(0, 6),
       sources: matched.map((r) => ({ kind: 'requirement' as const, label: r.stable_code })),

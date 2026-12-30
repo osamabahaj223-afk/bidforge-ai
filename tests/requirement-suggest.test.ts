@@ -241,6 +241,21 @@ describe('Suggest with AI for assumptions and exclusions', () => {
     expect(a.missing.some((m: string) => m.includes('left out'))).toBe(true);
   });
 
+  it('offers common starting conditions when the tender states none, marked as a draft', async () => {
+    await ctx.db.execute(
+      `UPDATE extracted_requirements SET text = 'The portal supports single sign-on.', citation_quote = 'The portal supports single sign-on.' WHERE tenant_id = ? AND bid_id = ?`,
+      [TENANT, BID]
+    );
+    const res = await askTerms(['assumptions', 'exclusions']);
+    const out = (await res.json()).suggestions as Array<{ field: string; suggestion: string; draft: boolean; missing: string[] }>;
+    for (const s of out) {
+      expect(s.draft).toBe(true);
+      expect(s.suggestion.split('\n').length).toBeGreaterThanOrEqual(3);
+      expect(s.suggestion).not.toMatch(/\d|SAR/);
+      expect(s.missing[0]).toContain('not taken from the tender');
+    }
+  });
+
   it('needs estimate rights', async () => {
     const res = await suggestEstimate(
       buildAuthedRequest({ url: `${base}/estimates/suggest`, method: 'POST', userId: 'usr_audit_a', tenantId: TENANT, body: { fields: ['assumptions'] } }),
