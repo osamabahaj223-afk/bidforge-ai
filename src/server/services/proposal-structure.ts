@@ -4,9 +4,9 @@ import { recordAuditEvent } from './audit';
 import { remapOrphanedRequirements } from './confirmation-details';
 import { snapshotBidAndInvalidateApprovals } from './versioning';
 import { extractPendingConfirmations } from '@/lib/confirmations';
-import { proposalStructure, structureOfBid, type DocumentKind, type StructureEntry, type StructureKey } from '@/lib/proposal-templates/structures';
+import { proposalStructure, structureForBuyer, structureOfBid, type DocumentKind, type StructureEntry, type StructureKey } from '@/lib/proposal-templates/structures';
 import { buildRequirementResponses, type SixStepRequirement } from '@/lib/proposal-templates/six-step';
-import { bidBuyer } from '@/lib/bid-sector/sectors';
+import { bidBuyer, type BuyerChoice } from '@/lib/bid-sector/sectors';
 
 export interface StructureView {
   structure: StructureKey;
@@ -18,6 +18,9 @@ export interface StructureView {
   /** Sections of the bid that are not in this format: empty ones, and ones with text or a tender lock. */
   extraEmpty: number;
   extraWritten: number;
+  /** The bid's buyer type (government, private company, oil and gas), and the format that goes with it. */
+  buyer: BuyerChoice;
+  buyerStructure: StructureKey;
 }
 
 export async function documentLanguage(db: DatabaseAdapter, tenantId: string, bidId: string, kind: DocumentKind): Promise<'en' | 'ar' | 'bilingual'> {
@@ -44,7 +47,8 @@ export async function loadStructureView(db: DatabaseAdapter, tenantId: string, b
     [bidId, tenantId]
   );
   const allKeys = await db.query<{ section_key: string }>(`SELECT section_key FROM draft_sections WHERE tenant_id = ? AND bid_id = ?`, [tenantId, bidId]);
-  const suggested = structureOfBid(bid?.customer_name, allKeys.map((r) => r.section_key), bid ? bidBuyer(bid) : null);
+  const buyer = bidBuyer(bid ?? {});
+  const suggested = structureOfBid(bid?.customer_name, allKeys.map((r) => r.section_key), bid ? buyer : null);
   const structure = chosen ?? suggested;
   const rows = await existingKeys(db, tenantId, bidId, kind);
   const keys = new Set(rows.map((r) => r.section_key));
@@ -57,6 +61,8 @@ export async function loadStructureView(db: DatabaseAdapter, tenantId: string, b
     entries: proposalStructure(structure, kind).map((e) => ({ ...e, present: e.level === 'generated' || keys.has(e.key) })),
     extraEmpty: rows.filter((r) => !inFormat.has(r.section_key) && !r.current_version_id && !isSet(r.is_locked)).length,
     extraWritten: rows.filter((r) => !inFormat.has(r.section_key) && (r.current_version_id || isSet(r.is_locked))).length,
+    buyer,
+    buyerStructure: structureForBuyer(buyer),
   };
 }
 

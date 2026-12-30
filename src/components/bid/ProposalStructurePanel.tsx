@@ -8,6 +8,7 @@ import { useToast } from '../ui/Toast';
 import { apiErrorText, readJson } from '../ui/cx';
 import type { BidWorkspace } from './useBidWorkspace';
 import { useI18n } from '@/lib/i18n';
+import { BUYER_SECTORS, SECTOR_INFO, type BuyerSector, type OilGasBuyer } from '@/lib/bid-sector/sectors';
 
 type StructureKey = 'government' | 'aramco' | 'private' | 'oil_gas';
 const STRUCTURES: readonly StructureKey[] = ['government', 'aramco', 'private', 'oil_gas'];
@@ -26,6 +27,8 @@ interface StructureResponse {
   entries: Entry[];
   extraEmpty: number;
   extraWritten: number;
+  buyer: { sector: BuyerSector; oilGasBuyer: OilGasBuyer | null };
+  buyerStructure: StructureKey;
 }
 
 /**
@@ -39,7 +42,9 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
   const [structure, setStructure] = useState<StructureKey | null>(null);
   const [data, setData] = useState<StructureResponse | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [saving, setSaving] = useState<'add' | 'apply' | 'responses' | null>(null);
+  const [saving, setSaving] = useState<'add' | 'apply' | 'responses' | 'type' | null>(null);
+  const [pendingType, setPendingType] = useState<BuyerSector | null>(null);
+  const [open, setOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -143,11 +148,106 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
     }
   };
 
+  /**
+   * Changes the bid's buyer type (the same field as Buyer type in Tender details). With `switchSections`,
+   * both proposals then follow the format for that buyer: missing sections are added, empty ones outside
+   * the format are removed, and written sections are kept at the end.
+   */
+  const changeType = async (sector: BuyerSector, switchSections: boolean) => {
+    setSaving('type');
+    try {
+      const res = await fetch(`/api/bids/${ws.bidId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          buyerSector: sector,
+          oilGasBuyer: sector === 'oil_gas' ? (data.buyer.oilGasBuyer ?? 'saudi_aramco') : null,
+        }),
+      });
+      if (!res.ok) {
+        toast.error(apiErrorText(await readJson(res), tr('We couldn’t change the bid type.')));
+        return;
+      }
+      const typeName = lang === 'ar' ? SECTOR_INFO[sector].titleAr : SECTOR_INFO[sector].titleEn;
+      if (switchSections) {
+        const view = await fetch(`/api/bids/${ws.bidId}/sections/structure?documentType=${ws.docType}`);
+        const next = view.ok ? ((await readJson(view)) as unknown as StructureResponse).buyerStructure : null;
+        if (next) {
+          for (const documentType of ['technical', 'commercial'] as const) {
+            const put = await fetch(`/api/bids/${ws.bidId}/sections/structure`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ documentType, structure: next }),
+            });
+            if (!put.ok) {
+              toast.error(apiErrorText(await readJson(put), tr('We couldn’t apply the format.')));
+              break;
+            }
+          }
+          setStructure(next);
+          toast.success(tr('Bid type changed to {0}. Both proposals now follow the {1} format.', typeName, structureName(next)));
+        }
+      } else {
+        setStructure(null);
+        toast.success(tr('Bid type changed to {0}. Your sections stay as they are.', typeName));
+      }
+      setPendingType(null);
+      setOpen(true);
+      await ws.refresh();
+      await load();
+    } catch {
+      toast.error(tr('We couldn’t change the bid type.'));
+    } finally {
+      setSaving(null);
+    }
+  };
+
   const structureName = (s: StructureKey) =>
     s === 'aramco' ? tr('Saudi Aramco') : s === 'private' ? tr('Private company') : s === 'oil_gas' ? tr('Other oil and gas') : tr('Saudi government');
 
+  const sectorName = (k: BuyerSector) => (lang === 'ar' ? SECTOR_INFO[k].titleAr : SECTOR_INFO[k].titleEn);
+
   return (
-    <details className="group border-t border-line">
+    <>
+    <div className="border-t border-line px-4 py-2.5 space-y-2">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={tr('Bid type')}>
+        <span className="text-[13px] font-medium text-slate-800">{tr('Bid type')}</span>
+        {BUYER_SECTORS.map((k) => (
+          <Button
+            key={k}
+            size="sm"
+            variant={data.buyer.sector === k ? 'primary' : 'secondary'}
+            aria-pressed={data.buyer.sector === k}
+            disabled={!ws.can.editBid || saving !== null || ws.busy}
+            onClick={() => (data.buyer.sector === k ? setPendingType(null) : setPendingType(k))}
+          >
+            {sectorName(k)}
+          </Button>
+        ))}
+      </div>
+      {!ws.can.editBid && (
+        <p className="text-[11px] text-slate-500">{tr('Only a bid owner or an admin can change the bid type.')}</p>
+      )}
+      {pendingType && (
+        <div role="alertdialog" aria-label={tr('Change the bid type')} className="rounded-md border border-line bg-slate-50 px-2.5 py-2 space-y-2">
+          <p className="text-xs text-slate-700">
+            {tr('Change this bid to {0}? The checks, the suggested sections and what the AI writer is told follow the new type. You can also switch both proposals to its format now: missing sections are added, empty sections outside it are removed, and written sections stay at the end.', sectorName(pendingType))}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => void changeType(pendingType, true)} loading={saving === 'type'} disabled={saving !== null}>
+              {tr('Change and switch sections')}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => void changeType(pendingType, false)} disabled={saving !== null}>
+              {tr('Change the type only')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setPendingType(null)} disabled={saving !== null}>
+              {tr('Cancel')}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+    <details className="group border-t border-line" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="flex items-center justify-between gap-2 px-4 py-2.5 list-none [&::-webkit-details-marker]:hidden hover:bg-slate-50 cursor-pointer">
         <span className="flex items-center gap-2 text-[13px] font-medium text-slate-800">
           <LayoutList className="w-4 h-4 text-slate-500" aria-hidden="true" />
@@ -228,5 +328,6 @@ export function ProposalStructurePanel({ ws, sectionCount }: { ws: BidWorkspace;
         )}
       </div>
     </details>
+    </>
   );
 }

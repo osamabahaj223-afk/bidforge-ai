@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as suggest } from '@/app/api/bids/[id]/sections/[sectionId]/confirmations/suggest/route';
+import { PUT as saveDetails } from '@/app/api/bids/[id]/sections/[sectionId]/confirmations/route';
 import { buildAuthedRequest, setupIsolatedTestEnv } from './helpers/test-harness';
 
 const TENANT = 'ten_demo_riyadh';
@@ -33,11 +34,64 @@ describe('Suggest with AI for a confirmation', () => {
     expect(out.sources.map((s: { label: string }) => s.label)).toContain('REQ-003');
   });
 
-  it('writes nothing when nothing supports the statement, and says what is missing', async () => {
+  it('writes a draft with placeholders when nothing supports the statement, and says what is missing', async () => {
     const res = await ask('Underwater welding divers hold commercial diving licences for the harbour basin.');
     const out = await res.json();
-    expect(out.suggestion).toBe('');
+    expect(out.draft).toBe(true);
+    expect(out.generator).toBe('rules');
+    expect(out.suggestion).toMatch(/\[ADD: [^\]]+\]/);
+    // The draft cites nothing, so it never passes for sourced text.
+    expect(out.suggestion).not.toMatch(/REQ-\d|\[Source:|\[ka_|\[Bid record\]/);
+    expect(out.sources).toEqual([]);
     expect(out.missing.length).toBeGreaterThan(0);
+    // No model is set up in the demo workspace, so the screen is told why and what to do.
+    expect(typeof out.aiNote).toBe('string');
+  });
+
+  it('refuses to confirm details that still hold a draft placeholder, but saves them', async () => {
+    const put = (confirm: boolean) =>
+      saveDetails(
+        buildAuthedRequest({
+          url: url.replace(/\/suggest$/, ''),
+          method: 'PUT',
+          userId: 'usr_owner_a',
+          tenantId: TENANT,
+          body: { items: [{ statement: 'Delivery lead named.', details: 'Delivery lead: [ADD: name and role].', confirm }] },
+        }),
+        params
+      );
+    expect((await put(true)).status).toBe(422);
+    expect((await put(false)).status).toBe(200);
+  });
+
+  it('with a model, drafts unsupported statements and falls back to the template when the draft invents a figure', async () => {
+    process.env.AI_PROVIDER = 'local_openai_compatible';
+    process.env.AI_ENDPOINT_URL = 'http://model-server:11434/v1/chat/completions';
+    process.env.AI_MODEL = 'local-test-model';
+    await ctx.db.execute(`UPDATE provider_configs SET provider_type = 'local_openai_compatible' WHERE tenant_id = ?`, [TENANT]);
+    const reply = (content: string) =>
+      new Response(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }), { status: 200 });
+    // First call: the grounded suggestion (nothing cited survives). Second: the draft.
+    let draftText = 'Our diving team works under [ADD: the diving standard you follow], led by [ADD: name of the diving supervisor].';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_u: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        return reply(String(body.messages[0].content).includes('Nothing in the tender or the company library') ? draftText : 'Divers are certified.\nMISSING: the licences');
+      })
+    );
+    const statement = 'Underwater welding divers hold commercial diving licences for the harbour basin.';
+    let out = await (await ask(statement)).json();
+    expect(out.draft).toBe(true);
+    expect(out.generator).toBe('model');
+    expect(out.suggestion).toContain('[ADD: name of the diving supervisor]');
+
+    draftText = 'Our team of 14 certified divers has worked since 2009 on harbour projects for many clients in the region.';
+    out = await (await ask(statement)).json();
+    expect(out.draft).toBe(true);
+    expect(out.generator).toBe('rules');
+    expect(out.suggestion).not.toContain('14');
+    expect(out.suggestion).toMatch(/\[ADD: /);
   });
 
   it('with a model, keeps only cited sentences and drops an invented name', async () => {

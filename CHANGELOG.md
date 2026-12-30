@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Changed
+- "Suggest with AI" on a needs-confirmation statement always fills the box. When nothing in the tender
+  or approved knowledge backs the statement, it writes a draft for the section (from the AI model when
+  one is connected, otherwise from built-in section templates) with every name, number, date, licence
+  or certificate left as a visible `[ADD: …]` placeholder. A statement cannot be confirmed while a
+  placeholder is left (checked on the server). The note under the box says why no AI model was used
+  and what to do (D-046).
+- "Suggest with AI" for Assumptions and Exclusions offers common starting conditions, marked as not
+  taken from the tender, when the tender states none.
+- The Sections panel shows the bid type (government, private company, Aramco / oil and gas) as
+  buttons. Changing it can switch both proposals to that buyer's format in one step; written sections
+  are kept.
+
 ### Security
 - An authenticator code now works once: using the same code again within its 90-second window, or an
   older one, is refused at sign-in (migration 0031, `users.mfa_last_totp_step`).

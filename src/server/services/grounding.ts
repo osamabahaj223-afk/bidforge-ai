@@ -21,7 +21,7 @@ const REQUIREMENT_CODE = /\bREQ-\d{3,}\b/;
 const TEAM_CITATION = /\[Team:\s*(cd_[A-Za-z0-9_-]+)\]/g;
 /** A fact from the bid's own record: tender reference, customer, deadline, duration. */
 const BID_RECORD_CITATION = '[Bid record]';
-const PRICING_PATTERN =
+export const PRICING_PATTERN =
   /(?:\b(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)\s?\d|\d[\d,.]*\s?(?:SAR|AED|QAR|KWD|OMR|BHD|USD|EUR|GBP)\b|[$€£]\s?\d|ريال|درهم|دينار|ر\.\s?[سقع]|د\.\s?[إكب])/i;
 
 export interface GroundingContext {

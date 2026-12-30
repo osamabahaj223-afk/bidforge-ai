@@ -11,11 +11,12 @@ import {
   type PendingConfirmation,
 } from '@/lib/confirmations';
 import { useI18n } from '@/lib/i18n';
+import { countPlaceholders } from '@/lib/draft-placeholders';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { controlClass } from '../ui/FormField';
 import { useToast } from '../ui/Toast';
-import { cx } from '../ui/cx';
+import { apiErrorText, cx, readJson } from '../ui/cx';
 import type { BidWorkspace } from './useBidWorkspace';
 
 /** The statement as a person reads it: a table row as its cells, without source tokens. */
@@ -34,6 +35,10 @@ interface Suggestion {
   missing: string[];
   sources: Array<{ kind: string; label: string }>;
   generator: 'model' | 'rules';
+  /** A draft with [ADD: …] placeholders: nothing the bid holds backs the statement yet. */
+  draft?: boolean;
+  /** Why no AI model was used, and what to do about it. */
+  aiNote?: string;
 }
 
 interface SavedRow {
@@ -101,7 +106,8 @@ export function SectionConfirmations({
       body: JSON.stringify({ items: entries }),
     });
     if (!res.ok) {
-      toast.error(tr('We couldn’t save the details. Your text is still in the box.'));
+      const err = await readJson(res);
+      toast.error(res.status === 422 ? tr(apiErrorText(err, 'Replace each [ADD: …] placeholder with the real detail before you confirm.')) : tr('We couldn’t save the details. Your text is still in the box.'));
       return null;
     }
     const out = (await res.json()) as { details: SavedRow[] };
@@ -188,6 +194,10 @@ export function SectionConfirmations({
       toast.error(tr('This field is still blank. Type the answer first, then confirm it.'));
       return;
     }
+    if (countPlaceholders(details) > 0) {
+      toast.error(tr('Replace each [ADD: …] placeholder with the real detail before you confirm.'));
+      return;
+    }
     setWorking(`confirm:${key}`);
     try {
       const rows = await store([{ statement: item.statement, details, confirm: true }]);
@@ -204,7 +214,8 @@ export function SectionConfirmations({
     }
   }
 
-  const withDetails = keyed.filter(({ key }) => (drafts[key] ?? '').trim().length > 0);
+  // A box that still holds a draft placeholder cannot be confirmed; it stays open until a person fills it in.
+  const withDetails = keyed.filter(({ key }) => (drafts[key] ?? '').trim().length > 0 && countPlaceholders(drafts[key]) === 0);
 
   async function confirmAllWithDetails() {
     if (withDetails.length === 0) return;
@@ -297,6 +308,9 @@ export function SectionConfirmations({
                 </Badge>
                 {savedRow && !dirty && savedRow.details && <Badge tone="success">{tr('Details saved')}</Badge>}
                 {suggestions[key]?.suggestion.trim() && dirty && <Badge tone="brand">{tr('Suggested, not saved')}</Badge>}
+                {countPlaceholders(value) > 0 && (
+                  <Badge tone="warning">{tr('{0, plural, one {# placeholder} other {# placeholders}} to fill in', countPlaceholders(value))}</Badge>
+                )}
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => onJump(item.lineIndex)} className="ms-auto">
                   {tr('Jump to line')}
                 </Button>
@@ -335,12 +349,19 @@ export function SectionConfirmations({
                 {suggestions[key] && (
                   <div role="status" className="rounded-md border border-line bg-slate-50 px-2.5 py-2 text-xs text-slate-700 space-y-1">
                     <p>
-                      {suggestions[key]!.suggestion.trim()
+                      {suggestions[key]!.draft
                         ? suggestions[key]!.generator === 'model'
-                          ? tr('AI suggestion added to the box. Check every word and edit it before you confirm.')
-                          : tr('Suggestion added from the tender and approved knowledge (no AI model is connected). Check and edit it before you confirm.')
-                        : tr('Nothing in the tender or approved knowledge supports this statement yet, so nothing was written.')}
+                          ? tr('AI draft added to the box. Nothing in the tender or approved knowledge backs this statement yet, so replace each [ADD: …] placeholder with the real detail and check every word before you confirm.')
+                          : tr('Draft added to the box from the section template. Nothing in the tender or approved knowledge backs this statement yet, so replace each [ADD: …] placeholder with the real detail before you confirm.')
+                        : suggestions[key]!.suggestion.trim()
+                          ? suggestions[key]!.generator === 'model'
+                            ? tr('AI suggestion added to the box. Check every word and edit it before you confirm.')
+                            : tr('Suggestion added from the tender and approved knowledge (no AI model is connected). Check and edit it before you confirm.')
+                          : tr('Nothing in the tender or approved knowledge supports this statement yet, so nothing was written.')}
                     </p>
+                    {suggestions[key]!.aiNote && (
+                      <p className="text-amber-800">{tr(suggestions[key]!.aiNote!)}</p>
+                    )}
                     {suggestions[key]!.sources.length > 0 && (
                       <p dir="auto">
                         {tr('Sources: {0}', suggestions[key]!.sources.map((x) => x.label).join(' · '))}

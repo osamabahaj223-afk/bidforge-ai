@@ -21,6 +21,7 @@ import { callChatCompletion, resolveLlmTarget } from './llm';
 import { getTenantProviderPolicy, retrievePermittedKnowledge } from './orchestrator';
 import { listSectionConfirmationDetails } from './confirmation-details';
 import { CONFIRMATION_DETAILS_MAX } from '@/lib/confirmations';
+import { modelDraft, suggestAiNote, templateDraft, type DraftContext } from './suggest-draft';
 
 export interface ConfirmationSuggestion {
   /** Text for the details box; empty when nothing the bid holds supports the statement. */
@@ -30,8 +31,15 @@ export interface ConfirmationSuggestion {
   /** The sources the suggestion used, for the note under the box. */
   sources: Array<{ kind: 'requirement' | 'knowledge' | 'team' | 'bid'; label: string }>;
   generator: 'model' | 'rules';
+  /**
+   * True when nothing the bid holds backs the statement, so the text is a draft with `[ADD: …]`
+   * placeholders for a person to complete (suggest-draft.ts). It cannot be confirmed until they are filled.
+   */
+  draft: boolean;
   /** Set when a model was configured but its text was not used. */
   fallbackReason?: string;
+  /** Why no AI model was used, and what to do about it, for the screen. */
+  aiNote?: string;
 }
 
 const STOP = new Set([
@@ -76,6 +84,14 @@ const SUGGEST_SYSTEM_PROMPT = [
   '6. Then write one line that starts with MISSING: and lists, separated by semicolons, what the person must still supply (for example: the name of the delivery lead; the CV reference). Write MISSING: none if nothing is missing.',
   '7. Never include prices, rates or payment terms.',
 ].join('\n');
+
+/** A model was set up but did not answer usefully: say so plainly, without the technical detail. */
+function modelFailureNote(reason: string): string {
+  if (/grounding|draft (?:too short|cited|contained|stated|claimed)/i.test(reason)) {
+    return 'The AI model’s text did not pass the checks, so this suggestion was written without it.';
+  }
+  return 'The AI model could not be reached, so this suggestion was written without it. Test the key on the AI dashboard.';
+}
 
 export async function suggestConfirmationDetails(params: {
   db: DatabaseAdapter;
@@ -248,6 +264,7 @@ export async function suggestConfirmationDetails(params: {
           missing,
           sources,
           generator: 'model',
+          draft: false,
         };
       }
     }
@@ -283,9 +300,51 @@ export async function suggestConfirmationDetails(params: {
       missing,
       sources,
       generator: 'rules',
+      draft: false,
       ...(fallbackReason ? { fallbackReason } : {}),
     };
   }
+
+  // Nothing the bid holds backs the statement: write a draft anyway, with every specific fact left as a
+  // visible placeholder, so the person always has text to complete.
+  if (!result.suggestion.trim()) {
+    const ctx: DraftContext = {
+      lang,
+      sectionTitle: section.title,
+      statement,
+      documentType: section.document_type,
+      company: profile ? profile.display_name || profile.legal_name : null,
+      customer: bid.customer_name,
+      project: bid.title,
+      reference: bid.reference_number ? `${bid.opportunity_code} / ${bid.reference_number}` : bid.opportunity_code,
+      buyerSector: bidBuyer(bid).sector,
+    };
+    let text: string | null = null;
+    let generator: ConfirmationSuggestion['generator'] = 'rules';
+    // Money never passes through a model (AGENTS.md §3.3), so commercial sections use the template.
+    if (technical && target.kind !== 'none') {
+      const out = await modelDraft({ target, maxTokens: policy.maxTokensPerRun, ctx });
+      if (out.text !== null) {
+        text = out.text;
+        generator = 'model';
+      } else {
+        fallbackReason = fallbackReason ?? out.reason;
+      }
+    }
+    if (!text) text = templateDraft(ctx);
+    result = {
+      suggestion: text.slice(0, CONFIRMATION_DETAILS_MAX),
+      missing: result.missing,
+      sources: [],
+      generator,
+      draft: true,
+      ...(fallbackReason ? { fallbackReason } : {}),
+    };
+  }
+
+  const aiNote = suggestAiNote(target, Boolean(policy.workspaceKey));
+  if (aiNote) result = { ...result, aiNote };
+  else if (result.generator === 'rules' && fallbackReason) result = { ...result, aiNote: modelFailureNote(fallbackReason) };
 
   await recordAuditEvent(db, {
     tenantId,
@@ -293,7 +352,7 @@ export async function suggestConfirmationDetails(params: {
     eventType: 'section.confirmation_suggested',
     resourceType: 'draft_section',
     resourceId: sectionId,
-    metadata: { bidId, generator: result.generator, sources: result.sources.length, fallbackReason: fallbackReason ?? null },
+    metadata: { bidId, generator: result.generator, draft: result.draft, sources: result.sources.length, fallbackReason: fallbackReason ?? null },
   });
   return { ok: true, result };
 }
