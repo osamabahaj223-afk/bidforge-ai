@@ -52,6 +52,7 @@ import { stripDraftNotes } from '@/lib/bid-forms/draft-notes';
 import { amountInWords } from '@/lib/bid-forms/amount-words';
 import { money, totalsWrittenIn } from '@/lib/bid-forms/forms';
 import { exportLabels } from './export-labels';
+import { hasSections, sectionFigures } from '@/lib/commercial/boq-sections';
 
 export interface ExportGateEvaluation {
   documentType: ProposalDocumentType;
@@ -419,8 +420,24 @@ interface ExportRenderPayload {
       unit: string;
       unitSellRate: string;
       netSell: string;
+      grossSell?: string;
+      /** BOQ section heading the line sits under (D-047). */
+      section?: string;
     }>;
   } | null;
+}
+
+/**
+ * One row per BOQ section for the pricing summary (D-047): the section's amount before discounts,
+ * so the rows add up to the subtotal printed under them. Empty when the lines have no headings or
+ * any line lacks its stored amount (an estimate saved before the amounts were kept).
+ */
+function sectionSubtotalRows(lineItems: Array<{ grossSell?: string; netSell?: string; section?: string }> | undefined) {
+  const lines = Array.isArray(lineItems) ? lineItems : [];
+  if (!hasSections(lines)) return [];
+  const figures = sectionFigures(lines);
+  if (figures.some((f) => f.grossSell === null)) return [];
+  return figures.map((f) => ({ title: f.title, amount: f.grossSell! }));
 }
 
 /** What still has to be printed after the sections, so that nothing appears twice. */
@@ -1132,6 +1149,9 @@ const language = params.language ?? 'en';
       const est = closing.prices;
       doc.addPage();
       say(labels.both('Commercial Pricing Summary', 'ملخص الأسعار'), { size: 15, bold: true, color: accent });
+      for (const sec of sectionSubtotalRows(est.lineItems)) {
+        say(`${sec.title || L('Other items', 'بنود أخرى')}: ${cash(sec.amount)}`);
+      }
       say(`${L('Subtotal', 'المجموع')}: ${cash(est.subtotal)}`);
       if (Number(est.discountTotal) !== 0) say(`${L('Discounts', 'الخصومات')}: ${cash(est.discountTotal)}`);
       say(`${L('VAT', 'ضريبة القيمة المضافة')}: ${cash(est.taxAmount)}`);
@@ -1554,6 +1574,7 @@ const language = params.language ?? 'en';
       simpleDocxTable(
         [dc('Item', 'البند'), dc('Amount', 'المبلغ')],
         [
+          ...sectionSubtotalRows(est.lineItems).map((sec) => [sec.title || dc('Other items', 'بنود أخرى'), cash(sec.amount)]),
           [dc('Subtotal', 'المجموع'), cash(est.subtotal)],
           ...(Number(est.discountTotal) !== 0 ? [[dc('Discounts', 'الخصومات'), cash(est.discountTotal)]] : []),
           [dc('VAT', 'ضريبة القيمة المضافة'), cash(est.taxAmount)],

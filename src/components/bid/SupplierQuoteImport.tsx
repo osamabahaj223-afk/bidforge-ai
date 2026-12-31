@@ -39,6 +39,8 @@ interface Row {
   check: QuoteLineCheck | 'added';
   printedTotal: string;
   source: string;
+  /** Heading the line sat under on the quotation; new estimate lines are grouped under it. */
+  section: string;
 }
 
 interface ReadResponse {
@@ -128,6 +130,7 @@ function initialRows(read: ReadResponse, ws: BidWorkspace): Row[] {
     check: l.check,
     printedTotal: l.printedTotal,
     source: l.source,
+    section: l.section ?? '',
   }));
 }
 
@@ -203,7 +206,7 @@ function QuoteReviewDialog({ read, ws, onClose }: { read: ReadResponse; ws: BidW
   function addRow() {
     setRows((prev) => [
       ...prev,
-      { key: `add_${Date.now()}`, itemCode: '', description: '', quantity: '1', unit: '', unitCost: '', margin: '', target: '', check: 'added', printedTotal: '', source: '' },
+      { key: `add_${Date.now()}`, itemCode: '', description: '', quantity: '1', unit: '', unitCost: '', margin: '', target: '', check: 'added', printedTotal: '', source: '', section: '' },
     ]);
   }
 
@@ -233,6 +236,7 @@ function QuoteReviewDialog({ read, ws, onClose }: { read: ReadResponse; ws: BidW
             unitCost: r.unitCost,
             margin: r.margin ? { mode, value: r.margin } : null,
             targetLineId: r.target || null,
+            section: r.section,
           })),
         }),
       });
@@ -417,6 +421,11 @@ function QuoteReviewDialog({ read, ws, onClose }: { read: ReadResponse; ws: BidW
                   className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-[minmax(0,2.4fr)_4.5rem_4.5rem_6.5rem_5rem_6.5rem_7rem_minmax(0,1.6fr)_2.25rem] gap-2 items-start rounded-lg border border-line p-3 lg:border-0 lg:p-0 lg:px-1"
                 >
                   <RowCell className="col-span-2 sm:col-span-4 lg:col-span-1" id={`q-${r.key}-desc`} label={tr('Line {0}: item', n)} value={r.description} error={errs.description} text onChange={(v) => update(r.key, { description: v })}>
+                    {r.section && !r.target && (
+                      <p className="mt-1 text-xs text-slate-500" dir="auto">
+                        {tr('Section: {0}', r.section)}
+                      </p>
+                    )}
                     <CheckNote check={r.check} printedTotal={r.printedTotal} source={r.source} />
                   </RowCell>
                   <RowCell id={`q-${r.key}-qty`} label={tr('Line {0}: quantity', n)} value={r.quantity} error={errs.quantity} onChange={(v) => update(r.key, { quantity: v.trim() })} />

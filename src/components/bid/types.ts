@@ -136,6 +136,12 @@ export interface EstimateLine {
   costSource?: 'rate_card' | 'supplier_quote' | 'manual';
   /** The uploaded supplier quote line this estimate line is priced from. */
   supplierQuoteId?: string | null;
+  /** Title of the BOQ section this line sits under; '' or absent for none (D-047). */
+  section?: string;
+  /** Set by the server on save: the line's priced amounts, rounded to the cent. */
+  grossSell?: string;
+  netSell?: string;
+  lineCost?: string;
 }
 
 export interface RateRole {

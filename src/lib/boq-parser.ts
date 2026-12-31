@@ -1,4 +1,5 @@
 import type { EstimateLine } from '@/components/bid/types';
+import { normalizeSectionTitle } from '@/lib/commercial/boq-sections';
 
 export interface BoqSourceFileInput {
   id: string;
@@ -117,11 +118,12 @@ function parseTableBoqRows(
     for (const line of lines) {
       if (/^Sheet:\s*/i.test(line)) {
         currentSheet = line.replace(/^Sheet:\s*/i, '').trim();
+        currentSection = '';
         colMap = null;
         continue;
       }
       if (/^#{1,4}\s+/.test(line)) {
-        currentSection = line.replace(/^#{1,4}\s+/, '').trim();
+        currentSection = normalizeSectionTitle(line.replace(/^#{1,4}\s+/, ''));
         continue;
       }
 
@@ -168,6 +170,13 @@ function parseTableBoqRows(
       const rawCost = colMap.costIdx >= 0 ? parseNumericInput(cells[colMap.costIdx]) : '';
       const rawTotal = colMap.totalIdx >= 0 ? parseNumericInput(cells[colMap.totalIdx]) : '';
 
+      // A row with a name and no unit, quantity or price is a section heading ("A | FIREWALLS | | |"),
+      // not an item: the lines under it are grouped under that heading (D-047).
+      if (!rawUnit && !rawQty && !rawSell && !rawCost && !rawTotal && /[\p{L}]/u.test(rawDesc)) {
+        currentSection = normalizeSectionTitle(rawDesc);
+        continue;
+      }
+
       const idx = estimateLines.length + 1;
       const itemCode = rawCode || `BOQ-${String(idx).padStart(3, '0')}`;
 
@@ -181,6 +190,7 @@ function parseTableBoqRows(
         unitCostRate: rawCost,
         discountPct: '0',
         sourceRef: `[Source: ${fileId}${currentSheet ? `, Sheet: ${currentSheet}` : `, p.${p.page}`}]`,
+        ...(currentSection ? { section: currentSection } : {}),
       });
 
       normalizedItems.push({
