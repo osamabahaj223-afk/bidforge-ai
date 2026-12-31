@@ -14,6 +14,7 @@ import { AR_QUOTES } from './ar-catalogue-quotes';
 import { AR_PRIVACY } from './ar-catalogue-privacy';
 import { AR_SECTOR } from './ar-catalogue-sector';
 import { AR_SUGGEST } from './ar-catalogue-suggest';
+import { AR_BOQ_SECTIONS } from './ar-catalogue-boq-sections';
 
 export const ARABIC_REVIEW_STATUS: 'machine' | 'reviewed' = 'machine';
 
@@ -2115,5 +2116,10 @@ for (const [key, value] of Object.entries(AR_SECTOR)) {
 
 // "Suggest with AI" draft and bid type switch entries live in their own file; existing entries here win on a clash.
 for (const [key, value] of Object.entries(AR_SUGGEST)) {
+  if (!(key in AR_CATALOGUE)) AR_CATALOGUE[key] = value;
+}
+
+// BOQ section heading entries live in their own file; existing entries here win on a clash.
+for (const [key, value] of Object.entries(AR_BOQ_SECTIONS)) {
   if (!(key in AR_CATALOGUE)) AR_CATALOGUE[key] = value;
 }

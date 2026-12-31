@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+- Section headings in the estimate's BOQ lines: "Add section" adds a heading row with a line under
+  it; each heading can be renamed, moved up or down with its lines, given another line, or removed
+  (its lines stay and join the section above). Each line can be moved to another section. A heading
+  shows its line count and, after "Calculate and save", its subtotal. Load BOQ from docs and supplier
+  quotation import keep the headings they find in the tender's or supplier's table. The commercial
+  proposal's pricing table and summary list the sections with their totals. Grand total, VAT and
+  margin are unchanged (D-047).
+
 ### Changed
 - "Suggest with AI" on a needs-confirmation statement always fills the box. When nothing in the tender
   or approved knowledge backs the statement, it writes a draft for the section (from the AI model when

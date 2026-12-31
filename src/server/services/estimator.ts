@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { sectionFigures, type SectionFigures } from '@/lib/commercial/boq-sections';
 
 Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP });
 
@@ -16,6 +17,8 @@ export interface EstimateLineInput {
   costSource?: 'rate_card' | 'supplier_quote' | 'manual';
   /** The stored supplier quote the cost was taken from (costSource 'supplier_quote'). */
   supplierQuoteId?: string | null;
+  /** BOQ section heading the line sits under (D-047). Never affects the figures. */
+  section?: string;
 }
 
 export interface TaxProfileInput {
@@ -35,6 +38,8 @@ export interface ComputedEstimateLine extends EstimateLineInput {
 
 export interface ComputedEstimateResult {
   lineItems: ComputedEstimateLine[];
+  /** Totals per BOQ section, in order; one untitled entry when the lines have no headings. */
+  sections: SectionFigures[];
   subtotal: string;
   discountTotal: string;
   taxableAmount: string;
@@ -148,6 +153,7 @@ export function calculateEstimate(params: {
 
   return {
     lineItems: computedLines,
+    sections: sectionFigures(computedLines),
     subtotal: subtotal.toFixed(2),
     discountTotal: totalDiscount.toFixed(2),
     taxableAmount: taxableAmount.toFixed(2),

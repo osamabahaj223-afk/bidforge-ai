@@ -1,4 +1,5 @@
 import { cleanSectionTitle } from '@/lib/gulf-tender/proposal-sections';
+import { groupBySection, hasSections, sectionFigures } from '@/lib/commercial/boq-sections';
 import {
   CitationRegistry,
   formatLocalCurrency,
@@ -125,6 +126,8 @@ export function renderFullProposalHtml(params: {
       unit: string;
       unitSellRate: string;
       netSell: string;
+      /** BOQ section heading the line sits under (D-047). */
+      section?: string;
     }>;
   } | null;
   sourceLookup: Map<string, string>;
@@ -175,17 +178,36 @@ export function renderFullProposalHtml(params: {
 
   let commercialHtml = '';
   if (includePricingBlock && params.estimate) {
-    const lineRows = (params.estimate.lineItems ?? [])
-      .map(
-        (li, idx) => `
+    const lineItems = params.estimate.lineItems ?? [];
+    const lineRow = (li: (typeof lineItems)[number], idx: number) => `
       <tr style="background:${idx % 2 === 1 ? '#f8fafc' : '#ffffff'};break-inside:avoid;">
         <td style="padding:8px 10px;border:1px solid #cbd5e1;overflow-wrap:anywhere;">${escapeHtml(li.roleName)}</td>
         <td style="padding:8px 10px;border:1px solid #cbd5e1;">${escapeHtml(li.quantity)} ${escapeHtml(li.unit)}</td>
         <td style="padding:8px 10px;border:1px solid #cbd5e1;">${escapeHtml(formatLocalCurrency(li.unitSellRate, params.currency, currStyle))}</td>
         <td style="padding:8px 10px;border:1px solid #cbd5e1;font-weight:600;">${escapeHtml(formatLocalCurrency(li.netSell, params.currency, currStyle))}</td>
+      </tr>`;
+    // With section headings (D-047) each section gets a heading row and a total row; the totals are
+    // sums of the line amounts the server stored, so they add up to the lines shown above them.
+    const lineRows = hasSections(lineItems)
+      ? groupBySection(lineItems)
+          .map((g) => {
+            const title = g.title || 'Other items';
+            const total = sectionFigures(g.lines)[0]?.netSell ?? null;
+            return `
+      <tr style="background:#eef2f7;break-inside:avoid;break-after:avoid;">
+        <td colspan="4" dir="auto" style="padding:8px 10px;border:1px solid #cbd5e1;font-weight:700;color:${escapeHtml(accent)};overflow-wrap:anywhere;">${escapeHtml(title)}</td>
+      </tr>${g.lines.map((li, k) => lineRow(li, k)).join('')}${
+              total !== null
+                ? `
+      <tr style="background:#f8fafc;break-inside:avoid;">
+        <td colspan="3" dir="auto" style="padding:8px 10px;border:1px solid #cbd5e1;font-weight:600;text-align:end;overflow-wrap:anywhere;">Section total: ${escapeHtml(title)}</td>
+        <td style="padding:8px 10px;border:1px solid #cbd5e1;font-weight:700;">${escapeHtml(formatLocalCurrency(total, params.currency, currStyle))}</td>
       </tr>`
-      )
-      .join('');
+                : ''
+            }`;
+          })
+          .join('')
+      : lineItems.map((li, idx) => lineRow(li, idx)).join('');
 
     commercialHtml = `
 <section dir="ltr" style="padding:24px 28px;border-bottom:1px solid #e2e8f0;min-width:0;">

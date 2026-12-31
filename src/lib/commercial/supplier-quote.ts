@@ -11,6 +11,8 @@
  * numbers and short labels; nothing in it is followed as an instruction.
  */
 
+import { normalizeSectionTitle } from './boq-sections';
+
 export interface QuoteSourcePage {
   page: number;
   text: string;
@@ -47,6 +49,8 @@ export interface QuoteDraftLine {
   check: QuoteLineCheck;
   /** Where the line was read: "Sheet Prices, row 7", "page 2". */
   source: string;
+  /** Heading row the line sits under on the quotation ("Firewalls"); '' when none (D-047). */
+  section: string;
 }
 
 export type QuoteWarning =
@@ -199,7 +203,19 @@ function draftLine(args: {
     printedTotal: total,
     check,
     source: args.source,
+    section: '',
   };
+}
+
+/**
+ * The title of a heading row inside a quotation table ("A | FIREWALLS | | |"): a name with letters
+ * and no quantity, unit or figure. '' for anything else, including total and VAT rows.
+ */
+function headingTitle(description: string, ...others: string[]): string {
+  if (others.some((o) => o.trim() !== '')) return '';
+  const d = description.replace(/\s+/g, ' ').trim();
+  if (d.length < 2 || !/[\p{L}]/u.test(d) || SUMMARY_ROW.test(d)) return '';
+  return normalizeSectionTitle(d);
 }
 
 function readTables(tables: QuoteSourceTable[]): { lines: QuoteDraftLine[]; subtotal: string | null; vatPct: string | null } {
@@ -209,6 +225,7 @@ function readTables(tables: QuoteSourceTable[]): { lines: QuoteDraftLine[]; subt
   for (const t of tables) {
     const rows = [t.headers, ...t.rows];
     let map: ColumnMap | null = null;
+    let section = '';
     const label = t.source.startsWith('xlsx:') ? `Sheet ${t.source.slice(5)}` : t.source;
     for (let r = 0; r < rows.length && lines.length < MAX_LINES; r++) {
       const cells = (rows[r] ?? []).map((c) => String(c ?? ''));
@@ -236,17 +253,26 @@ function readTables(tables: QuoteSourceTable[]): { lines: QuoteDraftLine[]; subt
         }
         continue;
       }
+      const qty = map.qty >= 0 ? readAmount(cells[map.qty]) : '';
+      const unit = map.unit >= 0 ? (cells[map.unit] ?? '') : '';
+      const unitPrice = map.unitPrice >= 0 ? readAmount(cells[map.unitPrice]) : '';
+      const total = map.total >= 0 ? readAmount(cells[map.total]) : '';
+      const heading = headingTitle(descText, qty, unit, unitPrice, total);
+      if (heading) {
+        section = heading;
+        continue;
+      }
       const line = draftLine({
         index: lines.length + 1,
         code: map.code >= 0 ? (cells[map.code] ?? '').trim() : '',
         description: descText,
-        qty: map.qty >= 0 ? readAmount(cells[map.qty]) : '',
-        unit: map.unit >= 0 ? (cells[map.unit] ?? '') : '',
-        unitPrice: map.unitPrice >= 0 ? readAmount(cells[map.unitPrice]) : '',
-        total: map.total >= 0 ? readAmount(cells[map.total]) : '',
+        qty,
+        unit,
+        unitPrice,
+        total,
         source: `${label}, row ${r + 1}`,
       });
-      if (line) lines.push(line);
+      if (line) lines.push({ ...line, section });
     }
   }
   return { lines, subtotal, vatPct };
@@ -350,6 +376,7 @@ function readText(pages: QuoteSourcePage[]): { lines: QuoteDraftLine[]; subtotal
     let map: ColumnMap | null = null;
     let inTable = false;
     let sheet = '';
+    let section = '';
     for (const raw of (p.text || '').split('\n')) {
       if (lines.length >= MAX_LINES) break;
       const line = raw.trim();
@@ -358,6 +385,7 @@ function readText(pages: QuoteSourcePage[]): { lines: QuoteDraftLine[]; subtotal
         sheet = line.replace(/^Sheet:\s*/i, '').trim();
         map = null;
         inTable = false;
+        section = '';
         continue;
       }
       const where = sheet ? `Sheet ${sheet}` : `page ${p.page}`;
@@ -379,17 +407,26 @@ function readText(pages: QuoteSourcePage[]): { lines: QuoteDraftLine[]; subtotal
           continue;
         }
         const descText = (cells[map.desc] ?? '').trim();
+        const qty = map.qty >= 0 ? readAmount(cells[map.qty]) : '';
+        const unit = map.unit >= 0 ? (cells[map.unit] ?? '') : '';
+        const unitPrice = map.unitPrice >= 0 ? readAmount(cells[map.unitPrice]) : '';
+        const total = map.total >= 0 ? readAmount(cells[map.total]) : '';
+        const heading = headingTitle(descText, qty, unit, unitPrice, total);
+        if (heading) {
+          section = heading;
+          continue;
+        }
         const l = draftLine({
           index: lines.length + 1,
           code: map.code >= 0 ? (cells[map.code] ?? '').trim() : '',
           description: descText,
-          qty: map.qty >= 0 ? readAmount(cells[map.qty]) : '',
-          unit: map.unit >= 0 ? (cells[map.unit] ?? '') : '',
-          unitPrice: map.unitPrice >= 0 ? readAmount(cells[map.unitPrice]) : '',
-          total: map.total >= 0 ? readAmount(cells[map.total]) : '',
+          qty,
+          unit,
+          unitPrice,
+          total,
           source: where,
         });
-        if (l) lines.push(l);
+        if (l) lines.push({ ...l, section });
         continue;
       }
       if (HEADER_DESC.test(line) && HEADER_PRICE.test(line) && !readTextLine(line, false)) {

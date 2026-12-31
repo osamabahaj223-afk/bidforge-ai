@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BUYER_SECTORS, OIL_GAS_BUYERS } from './bid-sector/sectors';
+import { normalizeSectionTitle } from './commercial/boq-sections';
 
 export const ROLES = [
   'admin',
@@ -222,6 +223,12 @@ export const EstimateLineItemSchema = z.object({
   sourceRef: z.string().max(200).default('Manual scope input'),
   /** The stored supplier quote this line is priced from. The server takes the line's cost from it. */
   supplierQuoteId: z.string().min(1).max(60).nullable().optional(),
+  /** Title of the BOQ section the line sits under (D-047). A heading, not a price: totals ignore it. */
+  section: z
+    .string()
+    .max(400)
+    .optional()
+    .transform((v) => normalizeSectionTitle(v) || undefined),
 });
 
 export const SaveEstimateSchema = z.object({

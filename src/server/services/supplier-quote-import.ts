@@ -8,6 +8,7 @@ import {
   type QuotePricingResult,
 } from '@/lib/commercial/quote-pricing';
 import { readSupplierQuote, type SupplierQuoteDraft } from '@/lib/commercial/supplier-quote';
+import { normalizeSectionTitle } from '@/lib/commercial/boq-sections';
 import type { DatabaseAdapter } from '../db/adapter';
 import { randomId } from '../security/crypto';
 import { recordAuditEvent } from './audit';
@@ -84,6 +85,12 @@ export const ApplyQuoteSchema = z
           margin: MarginSchema.nullable().optional(),
           /** The estimate line this quote line prices; absent or null for a new estimate line. */
           targetLineId: z.string().min(1).max(120).nullable().optional(),
+          /** Heading the line sat under on the quotation (D-047); a label, never a price. */
+          section: z
+            .string()
+            .max(400)
+            .optional()
+            .transform((v) => normalizeSectionTitle(v)),
         })
       )
       .min(1)
@@ -106,6 +113,7 @@ export interface AppliedQuoteLine {
   unitCostRate: string;
   unitSellRate: string;
   sourceRef: string;
+  section: string;
 }
 
 export type ApplyQuoteOutcome =
@@ -191,6 +199,7 @@ export async function applySupplierQuote(args: {
     unitCostRate: pricing.lines[i]!.unitCost,
     unitSellRate: pricing.lines[i]!.unitSell,
     sourceRef: `Quotation ${label} · ${supplier.name}`.slice(0, 200),
+    section: l.section,
   }));
 
   await db.transaction(async (tx) => {

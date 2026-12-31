@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { normalizeSectionTitle } from './boq-sections';
 
 /**
  * Turns the cost lines of a supplier quotation into selling prices, with the margin the bid team
@@ -266,6 +267,8 @@ export interface QuotedEstimateLine {
   unitCostRate: string;
   unitSellRate: string;
   sourceRef: string;
+  /** Heading the line sat under on the quotation; new estimate lines are grouped under it (D-047). */
+  section?: string;
 }
 
 interface MergeableLine {
@@ -280,6 +283,7 @@ interface MergeableLine {
   sourceRef: string;
   supplierQuoteId?: string | null;
   costSource?: 'rate_card' | 'supplier_quote' | 'manual';
+  section?: string;
 }
 
 /**
@@ -320,6 +324,7 @@ export function mergeQuotedLines<T extends MergeableLine>(current: T[], quoted: 
       discountPct: '0',
       sourceRef: q.sourceRef,
       supplierQuoteId: q.supplierQuoteId,
+      ...(normalizeSectionTitle(q.section) ? { section: normalizeSectionTitle(q.section) } : {}),
     } as T);
   }
   return next;
